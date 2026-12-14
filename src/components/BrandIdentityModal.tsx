@@ -36,10 +36,10 @@ export const BrandIdentityModal: React.FC<BrandIdentityModalProps> = ({
         <div className="modal-head">
           <div>
             <div style={{ fontSize: 16, fontWeight: 700 }}>
-              مقارنة الـ 10 شعارات الجديدة مع الهرم المفضل ⭐
+              10 أفكار شعارات 3D متنوعة تماماً تعبر عن المنصة
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-              اضغط على أي شعار لتجربته فوراً على هيدر الكمبيوتر والهاتف وأيقونة المتصفح
+              أفكار مختلفة كلياً (بدون تكرار للأهرامات) — اضغط على أي تصميم لمعاينته فوراً في الموقع
             </div>
           </div>
           <button className="icon-btn" onClick={onClose} aria-label="إغلاق">
@@ -80,7 +80,7 @@ export const BrandIdentityModal: React.FC<BrandIdentityModalProps> = ({
               className={`mood-chip ${viewFilter === 'batch2' ? 'is-active' : ''}`}
               onClick={() => setViewFilter('batch2')}
             >
-              الدفعة الجديدة (10 شعارات) + الهرم المفضل ⭐
+              الأفكار الـ 10 الجديدة المتنوعة + الهرم المحفوظ ⭐
             </button>
             <button
               className={`mood-chip ${viewFilter === 'all' ? 'is-active' : ''}`}
