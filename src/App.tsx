@@ -717,7 +717,7 @@ export function App() {
                       style={{ width: '100%', fontSize: 12 }}
                       onClick={() => setBrandModalOpen(true)}
                     >
-                      استعراض واختيار الشعار (10 تصاميم 3D)
+                      مقارنة الـ 10 شعارات الجديدة + الهرم المفضل ⭐
                     </button>
                   </div>
 
@@ -948,7 +948,7 @@ export function App() {
 
           <button className="studio-action-btn" onClick={() => setBrandModalOpen(true)}>
             <PaletteIcon size={15} />
-            <span>اختر الشعار (10 3D)</span>
+            <span>اختر الشعار (20 3D)</span>
           </button>
         </div>
       </div>

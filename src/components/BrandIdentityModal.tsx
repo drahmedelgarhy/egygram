@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { getLogoById, LOGO_CONCEPTS } from '../data/logos';
 import { EgygramLockup, EgygramMark } from './BrandLogo';
 import { CloseIcon } from './Icons';
@@ -16,20 +16,30 @@ export const BrandIdentityModal: React.FC<BrandIdentityModalProps> = ({
   onSelectLogo,
   onClose,
 }) => {
+  const [viewFilter, setViewFilter] = useState<'batch2' | 'all'>('batch2');
+
   if (!open) return null;
 
   const activeLogo = getLogoById(selectedLogoId);
 
+  const visibleLogos =
+    viewFilter === 'batch2'
+      ? [
+          ...LOGO_CONCEPTS.filter((l) => l.benchmark),
+          ...LOGO_CONCEPTS.filter((l) => l.batch === 2),
+        ]
+      : LOGO_CONCEPTS;
+
   return (
     <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label="اختر شعار Egygram 3D">
-      <div className="modal-card" style={{ maxWidth: 740 }} onClick={(e) => e.stopPropagation()}>
+      <div className="modal-card" style={{ maxWidth: 760 }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div>
             <div style={{ fontSize: 16, fontWeight: 700 }}>
-              اختر شعار Egygram المستقبلي (10 تصاميم 3D أصلية)
+              مقارنة الـ 10 شعارات الجديدة مع الهرم المفضل ⭐
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-              اضغط على أي شعار لتطبيقه فوراً على هيدر الكمبيوتر والهاتف وأيقونة المتصفح
+              اضغط على أي شعار لتجربته فوراً على هيدر الكمبيوتر والهاتف وأيقونة المتصفح
             </div>
           </div>
           <button className="icon-btn" onClick={onClose} aria-label="إغلاق">
@@ -55,7 +65,7 @@ export const BrandIdentityModal: React.FC<BrandIdentityModalProps> = ({
             <EgygramLockup size="lg" showArabicTag logoId={selectedLogoId} />
             <div style={{ textAlign: 'start', flex: 1, minWidth: 200 }}>
               <div style={{ fontSize: 13, fontWeight: 700 }}>
-                الشعار المُفعّل حالياً: #{activeLogo.id} — {activeLogo.name}
+                الشعار المُفعّل حالياً: {activeLogo.displayLabel} — {activeLogo.name}
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
                 {activeLogo.tagline}
@@ -64,7 +74,23 @@ export const BrandIdentityModal: React.FC<BrandIdentityModalProps> = ({
             <EgygramMark size={52} logoId={selectedLogoId} />
           </div>
 
-          {/* 10 3D Logo Concepts Grid */}
+          {/* Filter Tabs */}
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              className={`mood-chip ${viewFilter === 'batch2' ? 'is-active' : ''}`}
+              onClick={() => setViewFilter('batch2')}
+            >
+              الدفعة الجديدة (10 شعارات) + الهرم المفضل ⭐
+            </button>
+            <button
+              className={`mood-chip ${viewFilter === 'all' ? 'is-active' : ''}`}
+              onClick={() => setViewFilter('all')}
+            >
+              عرض كل التصاميم (20 شعار 3D)
+            </button>
+          </div>
+
+          {/* Logos Grid */}
           <div
             style={{
               display: 'grid',
@@ -72,7 +98,7 @@ export const BrandIdentityModal: React.FC<BrandIdentityModalProps> = ({
               gap: 12,
             }}
           >
-            {LOGO_CONCEPTS.map((logo) => {
+            {visibleLogos.map((logo) => {
               const isSelected = logo.id === selectedLogoId;
               return (
                 <button
@@ -83,7 +109,9 @@ export const BrandIdentityModal: React.FC<BrandIdentityModalProps> = ({
                     background: isSelected ? 'var(--accent-blue-soft)' : 'var(--bg-surface)',
                     border: isSelected
                       ? '2px solid var(--accent-blue)'
-                      : '1px solid var(--border-hairline)',
+                      : logo.benchmark
+                        ? '1.5px solid var(--accent-gold-bright)'
+                        : '1px solid var(--border-hairline)',
                     borderRadius: 14,
                     padding: 12,
                     display: 'flex',
@@ -92,17 +120,21 @@ export const BrandIdentityModal: React.FC<BrandIdentityModalProps> = ({
                     transition: 'transform 0.12s ease, border-color 0.12s ease',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 6 }}>
                     <span
                       style={{
                         fontSize: 12,
                         fontWeight: 700,
-                        color: isSelected ? 'var(--accent-blue)' : 'var(--text-secondary)',
+                        color: isSelected
+                          ? 'var(--accent-blue)'
+                          : logo.benchmark
+                            ? 'var(--accent-gold)'
+                            : 'var(--text-secondary)',
                       }}
                     >
-                      #{logo.id} · {logo.englishName}
+                      {logo.displayLabel} · {logo.englishName}
                     </span>
-                    {logo.recommended && (
+                    {logo.recommended && !logo.benchmark && (
                       <span
                         style={{
                           fontSize: 10,
@@ -111,9 +143,10 @@ export const BrandIdentityModal: React.FC<BrandIdentityModalProps> = ({
                           color: 'var(--accent-gold)',
                           padding: '2px 7px',
                           borderRadius: 999,
+                          whiteSpace: 'nowrap',
                         }}
                       >
-                        مُرشّح بقوة
+                        منافس قوي
                       </span>
                     )}
                   </div>
