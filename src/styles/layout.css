@@ -173,10 +173,11 @@
   width: var(--nav-width);
   background: var(--bg-surface);
   border-inline-end: 1px solid var(--border-hairline);
-  padding: 20px 12px 18px;
+  padding: 18px 12px 16px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  overflow-y: auto;
   z-index: 40;
 }
 

@@ -51,6 +51,7 @@ export const EgygramWordmark: React.FC<WordmarkProps> = ({
         display: 'block',
         flexShrink: 0,
         userSelect: 'none',
+        filter: theme === 'dark' ? 'brightness(1.24) contrast(1.06) drop-shadow(0 0 6px rgba(92, 225, 255, 0.2))' : 'none',
       }}
     />
   );

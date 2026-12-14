@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react';
+import pyramidLogo from './assets/brand/pyramid-icon.jpg?inline';
+import { AdsManagerView } from './components/AdsManagerView';
+import { AuthScreen } from './components/AuthScreen';
 import { BrandIdentityModal } from './components/BrandIdentityModal';
 import { EgygramLockup, EgygramMark } from './components/BrandLogo';
 import { CreateModal } from './components/CreateModal';
@@ -7,8 +10,11 @@ import { ExploreView } from './components/ExploreView';
 import { FeedView } from './components/FeedView';
 import { GiftModal } from './components/GiftModal';
 import {
+  BellIcon,
+  ChartBarIcon,
   DesktopIcon,
   HomeIcon,
+  LogOutIcon,
   MessagesIcon,
   MoonIcon,
   PageFlagIcon,
@@ -17,48 +23,130 @@ import {
   PlusSquareIcon,
   ReelsIcon,
   SearchIcon,
+  SettingsIcon,
   StarIcon,
   SunIcon,
   VerifiedBadge,
   WalletIcon,
 } from './components/Icons';
 import { MessagesView } from './components/MessagesView';
+import { NotificationsView } from './components/NotificationsView';
 import { ProfileView } from './components/ProfileView';
 import { ReelsView } from './components/ReelsView';
+import { SettingsView } from './components/SettingsView';
 import { StoryViewerModal } from './components/StoryViewerModal';
 import { WalletAdsView } from './components/WalletAdsView';
+import { MEDIA } from './data/media';
 import {
+  DISCOVER_PEOPLE,
+  INITIAL_CAMPAIGNS,
   INITIAL_IDENTITIES,
   INITIAL_LEDGER,
+  INITIAL_NOTIFICATIONS,
+  INITIAL_PAGE_MEMBERS,
   INITIAL_POSTS,
   INITIAL_REELS,
   INITIAL_STORIES,
   INITIAL_THREADS,
 } from './data/mockData';
-import pyramidLogo from './assets/brand/pyramid-icon.jpg?inline';
-import { MEDIA } from './data/media';
-import type { AppTab, ChatThread, FeedMood, Identity, LedgerEntry, PostItem, ReelItem, StoryItem } from './types/social';
+import type {
+  AdCampaign,
+  AppTab,
+  ChatThread,
+  DiscoverPerson,
+  FeedMood,
+  Identity,
+  LedgerEntry,
+  NotificationItem,
+  PageMember,
+  PageRole,
+  PostItem,
+  ReelItem,
+  StoryItem,
+  UserSettings,
+} from './types/social';
+
+const STORAGE_KEY = 'egygram_phase2_state_v1';
+
+interface PersistedState {
+  theme?: 'light' | 'dark';
+  identities?: Identity[];
+  activeIdentityId?: string;
+  viewerUsd?: number;
+  starsBalance?: number;
+  notifications?: NotificationItem[];
+  campaigns?: AdCampaign[];
+  pageMembers?: PageMember[];
+  userSettings?: UserSettings;
+}
+
+function loadSavedState(): PersistedState {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw) as PersistedState;
+  } catch {
+    return {};
+  }
+}
+
+const DEFAULT_SETTINGS: UserSettings = {
+  privateAccount: false,
+  twoFactorAuth: true,
+  adRewardsEnabled: true,
+  onlineStatusVisible: true,
+  autoSubtitles: true,
+};
 
 export function App() {
+  const [saved] = useState<PersistedState>(() => loadSavedState());
+
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(true);
   const [deviceMode, setDeviceMode] = useState<'desktop' | 'mobile'>('desktop');
-  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [theme, setTheme] = useState<'light' | 'dark'>(saved.theme || 'light');
   const [activeTab, setActiveTab] = useState<AppTab>('feed');
   const [feedMood, setFeedMood] = useState<FeedMood>('all');
+  const [globalSearchQuery, setGlobalSearchQuery] = useState<string>('');
+  const [searchFocused, setSearchFocused] = useState<boolean>(false);
 
-  const [identities, setIdentities] = useState<Identity[]>(INITIAL_IDENTITIES);
-  const [activeIdentityId, setActiveIdentityId] = useState<string>(INITIAL_IDENTITIES[0].id);
+  const [identities, setIdentities] = useState<Identity[]>(
+    saved.identities && saved.identities.length > 0 ? saved.identities : INITIAL_IDENTITIES
+  );
+  const [activeIdentityId, setActiveIdentityId] = useState<string>(
+    saved.activeIdentityId || INITIAL_IDENTITIES[0].id
+  );
 
   const [stories, setStories] = useState<StoryItem[]>(INITIAL_STORIES);
   const [activeStory, setActiveStory] = useState<StoryItem | null>(null);
 
   const [posts, setPosts] = useState<PostItem[]>(INITIAL_POSTS);
   const [reels, setReels] = useState<ReelItem[]>(INITIAL_REELS);
+  const [activeReelIndex, setActiveReelIndex] = useState<number>(0);
+
   const [threads, setThreads] = useState<ChatThread[]>(INITIAL_THREADS);
   const [activeThreadId, setActiveThreadId] = useState<string>(INITIAL_THREADS[0].id);
 
-  const [viewerUsd, setViewerUsd] = useState<number>(14.8);
+  const [notifications, setNotifications] = useState<NotificationItem[]>(
+    saved.notifications && saved.notifications.length > 0 ? saved.notifications : INITIAL_NOTIFICATIONS
+  );
+  const [pageMembers, setPageMembers] = useState<PageMember[]>(
+    saved.pageMembers && saved.pageMembers.length > 0 ? saved.pageMembers : INITIAL_PAGE_MEMBERS
+  );
+  const [campaigns, setCampaigns] = useState<AdCampaign[]>(
+    saved.campaigns && saved.campaigns.length > 0 ? saved.campaigns : INITIAL_CAMPAIGNS
+  );
+  const [discoverPeople, setDiscoverPeople] = useState<DiscoverPerson[]>(DISCOVER_PEOPLE);
+  const [userSettings, setUserSettings] = useState<UserSettings>(
+    saved.userSettings || DEFAULT_SETTINGS
+  );
+
+  const [viewerUsd, setViewerUsd] = useState<number>(
+    typeof saved.viewerUsd === 'number' ? saved.viewerUsd : 14.8
+  );
   const creatorUsd = 182.4;
-  const [starsBalance, setStarsBalance] = useState<number>(640);
+  const [starsBalance, setStarsBalance] = useState<number>(
+    typeof saved.starsBalance === 'number' ? saved.starsBalance : 640
+  );
   const [ledger, setLedger] = useState<LedgerEntry[]>(INITIAL_LEDGER);
   const [ownedGifts, setOwnedGifts] = useState<{ name: string; edition: string; stars: number }[]>([
     { name: 'تاج الرواد', edition: '#042 / 500', stars: 100 },
@@ -78,6 +166,8 @@ export function App() {
 
   const activeIdentity = identities.find((i) => i.id === activeIdentityId) || identities[0];
   const totalUnreadMessages = threads.reduce((acc, t) => acc + t.unread, 0);
+  const unreadNotificationsCount = notifications.filter((n) => !n.read).length;
+  const existingHandles = identities.map((i) => i.handle);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -90,6 +180,41 @@ export function App() {
     }
   }, []);
 
+  useEffect(() => {
+    try {
+      const payload: PersistedState = {
+        theme,
+        identities: identities.map((idn) => ({
+          ...idn,
+          avatar: idn.avatar.startsWith('data:') && idn.avatar.length > 150_000 ? MEDIA.avatarAhmed : idn.avatar,
+        })),
+        activeIdentityId,
+        viewerUsd,
+        starsBalance,
+        notifications,
+        campaigns: campaigns.map((c) => ({
+          ...c,
+          image: c.image && c.image.startsWith('data:') && c.image.length > 150_000 ? MEDIA.postDesk : c.image,
+        })),
+        pageMembers,
+        userSettings,
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore storage quota errors in restricted browsing contexts
+    }
+  }, [
+    theme,
+    identities,
+    activeIdentityId,
+    viewerUsd,
+    starsBalance,
+    notifications,
+    campaigns,
+    pageMembers,
+    userSettings,
+  ]);
+
   const showToast = (msg: string) => {
     setToast(msg);
     window.setTimeout(() => {
@@ -97,6 +222,77 @@ export function App() {
     }, 3200);
   };
 
+  const toggleTheme = () => setTheme((t) => (t === 'light' ? 'dark' : 'light'));
+
+  // Auth Gate Handlers
+  const handleLoginExisting = (handleOrEmail: string) => {
+    const clean = handleOrEmail.toLowerCase().replace(/^@/, '');
+    const matched =
+      identities.find(
+        (i) => i.handle.toLowerCase() === clean || i.name.toLowerCase().includes(clean)
+      ) || identities[0];
+    setActiveIdentityId(matched.id);
+    setIsAuthenticated(true);
+    setActiveTab('feed');
+    showToast(`أهلاً بعودتك، ${matched.name}`);
+  };
+
+  const handleRegisterUser = ({
+    name,
+    handle,
+    bio,
+  }: {
+    name: string;
+    handle: string;
+    bio: string;
+    goal: string;
+  }) => {
+    const newUser: Identity = {
+      id: `user-${Date.now()}`,
+      kind: 'personal',
+      name,
+      handle,
+      avatar: MEDIA.avatarAhmed,
+      verified: false,
+      bio,
+      followersCount: 1,
+      followingCount: 3,
+      postsCount: 0,
+    };
+    setIdentities((prev) => [newUser, ...prev]);
+    setActiveIdentityId(newUser.id);
+    setStarsBalance((s) => s + 50);
+    setLedger((prev) => [
+      {
+        id: `l-${Date.now()}`,
+        title: `مكافأة ترحيبية لتسجيل حساب @${handle}`,
+        source: 'بوابة الحسابات — Egygram',
+        amountLabel: '+50 ★',
+        isPositive: true,
+        timeAgo: 'الآن',
+      },
+      ...prev,
+    ]);
+    setNotifications((prev) => [
+      {
+        id: `n-${Date.now()}`,
+        category: 'earnings',
+        title: `مرحباً بك في Egygram يا ${name}!`,
+        detail: `تم حجز المعرّف @${handle} وإضافة 50 نجمة هدية ترحيبية إلى محفظتك.`,
+        avatar: MEDIA.avatarAhmed,
+        timeAgo: 'الآن',
+        read: false,
+        targetTab: 'wallet',
+        amountBadge: '+50 ★',
+      },
+      ...prev,
+    ]);
+    setIsAuthenticated(true);
+    setActiveTab('feed');
+    showToast(`تم تسجيل حسابك @${handle} ومنحك +50 ★ هدية`);
+  };
+
+  // Stories & Feed Handlers
   const handleOpenStory = (story: StoryItem) => {
     setActiveStory(story);
     setStories((prev) => prev.map((s) => (s.id === story.id ? { ...s, seen: true } : s)));
@@ -135,6 +331,10 @@ export function App() {
   };
 
   const handleClaimAdReward = (postId: string) => {
+    if (!userSettings.adRewardsEnabled) {
+      showToast('قم بتفعيل مكافآت مشاهدة الإعلانات من الإعدادات أولاً');
+      return;
+    }
     const target = posts.find((p) => p.id === postId);
     if (!target?.adConfig || target.adConfig.claimedByMe) return;
     const reward = target.adConfig.viewerRewardUsd;
@@ -189,6 +389,7 @@ export function App() {
     showToast(`تم إرسال "${giftName}" (${starsCost} ★) إلى ${giftModalState.targetName}`);
   };
 
+  // Creation Studio Handlers
   const handlePublishPost = ({ text, image }: { text: string; image?: string }) => {
     const newPost: PostItem = {
       id: `post-${Date.now()}`,
@@ -200,7 +401,9 @@ export function App() {
       isPage: activeIdentity.kind === 'page',
       pageCategory: activeIdentity.category,
       kind: image ? 'photo' : 'text',
-      moodTags: image ? ['all', 'following', ...(activeIdentity.kind === 'page' ? ['pages' as const] : [])] : ['all', 'following', 'text'],
+      moodTags: image
+        ? ['all', 'following', ...(activeIdentity.kind === 'page' ? ['pages' as const] : [])]
+        : ['all', 'following', 'text'],
       timeAgo: 'الآن',
       text,
       image,
@@ -214,6 +417,61 @@ export function App() {
     setActiveTab('feed');
     setFeedMood('all');
     showToast(`تم نشر المنشور بنجاح باسم ${activeIdentity.name}`);
+  };
+
+  const handlePublishReel = ({
+    title,
+    caption,
+    image,
+    videoUrl,
+  }: {
+    title: string;
+    caption: string;
+    image: string;
+    videoUrl?: string;
+  }) => {
+    const newReel: ReelItem = {
+      id: `reel-${Date.now()}`,
+      authorName: activeIdentity.name,
+      authorHandle: activeIdentity.handle,
+      authorAvatar: activeIdentity.avatar,
+      verified: activeIdentity.verified,
+      title,
+      caption,
+      autoSubtitle: `ترجمة تلقائية: "${title}"`,
+      image,
+      videoUrl,
+      durationSec: 20,
+      comments: [],
+      likes: 1,
+      likedByMe: true,
+      commentsCount: 0,
+      sharesCount: 0,
+      viewsLabel: '1 مشاهدة',
+      creatorRpmPct: 55,
+      following: true,
+      starsEarned: 0,
+    };
+    setReels((prev) => [newReel, ...prev]);
+    setActiveReelIndex(0);
+    setActiveTab('reels');
+    showToast(`تم نشر فيديو الريلز "${title}" بنجاح`);
+  };
+
+  const handlePublishStory = ({ caption, media }: { caption: string; media: string }) => {
+    const newStory: StoryItem = {
+      id: `st-${Date.now()}`,
+      name: activeIdentity.name,
+      handle: activeIdentity.handle,
+      avatar: activeIdentity.avatar,
+      seen: false,
+      media,
+      caption,
+      timeAgo: 'الآن',
+    };
+    setStories((prev) => [newStory, ...prev]);
+    setActiveTab('feed');
+    showToast(`تم نشر قصتك الجديدة لمدة 24 ساعة`);
   };
 
   const handleCreatePage = ({
@@ -235,13 +493,25 @@ export function App() {
       avatar: MEDIA.postDesk,
       verified: true,
       category,
-      ownerName: 'يديرها: أحمد المصري',
+      ownerName: `يديرها: ${activeIdentity.name}`,
       bio,
       followersCount: 1,
       followingCount: 0,
       postsCount: 0,
     };
     setIdentities((prev) => [...prev, newPage]);
+    setPageMembers((prev) => [
+      ...prev,
+      {
+        id: `pm-${Date.now()}`,
+        pageId: newPage.id,
+        name: activeIdentity.name,
+        handle: activeIdentity.handle,
+        avatar: activeIdentity.avatar,
+        role: 'owner',
+        addedAgo: 'الآن',
+      },
+    ]);
     setActiveIdentityId(newPage.id);
     setActiveTab('profile');
     showToast(`تم إنشاء صفحة "${name}" والتبديل للنشر باسمها`);
@@ -286,6 +556,54 @@ export function App() {
     showToast(`تم إنشاء ${kind === 'channel' ? 'القناة' : 'المجموعة'} "${title}" بنجاح`);
   };
 
+  // Reels Interaction Handlers
+  const handleAddReelComment = (reelId: string, text: string) => {
+    setReels((prev) =>
+      prev.map((r) =>
+        r.id === reelId
+          ? {
+              ...r,
+              commentsCount: r.commentsCount + 1,
+              comments: [
+                ...(r.comments || []),
+                { id: `rc-${Date.now()}`, author: activeIdentity.name, text, timeAgo: 'الآن' },
+              ],
+            }
+          : r
+      )
+    );
+  };
+
+  const handleClaimReelReward = (reelId: string) => {
+    const reel = reels.find((r) => r.id === reelId);
+    if (!reel?.adRewardUsd || reel.adClaimed) return;
+    const reward = reel.adRewardUsd;
+    setReels((prev) =>
+      prev.map((r) => (r.id === reelId ? { ...r, adClaimed: true } : r))
+    );
+    setViewerUsd((v) => +(v + reward).toFixed(2));
+    setLedger((prev) => [
+      {
+        id: `l-${Date.now()}`,
+        title: `مكافأة مشاهدة ريلز مموّل — ${reel.authorName}`,
+        source: 'إثبات المشاهدة البشرية (15%)',
+        amountLabel: `+$${reward.toFixed(2)}`,
+        isPositive: true,
+        timeAgo: 'الآن',
+      },
+      ...prev,
+    ]);
+    showToast(`تمت إضافة +$${reward.toFixed(2)} من مشاهدة الريلز المموّل`);
+  };
+
+  const handleShareReel = (reelTitle: string) => {
+    setReels((prev) =>
+      prev.map((r, i) => (i === activeReelIndex ? { ...r, sharesCount: r.sharesCount + 1 } : r))
+    );
+    showToast(`تم نسخ رابط مشاركة "${reelTitle}"`);
+  };
+
+  // Messages Handlers
   const handleSendMessage = (threadId: string, text: string, topic?: string) => {
     setThreads((prev) =>
       prev.map((t) =>
@@ -363,6 +681,7 @@ export function App() {
     showToast(`تم فتح المحتوى الحصري مقابل ${cost} نجمة`);
   };
 
+  // Wallet Handlers
   const handleConvertViewerToStars = () => {
     if (viewerUsd < 1) return;
     const bonusStars = Math.round(viewerUsd * 120);
@@ -422,9 +741,212 @@ export function App() {
     showToast(`تمت إضافة "${giftName}" إلى مقتنيات ملفك الشخصي`);
   };
 
-  const toggleTheme = () => setTheme((t) => (t === 'light' ? 'dark' : 'light'));
+  // Notifications Handlers
+  const handleMarkAllRead = () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    showToast('تم تحديد جميع الإشعارات كمقروءة');
+  };
 
-  const isWideView = activeTab === 'explore' || activeTab === 'messages' || activeTab === 'profile' || activeTab === 'wallet';
+  const handleSelectNotification = (notif: NotificationItem) => {
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === notif.id ? { ...n, read: true } : n))
+    );
+    setActiveTab(notif.targetTab);
+  };
+
+  const handleToggleFollowBack = (notifId: string) => {
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === notifId ? { ...n, isFollowingBack: !n.isFollowingBack, read: true } : n))
+    );
+  };
+
+  // Ads Manager Handlers
+  const handleLaunchCampaign = (
+    payload: Omit<AdCampaign, 'id' | 'spentUsd' | 'humanViews' | 'blockedBots' | 'status' | 'createdAt'>
+  ) => {
+    const newCamp: AdCampaign = {
+      ...payload,
+      id: `camp-${Date.now()}`,
+      spentUsd: 0,
+      humanViews: 1,
+      blockedBots: 0,
+      status: 'active',
+      createdAt: 'الآن',
+    };
+    setCampaigns((prev) => [newCamp, ...prev]);
+
+    const newSponsoredPost: PostItem = {
+      id: `post-ad-${Date.now()}`,
+      authorId: payload.advertiserId,
+      authorName: payload.advertiserName,
+      authorHandle: payload.advertiserHandle,
+      authorAvatar: payload.advertiserAvatar,
+      authorVerified: true,
+      isPage: true,
+      pageCategory: payload.audienceInterest,
+      kind: 'ad',
+      moodTags: ['all', 'pages', 'sponsored'],
+      timeAgo: 'إعلان مدعوم · أُطلق الآن',
+      text: payload.adText,
+      image: payload.image,
+      likes: 1,
+      likedByMe: false,
+      savedByMe: false,
+      giftsReceivedStars: 0,
+      comments: [],
+      adConfig: {
+        ctaLabel: payload.ctaLabel,
+        brandDomain: payload.brandDomain,
+        viewerRewardUsd: payload.viewerRewardUsd,
+        creatorSharePct: 50,
+        viewerSharePct: 15,
+        platformSharePct: 35,
+        claimedByMe: false,
+      },
+    };
+    setPosts((prev) => [newSponsoredPost, ...prev]);
+    setNotifications((prev) => [
+      {
+        id: `n-camp-${Date.now()}`,
+        category: 'earnings',
+        title: `تم إطلاق حملة "${payload.title}" بنجاح`,
+        detail: `ميزانية $${payload.budgetUsd} مفعّلة مع حماية Anti-Bot ومكافأة +$${payload.viewerRewardUsd.toFixed(2)} للمتصفح.`,
+        avatar: payload.advertiserAvatar,
+        timeAgo: 'الآن',
+        read: false,
+        targetTab: 'feed',
+        amountBadge: `$${payload.budgetUsd}`,
+      },
+      ...prev,
+    ]);
+    showToast(`تم إطلاق حملة "${payload.title}" ونشر الإعلان في الخلاصة!`);
+  };
+
+  const handleToggleCampaignStatus = (campaignId: string) => {
+    setCampaigns((prev) =>
+      prev.map((c) =>
+        c.id === campaignId ? { ...c, status: c.status === 'active' ? 'paused' : 'active' } : c
+      )
+    );
+  };
+
+  // Settings & Page Team Handlers
+  const handleUpdateIdentity = (id: string, patch: Partial<Identity>) => {
+    setIdentities((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+    showToast('تم حفظ تحديثات الملف الشخصي / الصفحة بنجاح');
+  };
+
+  const handleAddPageMember = (pageId: string, name: string, handle: string, role: PageRole) => {
+    setPageMembers((prev) => [
+      ...prev,
+      {
+        id: `pm-${Date.now()}`,
+        pageId,
+        name,
+        handle,
+        avatar: MEDIA.avatarOmar,
+        role,
+        addedAgo: 'الآن',
+      },
+    ]);
+    showToast(`تمت إضافة ${name} إلى فريق إدارة الصفحة`);
+  };
+
+  const handleUpdatePageMemberRole = (memberId: string, role: PageRole) => {
+    setPageMembers((prev) => prev.map((m) => (m.id === memberId ? { ...m, role } : m)));
+    showToast('تم تحديث صلاحية عضو الفريق');
+  };
+
+  const handleRemovePageMember = (memberId: string) => {
+    setPageMembers((prev) => prev.filter((m) => m.id !== memberId));
+    showToast('تمت إزالة العضو من فريق الصفحة');
+  };
+
+  const handleUpdateSettings = (patch: Partial<UserSettings>) => {
+    setUserSettings((prev) => ({ ...prev, ...patch }));
+  };
+
+  const handleResetDemoData = () => {
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    setIdentities(INITIAL_IDENTITIES);
+    setActiveIdentityId(INITIAL_IDENTITIES[0].id);
+    setStories(INITIAL_STORIES);
+    setPosts(INITIAL_POSTS);
+    setReels(INITIAL_REELS);
+    setThreads(INITIAL_THREADS);
+    setNotifications(INITIAL_NOTIFICATIONS);
+    setPageMembers(INITIAL_PAGE_MEMBERS);
+    setCampaigns(INITIAL_CAMPAIGNS);
+    setUserSettings(DEFAULT_SETTINGS);
+    setViewerUsd(14.8);
+    setStarsBalance(640);
+    setLedger(INITIAL_LEDGER);
+    showToast('تمت استعادة البيانات الافتراضية للمعاينة');
+  };
+
+  // Quick instant search matches for header dropdown
+  const quickSearchTerm = globalSearchQuery.trim().replace(/^#/, '').toLowerCase();
+  const quickMatches = quickSearchTerm
+    ? [
+        ...identities
+          .filter((i) => i.name.toLowerCase().includes(quickSearchTerm) || i.handle.toLowerCase().includes(quickSearchTerm))
+          .slice(0, 2)
+          .map((i) => ({
+            id: i.id,
+            label: i.name,
+            sub: i.kind === 'page' ? 'صفحة رسمية' : `@${i.handle}`,
+            avatar: i.avatar,
+            onPick: () => {
+              setActiveIdentityId(i.id);
+              setActiveTab('profile');
+              setSearchFocused(false);
+            },
+          })),
+        ...threads
+          .filter((t) => t.title.toLowerCase().includes(quickSearchTerm))
+          .slice(0, 2)
+          .map((t) => ({
+            id: t.id,
+            label: t.title,
+            sub: t.kind === 'channel' ? 'قناة بث' : t.kind === 'group' ? 'مجموعة نقاش' : 'محادثة',
+            avatar: t.avatar,
+            onPick: () => {
+              setActiveThreadId(t.id);
+              setActiveTab('messages');
+              setSearchFocused(false);
+            },
+          })),
+      ]
+    : [];
+
+  if (!isAuthenticated) {
+    return (
+      <>
+        <AuthScreen
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          existingHandles={existingHandles}
+          onLoginExisting={handleLoginExisting}
+          onRegisterUser={handleRegisterUser}
+          onCancelPreview={() => setIsAuthenticated(true)}
+        />
+        {toast && <div className="toast-banner">{toast}</div>}
+      </>
+    );
+  }
+
+  const isWideView =
+    activeTab === 'explore' ||
+    activeTab === 'messages' ||
+    activeTab === 'notifications' ||
+    activeTab === 'ads' ||
+    activeTab === 'profile' ||
+    activeTab === 'wallet' ||
+    activeTab === 'settings';
 
   const appShell = (
     <div className="app-shell">
@@ -446,7 +968,7 @@ export function App() {
               className={`sidebar-nav-item ${activeTab === 'feed' ? 'is-active' : ''}`}
               onClick={() => setActiveTab('feed')}
             >
-              <HomeIcon size={23} active={activeTab === 'feed'} />
+              <HomeIcon size={22} active={activeTab === 'feed'} />
               <span className="sidebar-label">الرئيسية</span>
             </button>
 
@@ -454,15 +976,15 @@ export function App() {
               className={`sidebar-nav-item ${activeTab === 'explore' ? 'is-active' : ''}`}
               onClick={() => setActiveTab('explore')}
             >
-              <SearchIcon size={23} active={activeTab === 'explore'} />
-              <span className="sidebar-label">استكشاف وقنوات</span>
+              <SearchIcon size={22} active={activeTab === 'explore'} />
+              <span className="sidebar-label">استكشاف وبحث</span>
             </button>
 
             <button
               className={`sidebar-nav-item ${activeTab === 'reels' ? 'is-active' : ''}`}
               onClick={() => setActiveTab('reels')}
             >
-              <ReelsIcon size={23} active={activeTab === 'reels'} />
+              <ReelsIcon size={22} active={activeTab === 'reels'} />
               <span className="sidebar-label">الريلز</span>
             </button>
 
@@ -470,7 +992,7 @@ export function App() {
               className={`sidebar-nav-item ${activeTab === 'messages' ? 'is-active' : ''}`}
               onClick={() => setActiveTab('messages')}
             >
-              <MessagesIcon size={23} active={activeTab === 'messages'} />
+              <MessagesIcon size={22} active={activeTab === 'messages'} />
               <span className="sidebar-label">الرسائل والمجموعات</span>
               {totalUnreadMessages > 0 && (
                 <span className="sidebar-badge-dot tabular-nums">{totalUnreadMessages}</span>
@@ -478,18 +1000,37 @@ export function App() {
             </button>
 
             <button
+              className={`sidebar-nav-item ${activeTab === 'notifications' ? 'is-active' : ''}`}
+              onClick={() => setActiveTab('notifications')}
+            >
+              <BellIcon size={22} active={activeTab === 'notifications'} />
+              <span className="sidebar-label">الإشعارات</span>
+              {unreadNotificationsCount > 0 && (
+                <span className="sidebar-badge-dot tabular-nums">{unreadNotificationsCount}</span>
+              )}
+            </button>
+
+            <button
               className="sidebar-nav-item"
               onClick={() => setCreateModalState({ open: true, mode: 'post' })}
             >
-              <PlusSquareIcon size={23} />
-              <span className="sidebar-label">إنشاء منشور / صفحة</span>
+              <PlusSquareIcon size={22} />
+              <span className="sidebar-label">إنشاء منشور / ريلز</span>
+            </button>
+
+            <button
+              className={`sidebar-nav-item ${activeTab === 'ads' ? 'is-active' : ''}`}
+              onClick={() => setActiveTab('ads')}
+            >
+              <ChartBarIcon size={22} active={activeTab === 'ads'} />
+              <span className="sidebar-label">مدير الإعلانات</span>
             </button>
 
             <button
               className={`sidebar-nav-item ${activeTab === 'wallet' ? 'is-active' : ''}`}
               onClick={() => setActiveTab('wallet')}
             >
-              <WalletIcon size={23} active={activeTab === 'wallet'} />
+              <WalletIcon size={22} active={activeTab === 'wallet'} />
               <span className="sidebar-label">المحفظة والأرباح</span>
               <span className="sidebar-badge-gold tabular-nums">{starsBalance} ★</span>
             </button>
@@ -502,15 +1043,23 @@ export function App() {
                 src={activeIdentity.avatar}
                 alt={activeIdentity.name}
                 className="avatar-circle"
-                width={24}
-                height={24}
+                width={23}
+                height={23}
                 style={{
-                  width: 24,
-                  height: 24,
+                  width: 23,
+                  height: 23,
                   border: activeTab === 'profile' ? '2px solid var(--text-primary)' : 'none',
                 }}
               />
               <span className="sidebar-label">الملف والصفحات</span>
+            </button>
+
+            <button
+              className={`sidebar-nav-item ${activeTab === 'settings' ? 'is-active' : ''}`}
+              onClick={() => setActiveTab('settings')}
+            >
+              <SettingsIcon size={22} active={activeTab === 'settings'} />
+              <span className="sidebar-label">الإعدادات والصلاحيات</span>
             </button>
           </nav>
         </div>
@@ -551,14 +1100,64 @@ export function App() {
       <div className="desktop-main-area">
         {/* Desktop Instagram Sticky Top Header */}
         <header className="desktop-top-header">
-          <div className="header-search-box" onClick={() => setActiveTab('explore')}>
-            <SearchIcon size={16} />
-            <input type="text" placeholder="ابحث في المنشورات، الصفحات، أو قنوات تليجرام..." readOnly />
+          <div className="header-search-wrap">
+            <div className="header-search-box" style={{ maxWidth: '100%' }}>
+              <SearchIcon size={16} />
+              <input
+                type="text"
+                placeholder="ابحث في المنشورات، الصفحات، أو قنوات تليجرام..."
+                value={globalSearchQuery}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => window.setTimeout(() => setSearchFocused(false), 180)}
+                onChange={(e) => setGlobalSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    setActiveTab('explore');
+                    setSearchFocused(false);
+                  }
+                }}
+              />
+            </div>
+
+            {searchFocused && globalSearchQuery.trim() && activeTab !== 'explore' && (
+              <div className="search-popover">
+                {quickMatches.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className="rail-row"
+                    style={{ padding: '6px 8px', borderRadius: 8, width: '100%', textAlign: 'start' }}
+                    onMouseDown={m.onPick}
+                  >
+                    <div className="rail-row-info">
+                      <img src={m.avatar} alt={m.label} className="avatar-circle" width={30} height={30} style={{ width: 30, height: 30 }} />
+                      <div>
+                        <div style={{ fontSize: 13, fontWeight: 600 }}>{m.label}</div>
+                        <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{m.sub}</div>
+                      </div>
+                    </div>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ width: '100%', fontSize: 12, padding: '7px 10px' }}
+                  onMouseDown={() => {
+                    setActiveTab('explore');
+                    setSearchFocused(false);
+                  }}
+                >
+                  عرض كل نتائج البحث عن &ldquo;{globalSearchQuery}&rdquo;
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="header-actions">
             <button className="wallet-pill" onClick={() => setActiveTab('wallet')} title="رصيدك وأرباح الإعلانات">
-              <span className="wallet-pill-cash tabular-nums">${viewerUsd.toFixed(2)} تصفح</span>
+              <span className="wallet-pill-cash tabular-nums">
+                <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>${viewerUsd.toFixed(2)}</span> تصفح
+              </span>
               <span className="wallet-divider" />
               <span className="wallet-pill-stars tabular-nums">
                 <StarIcon size={13} />
@@ -575,7 +1174,29 @@ export function App() {
               <span>إنشاء صفحة</span>
             </button>
 
-            <button className="icon-btn" onClick={() => setActiveTab('messages')} aria-label="الرسائل">
+            <button
+              className="icon-btn"
+              onClick={() => setActiveTab('notifications')}
+              aria-label="الإشعارات"
+              title="الإشعارات"
+            >
+              <BellIcon size={20} active={activeTab === 'notifications'} />
+              {unreadNotificationsCount > 0 && (
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: 5,
+                    insetInlineEnd: 5,
+                    width: 8,
+                    height: 8,
+                    borderRadius: '50%',
+                    background: 'var(--accent-red)',
+                  }}
+                />
+              )}
+            </button>
+
+            <button className="icon-btn" onClick={() => setActiveTab('messages')} aria-label="الرسائل" title="الرسائل">
               <MessagesIcon size={20} />
             </button>
 
@@ -594,36 +1215,59 @@ export function App() {
 
         {/* Mobile Instagram Sticky Top Header */}
         <header className="mobile-top-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <button onClick={() => setActiveTab('feed')} aria-label="Egygram">
               <EgygramLockup size="sm" theme={theme} />
             </button>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
             <button
               className="wallet-pill"
-              style={{ padding: '4px 9px', fontSize: 11 }}
+              style={{ padding: '4px 8px', fontSize: 11, gap: 5 }}
               onClick={() => setActiveTab('wallet')}
             >
-              <span className="wallet-pill-cash tabular-nums">${viewerUsd.toFixed(2)}</span>
+              <span className="wallet-pill-cash tabular-nums" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                ${viewerUsd.toFixed(2)}
+              </span>
               <span className="wallet-divider" />
               <span className="wallet-pill-stars tabular-nums">{starsBalance} ★</span>
             </button>
             <button
               className="icon-btn"
-              style={{ width: 32, height: 32 }}
+              style={{ width: 30, height: 30 }}
               onClick={() => setCreateModalState({ open: true, mode: 'post' })}
               aria-label="إنشاء"
             >
-              <PlusSquareIcon size={20} />
+              <PlusSquareIcon size={19} />
             </button>
             <button
               className="icon-btn"
-              style={{ width: 32, height: 32 }}
+              style={{ width: 30, height: 30 }}
+              onClick={() => setActiveTab('notifications')}
+              aria-label="الإشعارات"
+            >
+              <BellIcon size={18} active={activeTab === 'notifications'} />
+              {unreadNotificationsCount > 0 && (
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: 4,
+                    insetInlineEnd: 4,
+                    width: 7,
+                    height: 7,
+                    borderRadius: '50%',
+                    background: 'var(--accent-red)',
+                  }}
+                />
+              )}
+            </button>
+            <button
+              className="icon-btn"
+              style={{ width: 30, height: 30 }}
               onClick={toggleTheme}
               aria-label="تبديل المظهر"
             >
-              {theme === 'light' ? <MoonIcon size={18} /> : <SunIcon size={18} />}
+              {theme === 'light' ? <MoonIcon size={17} /> : <SunIcon size={17} />}
             </button>
           </div>
         </header>
@@ -667,7 +1311,9 @@ export function App() {
                             <span>{activeIdentity.name}</span>
                             {activeIdentity.verified && <VerifiedBadge size={13} />}
                           </div>
-                          <div className="rail-sub"><span dir="ltr" style={{ unicodeBidi: 'isolate' }}>@{activeIdentity.handle}</span></div>
+                          <div className="rail-sub">
+                            <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>@{activeIdentity.handle}</span>
+                          </div>
                         </div>
                       </div>
                       <button
@@ -693,20 +1339,31 @@ export function App() {
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: 13 }}>
                       <span style={{ color: 'var(--text-secondary)' }}>رصيد التصفح (15%)</span>
                       <strong className="tabular-nums" style={{ color: 'var(--accent-green)' }}>
-                        ${viewerUsd.toFixed(2)}
+                        <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>${viewerUsd.toFixed(2)}</span>
                       </strong>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12, fontSize: 13 }}>
                       <span style={{ color: 'var(--text-secondary)' }}>أرباح المحتوى (50%+)</span>
-                      <strong className="tabular-nums">${creatorUsd.toFixed(2)}</strong>
+                      <strong className="tabular-nums">
+                        <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>${creatorUsd.toFixed(2)}</span>
+                      </strong>
                     </div>
-                    <button
-                      className="btn-secondary"
-                      style={{ width: '100%', fontSize: 12 }}
-                      onClick={() => setActiveTab('wallet')}
-                    >
-                      فتح المحفظة وحاسبة الإعلانات
-                    </button>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button
+                        className="btn-secondary"
+                        style={{ flex: 1, fontSize: 12 }}
+                        onClick={() => setActiveTab('ads')}
+                      >
+                        إطلاق إعلان
+                      </button>
+                      <button
+                        className="btn-secondary"
+                        style={{ flex: 1, fontSize: 12 }}
+                        onClick={() => setActiveTab('wallet')}
+                      >
+                        المحفظة
+                      </button>
+                    </div>
                   </div>
 
                   {/* Managed Pages & Active Channels */}
@@ -758,17 +1415,39 @@ export function App() {
 
             {activeTab === 'explore' && (
               <ExploreView
-                onOpenChannel={() => {
-                  setActiveThreadId('th-channel-1');
+                query={globalSearchQuery}
+                onQueryChange={setGlobalSearchQuery}
+                posts={posts}
+                reels={reels}
+                identities={identities}
+                threads={threads}
+                people={discoverPeople}
+                onToggleFollowPerson={(personId) =>
+                  setDiscoverPeople((prev) =>
+                    prev.map((p) => (p.id === personId ? { ...p, following: !p.following } : p))
+                  )
+                }
+                onOpenThread={(threadId) => {
+                  setActiveThreadId(threadId);
                   setActiveTab('messages');
                 }}
-                onOpenProfile={() => setActiveTab('profile')}
+                onOpenProfileIdentity={(idnId) => {
+                  setActiveIdentityId(idnId);
+                  setActiveTab('profile');
+                }}
+                onOpenReels={(idx = 0) => {
+                  setActiveReelIndex(idx);
+                  setActiveTab('reels');
+                }}
               />
             )}
 
             {activeTab === 'reels' && (
               <ReelsView
                 reels={reels}
+                activeIndex={activeReelIndex}
+                onChangeIndex={setActiveReelIndex}
+                defaultShowSubtitles={userSettings.autoSubtitles}
                 onToggleLike={(id) =>
                   setReels((prev: ReelItem[]) =>
                     prev.map((r) =>
@@ -783,6 +1462,9 @@ export function App() {
                     prev.map((r) => (r.id === id ? { ...r, following: !r.following } : r))
                   )
                 }
+                onAddReelComment={handleAddReelComment}
+                onClaimReelReward={handleClaimReelReward}
+                onShareReel={handleShareReel}
                 onOpenGiftModal={(targetName) => setGiftModalState({ open: true, targetName })}
               />
             )}
@@ -805,6 +1487,28 @@ export function App() {
               />
             )}
 
+            {activeTab === 'notifications' && (
+              <NotificationsView
+                notifications={notifications}
+                onMarkAllRead={handleMarkAllRead}
+                onSelectNotification={handleSelectNotification}
+                onToggleFollowBack={handleToggleFollowBack}
+              />
+            )}
+
+            {activeTab === 'ads' && (
+              <AdsManagerView
+                campaigns={campaigns}
+                identities={identities}
+                activeIdentity={activeIdentity}
+                starsBalance={starsBalance}
+                viewerUsd={viewerUsd}
+                onToggleCampaignStatus={handleToggleCampaignStatus}
+                onLaunchCampaign={handleLaunchCampaign}
+                onOpenWallet={() => setActiveTab('wallet')}
+              />
+            )}
+
             {activeTab === 'profile' && (
               <ProfileView
                 identities={identities}
@@ -815,6 +1519,8 @@ export function App() {
                   if (found) showToast(`تم التبديل إلى ${found.name}`);
                 }}
                 onOpenCreatePage={() => setCreateModalState({ open: true, mode: 'page' })}
+                onOpenSettings={() => setActiveTab('settings')}
+                onOpenAdsManager={() => setActiveTab('ads')}
                 posts={posts}
                 ownedGifts={ownedGifts}
                 onOpenGiftModal={(targetName) => setGiftModalState({ open: true, targetName })}
@@ -830,6 +1536,25 @@ export function App() {
                 onConvertViewerToStars={handleConvertViewerToStars}
                 onTopUpStars={handleTopUpStars}
                 onSendSelfShowcaseGift={handleAcquireGift}
+                onOpenAdsManager={() => setActiveTab('ads')}
+              />
+            )}
+
+            {activeTab === 'settings' && (
+              <SettingsView
+                identities={identities}
+                activeIdentity={activeIdentity}
+                onSwitchIdentity={(id) => setActiveIdentityId(id)}
+                onUpdateIdentity={handleUpdateIdentity}
+                existingHandles={existingHandles}
+                pageMembers={pageMembers}
+                onAddPageMember={handleAddPageMember}
+                onUpdatePageMemberRole={handleUpdatePageMemberRole}
+                onRemovePageMember={handleRemovePageMember}
+                settings={userSettings}
+                onUpdateSettings={handleUpdateSettings}
+                onSignOutToAuth={() => setIsAuthenticated(false)}
+                onResetDemoData={handleResetDemoData}
               />
             )}
           </main>
@@ -903,12 +1628,12 @@ export function App() {
 
   return (
     <>
-      {/* Discreet Top Preview Studio Bar (Desktop + Mobile Simulator + Theme + Brand Sheet) */}
+      {/* Discreet Top Preview Studio Bar (Desktop + Mobile Simulator + Theme + Auth Gate + Brand Sheet) */}
       <div className="studio-topbar">
         <div className="studio-brand-meta">
           <EgygramMark size={24} />
           <strong style={{ fontSize: 14 }}>Egygram</strong>
-          <span className="studio-tag">المرحلة 1 مكتملة · الواجهة والهوية الرسمية المعتمدة</span>
+          <span className="studio-tag">المرحلة 2 · بوابة الحسابات + الإشعارات + الريلز + مدير الإعلانات</span>
         </div>
 
         <div className="studio-controls">
@@ -932,6 +1657,11 @@ export function App() {
           <button className="studio-action-btn" onClick={toggleTheme}>
             {theme === 'light' ? <MoonIcon size={15} /> : <SunIcon size={15} />}
             <span>{theme === 'light' ? 'الوضع الليلي' : 'الوضع النهاري'}</span>
+          </button>
+
+          <button className="studio-action-btn" onClick={() => setIsAuthenticated(false)}>
+            <LogOutIcon size={15} />
+            <span>بوابة الدخول والتسجيل</span>
           </button>
 
           <button className="studio-action-btn" onClick={() => setBrandModalOpen(true)}>
@@ -964,11 +1694,14 @@ export function App() {
       />
 
       <CreateModal
+        key={`${createModalState.mode}-${createModalState.open}`}
         open={createModalState.open}
         initialMode={createModalState.mode}
         activeIdentity={activeIdentity}
         onClose={() => setCreateModalState((s) => ({ ...s, open: false }))}
         onPublishPost={handlePublishPost}
+        onPublishReel={handlePublishReel}
+        onPublishStory={handlePublishStory}
         onCreatePage={handleCreatePage}
         onCreateCommunity={handleCreateCommunity}
       />

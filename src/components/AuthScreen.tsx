@@ -1,0 +1,518 @@
+import React, { useMemo, useState } from 'react';
+import { EgygramLockup } from './BrandLogo';
+import {
+  CheckCircleIcon,
+  ChevronRightIcon,
+  EyeIcon,
+  LockIcon,
+  MoonIcon,
+  ShieldCheckIcon,
+  StarIcon,
+  SunIcon,
+} from './Icons';
+
+interface AuthScreenProps {
+  theme: 'light' | 'dark';
+  onToggleTheme: () => void;
+  existingHandles: string[];
+  onLoginExisting: (handleOrEmail: string) => void;
+  onRegisterUser: (payload: { name: string; handle: string; bio: string; goal: string }) => void;
+  onCancelPreview?: () => void;
+}
+
+type AuthSubView = 'login' | 'signup' | 'forgot' | 'otp';
+
+export const AuthScreen: React.FC<AuthScreenProps> = ({
+  theme,
+  onToggleTheme,
+  existingHandles,
+  onLoginExisting,
+  onRegisterUser,
+  onCancelPreview,
+}) => {
+  const [subView, setSubView] = useState<AuthSubView>('login');
+
+  // Login form state
+  const [loginIdentifier, setLoginIdentifier] = useState('ahmed.elmasry');
+  const [loginPassword, setLoginPassword] = useState('••••••••••••');
+  const [showLoginPass, setShowLoginPass] = useState(false);
+
+  // Signup form state
+  const [fullName, setFullName] = useState('');
+  const [handleDraft, setHandleDraft] = useState('');
+  const [signupEmail, setSignupEmail] = useState('');
+  const [signupPassword, setSignupPassword] = useState('');
+  const [showSignupPass, setShowSignupPass] = useState(false);
+  const [userGoal, setUserGoal] = useState('صانع محتوى وكسب من الإعلانات (50%+)');
+
+  // Recovery / OTP state
+  const [recoveryEmail, setRecoveryEmail] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [authNotice, setAuthNotice] = useState('');
+
+  const normalizedHandle = handleDraft.trim().toLowerCase().replace(/^@/, '');
+  const handleStatus = useMemo(() => {
+    if (!normalizedHandle) return { valid: false, message: '' };
+    if (!/^[a-z0-9._]{3,24}$/.test(normalizedHandle)) {
+      return {
+        valid: false,
+        message: 'استخدم 3 إلى 24 حرفاً إنجليزياً أو أرقاماً أو (. / _) بدون مسافات.',
+      };
+    }
+    if (existingHandles.map((h) => h.toLowerCase()).includes(normalizedHandle)) {
+      return {
+        valid: false,
+        message: `المعرّف @${normalizedHandle} محجوز مسبقاً، جرّب إضافة رقم أو اسم فريد.`,
+      };
+    }
+    return {
+      valid: true,
+      message: `المعرّف @${normalizedHandle} متاح للحجز الآن`,
+    };
+  }, [normalizedHandle, existingHandles]);
+
+  const passwordStrength = useMemo(() => {
+    if (!signupPassword) return { score: 0, label: '', color: 'var(--border-hairline)' };
+    let pts = 0;
+    if (signupPassword.length >= 6) pts += 1;
+    if (signupPassword.length >= 10) pts += 1;
+    if (/[A-Z]/.test(signupPassword) || /[0-9]/.test(signupPassword)) pts += 1;
+    if (/[^a-zA-Z0-9]/.test(signupPassword)) pts += 1;
+    if (pts <= 1) return { score: 1, label: 'ضعيفة', color: 'var(--accent-red)' };
+    if (pts === 2 || pts === 3) return { score: 2, label: 'متوسطة', color: 'var(--accent-gold)' };
+    return { score: 3, label: 'قوية جداً', color: 'var(--accent-green)' };
+  }, [signupPassword]);
+
+  const handleLoginSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!loginIdentifier.trim()) return;
+    onLoginExisting(loginIdentifier.trim());
+  };
+
+  const handleSignupSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!fullName.trim() || !handleStatus.valid || signupPassword.length < 6) {
+      setAuthNotice('يرجى التأكد من الاسم، وتوفّر @username صالح، وكلمة مرور من 6 أحرف على الأقل.');
+      return;
+    }
+    onRegisterUser({
+      name: fullName.trim(),
+      handle: normalizedHandle,
+      bio: `عضو جديد على منصة Egygram · ${userGoal}`,
+      goal: userGoal,
+    });
+  };
+
+  const handleForgotSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!recoveryEmail.trim()) return;
+    setAuthNotice('تم إرسال رمز تحقق تجريبي مكون من 6 أرقام (استخدم: 123456 للمعاينة).');
+    setSubView('otp');
+  };
+
+  const handleOtpSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (otpCode.trim().length < 4 || newPassword.trim().length < 6) {
+      setAuthNotice('أدخل رمز التحقق (مثال: 123456) وكلمة مرور جديدة من 6 أحرف على الأقل.');
+      return;
+    }
+    setAuthNotice('تم تحديث كلمة المرور بنجاح! يمكنك تسجيل الدخول الآن.');
+    setSubView('login');
+  };
+
+  return (
+    <div className="auth-stage">
+      {/* Compact top bar on Auth Screen */}
+      <div className="auth-topbar">
+        {onCancelPreview ? (
+          <button className="btn-secondary" style={{ fontSize: 13 }} onClick={onCancelPreview}>
+            <ChevronRightIcon size={16} />
+            <span>العودة للمنصة كزائر مسجّل</span>
+          </button>
+        ) : (
+          <div />
+        )}
+        <button className="studio-action-btn" onClick={onToggleTheme}>
+          {theme === 'light' ? <MoonIcon size={15} /> : <SunIcon size={15} />}
+          <span>{theme === 'light' ? 'الوضع الليلي' : 'الوضع النهاري'}</span>
+        </button>
+      </div>
+
+      <div className="auth-layout-grid">
+        {/* Brand Identity & Platform Value Side Card */}
+        <section className="auth-hero-panel">
+          <div style={{ marginBottom: 20 }}>
+            <EgygramLockup size="lg" theme={theme} showArabicTag />
+          </div>
+          <h1 style={{ fontSize: 24, fontWeight: 700, lineHeight: 1.35, margin: '0 0 10px' }}>
+            منصة التواصل المتكاملة: صفحتك، قنواتك، وعوائدك في مكان واحد
+          </h1>
+          <p style={{ fontSize: 15, lineHeight: 1.55, color: 'var(--text-secondary)', margin: '0 0 18px' }}>
+            اجمع بين بساطة التصفح اليومي ووضوح الخط في المنشورات، وأطلق صفحات أعمال ومجموعات وقنوات بث مع مشاركة أرباح الإعلانات والنجوم بشفافية كاملة.
+          </p>
+
+          <div className="auth-value-list">
+            <div className="auth-value-item">
+              <ShieldCheckIcon size={18} />
+              <div>
+                <strong>تقسيم أرباح عادل وموثّق:</strong>
+                <span> 50%–55% لصانع المحتوى · 15% للمتصفح البشري · حماية Anti-Bot.</span>
+              </div>
+            </div>
+            <div className="auth-value-item">
+              <StarIcon size={18} />
+              <div>
+                <strong>+50 نجمة هدية ترحيبية:</strong>
+                <span> تُضاف تلقائياً لمحفظتك فور تسجيل حساب جديد وحجز معرّفك.</span>
+              </div>
+            </div>
+            <div className="auth-value-item">
+              <LockIcon size={18} />
+              <div>
+                <strong>حساب واحد لكل صفحاتك:</strong>
+                <span> أنشئ صفحات رسمية وتبدّل بينها وبين حسابك الشخصي بضغطة واحدة.</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Auth Form Card */}
+        <section className="auth-card">
+          {/* Login / Signup Switcher */}
+          {(subView === 'login' || subView === 'signup') && (
+            <div className="auth-tabs" role="tablist">
+              <button
+                role="tab"
+                aria-selected={subView === 'login'}
+                className={`auth-tab-btn ${subView === 'login' ? 'is-active' : ''}`}
+                onClick={() => {
+                  setAuthNotice('');
+                  setSubView('login');
+                }}
+              >
+                تسجيل الدخول
+              </button>
+              <button
+                role="tab"
+                aria-selected={subView === 'signup'}
+                className={`auth-tab-btn ${subView === 'signup' ? 'is-active' : ''}`}
+                onClick={() => {
+                  setAuthNotice('');
+                  setSubView('signup');
+                }}
+              >
+                حساب جديد وحجز @username
+              </button>
+            </div>
+          )}
+
+          {authNotice && (
+            <div
+              style={{
+                background: 'var(--accent-blue-soft)',
+                color: 'var(--accent-blue)',
+                borderRadius: 10,
+                padding: '10px 12px',
+                fontSize: 13,
+                fontWeight: 600,
+                marginBottom: 14,
+              }}
+            >
+              {authNotice}
+            </div>
+          )}
+
+          {subView === 'login' && (
+            <form onSubmit={handleLoginSubmit}>
+              <div className="form-field">
+                <label>البريد الإلكتروني أو اسم المستخدم</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  dir="ltr"
+                  placeholder="ahmed.elmasry"
+                  value={loginIdentifier}
+                  onChange={(e) => setLoginIdentifier(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="form-field">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <label>كلمة المرور</label>
+                  <button
+                    type="button"
+                    style={{ fontSize: 12, fontWeight: 600, color: 'var(--accent-blue)' }}
+                    onClick={() => {
+                      setAuthNotice('');
+                      setSubView('forgot');
+                    }}
+                  >
+                    نسيت كلمة المرور؟
+                  </button>
+                </div>
+                <div dir="ltr" style={{ position: 'relative' }}>
+                  <input
+                    type={showLoginPass ? 'text' : 'password'}
+                    className="form-input"
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    required
+                    style={{ paddingRight: 68 }}
+                  />
+                  <button
+                    type="button"
+                    dir="rtl"
+                    onClick={() => setShowLoginPass((v) => !v)}
+                    style={{
+                      position: 'absolute',
+                      right: 10,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      fontSize: 12,
+                      fontWeight: 600,
+                      color: 'var(--text-secondary)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                    }}
+                  >
+                    <EyeIcon size={14} />
+                    <span>{showLoginPass ? 'إخفاء' : 'إظهار'}</span>
+                  </button>
+                </div>
+              </div>
+
+              <button type="submit" className="btn-primary" style={{ width: '100%', padding: '11px 16px' }}>
+                تسجيل الدخول إلى Egygram
+              </button>
+
+              <div className="auth-divider">أو للمعاينة السريعة</div>
+
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ width: '100%', padding: '10px 14px' }}
+                onClick={() => onLoginExisting('ahmed.elmasry')}
+              >
+                الدخول السريع بحساب أحمد المصري (<span dir="ltr" style={{ unicodeBidi: 'isolate' }}>@ahmed.elmasry</span>)
+              </button>
+            </form>
+          )}
+
+          {subView === 'signup' && (
+            <form onSubmit={handleSignupSubmit}>
+              <div className="form-field">
+                <label>الاسم الكامل</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="مثال: كريم منصور"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="form-field">
+                <label>احجز اسم المستخدم الفريد (@username)</label>
+                <div className="handle-input-wrap">
+                  <span className="handle-at">@</span>
+                  <input
+                    type="text"
+                    className="form-input"
+                    dir="ltr"
+                    placeholder="kareem.official"
+                    value={handleDraft}
+                    onChange={(e) => setHandleDraft(e.target.value)}
+                    required
+                    style={{ paddingLeft: 32 }}
+                  />
+                </div>
+                {handleStatus.message && (
+                  <div
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 600,
+                      color: handleStatus.valid ? 'var(--accent-green)' : 'var(--accent-red)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                    }}
+                  >
+                    {handleStatus.valid && <CheckCircleIcon size={13} />}
+                    <span dir="rtl">{handleStatus.message}</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="form-field">
+                <label>البريد الإلكتروني</label>
+                <input
+                  type="email"
+                  className="form-input"
+                  dir="ltr"
+                  placeholder="name@example.com"
+                  value={signupEmail}
+                  onChange={(e) => setSignupEmail(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="form-field">
+                <label>كلمة المرور</label>
+                <div dir="ltr" style={{ position: 'relative' }}>
+                  <input
+                    type={showSignupPass ? 'text' : 'password'}
+                    className="form-input"
+                    placeholder="Min 6 characters"
+                    value={signupPassword}
+                    onChange={(e) => setSignupPassword(e.target.value)}
+                    required
+                    style={{ paddingRight: 68 }}
+                  />
+                  <button
+                    type="button"
+                    dir="rtl"
+                    onClick={() => setShowSignupPass((v) => !v)}
+                    style={{
+                      position: 'absolute',
+                      right: 10,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      fontSize: 12,
+                      fontWeight: 600,
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    {showSignupPass ? 'إخفاء' : 'إظهار'}
+                  </button>
+                </div>
+                {passwordStrength.score > 0 && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
+                    <div
+                      style={{
+                        flex: 1,
+                        height: 5,
+                        borderRadius: 999,
+                        background: 'var(--bg-elevated)',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: `${(passwordStrength.score / 3) * 100}%`,
+                          height: '100%',
+                          background: passwordStrength.color,
+                          transition: 'width 0.2s ease',
+                        }}
+                      />
+                    </div>
+                    <span style={{ fontSize: 11, fontWeight: 700, color: passwordStrength.color }}>
+                      {passwordStrength.label}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="form-field">
+                <label>هدفك الأساسي على المنصة</label>
+                <select
+                  className="form-input"
+                  value={userGoal}
+                  onChange={(e) => setUserGoal(e.target.value)}
+                >
+                  <option value="صانع محتوى وكسب من الإعلانات (50%+)">
+                    صانع محتوى وكسب من الإعلانات والنجوم (50%+)
+                  </option>
+                  <option value="إنشاء صفحة علامة تجارية وإطلاق حملات إعلانية">
+                    إنشاء صفحة علامة تجارية وإطلاق حملات إعلانية
+                  </option>
+                  <option value="متابعة القنوات والربح من مشاهدة الإعلانات (15%)">
+                    متابعة القنوات والربح من مشاهدة الإعلانات (15%)
+                  </option>
+                </select>
+              </div>
+
+              <button type="submit" className="btn-primary" style={{ width: '100%', padding: '11px 16px' }}>
+                إنشاء الحساب واستلام +50 ★ هدية
+              </button>
+            </form>
+          )}
+
+          {subView === 'forgot' && (
+            <form onSubmit={handleForgotSubmit}>
+              <h2 style={{ fontSize: 18, fontWeight: 700, margin: '0 0 6px' }}>استعادة الحساب</h2>
+              <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 16px' }}>
+                أدخل بريدك الإلكتروني أو معرّفك لإرسال رمز التحقق المكوّن من 6 أرقام.
+              </p>
+              <div className="form-field">
+                <label>البريد الإلكتروني أو @username</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  dir="ltr"
+                  placeholder="name@example.com"
+                  value={recoveryEmail}
+                  onChange={(e) => setRecoveryEmail(e.target.value)}
+                  required
+                />
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="submit" className="btn-primary" style={{ flex: 1 }}>
+                  إرسال رمز التحقق
+                </button>
+                <button type="button" className="btn-secondary" onClick={() => setSubView('login')}>
+                  رجوع
+                </button>
+              </div>
+            </form>
+          )}
+
+          {subView === 'otp' && (
+            <form onSubmit={handleOtpSubmit}>
+              <h2 style={{ fontSize: 18, fontWeight: 700, margin: '0 0 6px' }}>تأكيد رمز التحقق (OTP)</h2>
+              <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 16px' }}>
+                أدخل رمز التحقق المرسل (تجريبي: <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>123456</span>) مع كلمة المرور الجديدة.
+              </p>
+              <div className="form-field">
+                <label>رمز التحقق (6 أرقام)</label>
+                <input
+                  type="text"
+                  className="form-input tabular-nums"
+                  dir="ltr"
+                  maxLength={6}
+                  placeholder="123456"
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="form-field">
+                <label>كلمة المرور الجديدة</label>
+                <input
+                  type="password"
+                  className="form-input"
+                  dir="ltr"
+                  placeholder="••••••••"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  required
+                />
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="submit" className="btn-primary" style={{ flex: 1 }}>
+                  تأكيد وحفظ كلمة المرور
+                </button>
+                <button type="button" className="btn-secondary" onClick={() => setSubView('login')}>
+                  إلغاء
+                </button>
+              </div>
+            </form>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+};

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { GIFT_CATALOG } from '../data/mockData';
 import type { LedgerEntry } from '../types/social';
-import { GiftIcon, ShieldCheckIcon, StarIcon } from './Icons';
+import { ChartBarIcon, GiftIcon, ShieldCheckIcon, StarIcon } from './Icons';
 
 interface WalletAdsViewProps {
   viewerUsd: number;
@@ -11,6 +11,7 @@ interface WalletAdsViewProps {
   onConvertViewerToStars: () => void;
   onTopUpStars: (amount: number, priceLabel: string) => void;
   onSendSelfShowcaseGift: (giftName: string, starsCost: number) => void;
+  onOpenAdsManager: () => void;
 }
 
 export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
@@ -21,6 +22,7 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
   onConvertViewerToStars,
   onTopUpStars,
   onSendSelfShowcaseGift,
+  onOpenAdsManager,
 }) => {
   const [adBudget, setAdBudget] = useState(250);
 
@@ -149,6 +151,13 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
               ${platformPool}
             </div>
           </div>
+        </div>
+
+        <div style={{ marginTop: 14, display: 'flex', justifyContent: 'flex-end' }}>
+          <button type="button" className="btn-primary" onClick={onOpenAdsManager}>
+            <ChartBarIcon size={16} />
+            <span>فتح مدير الحملات الإعلانية الاحترافي (Ads Manager)</span>
+          </button>
         </div>
       </div>
 

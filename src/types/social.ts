@@ -1,4 +1,13 @@
-export type AppTab = 'feed' | 'explore' | 'reels' | 'messages' | 'profile' | 'wallet';
+export type AppTab =
+  | 'feed'
+  | 'explore'
+  | 'reels'
+  | 'messages'
+  | 'notifications'
+  | 'ads'
+  | 'profile'
+  | 'wallet'
+  | 'settings';
 
 export type FeedMood = 'all' | 'following' | 'text' | 'pages' | 'sponsored';
 
@@ -77,6 +86,11 @@ export interface ReelItem {
   caption: string;
   autoSubtitle: string;
   image: string;
+  videoUrl?: string;
+  durationSec?: number;
+  comments?: PostComment[];
+  adRewardUsd?: number;
+  adClaimed?: boolean;
   likes: number;
   likedByMe: boolean;
   commentsCount: number;
@@ -139,4 +153,75 @@ export interface LedgerEntry {
   amountLabel: string;
   isPositive: boolean;
   timeAgo: string;
+}
+
+export type NotificationCategory = 'social' | 'earnings' | 'pages';
+
+export interface NotificationItem {
+  id: string;
+  category: NotificationCategory;
+  title: string;
+  detail: string;
+  avatar: string;
+  timeAgo: string;
+  read: boolean;
+  targetTab: AppTab;
+  actorHandle?: string;
+  isFollowingBack?: boolean;
+  amountBadge?: string;
+}
+
+export type PageRole = 'owner' | 'admin' | 'editor' | 'advertiser';
+
+export interface PageMember {
+  id: string;
+  pageId: string;
+  name: string;
+  handle: string;
+  avatar: string;
+  role: PageRole;
+  addedAgo: string;
+}
+
+export interface AdCampaign {
+  id: string;
+  advertiserId: string;
+  advertiserName: string;
+  advertiserHandle: string;
+  advertiserAvatar: string;
+  title: string;
+  adText: string;
+  image?: string;
+  brandDomain: string;
+  ctaLabel: string;
+  objective: 'traffic' | 'reels' | 'channel';
+  audienceLocation: string;
+  audienceInterest: string;
+  placement: 'feed' | 'reels' | 'channels';
+  budgetUsd: number;
+  spentUsd: number;
+  humanViews: number;
+  blockedBots: number;
+  viewerRewardUsd: number;
+  status: 'active' | 'paused';
+  createdAt: string;
+}
+
+export interface UserSettings {
+  privateAccount: boolean;
+  twoFactorAuth: boolean;
+  adRewardsEnabled: boolean;
+  onlineStatusVisible: boolean;
+  autoSubtitles: boolean;
+}
+
+export interface DiscoverPerson {
+  id: string;
+  name: string;
+  handle: string;
+  avatar: string;
+  verified: boolean;
+  bio: string;
+  followersLabel: string;
+  following: boolean;
 }

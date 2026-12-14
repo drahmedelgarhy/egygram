@@ -2,10 +2,12 @@ import React, { useState } from 'react';
 import { MEDIA } from '../data/media';
 import type { Identity, PostItem } from '../types/social';
 import {
+  ChartBarIcon,
   GiftIcon,
   GridIcon,
   PageFlagIcon,
   ReelsIcon,
+  SettingsIcon,
   StarIcon,
   TextPostIcon,
   VerifiedBadge,
@@ -16,6 +18,8 @@ interface ProfileViewProps {
   activeIdentity: Identity;
   onSwitchIdentity: (id: string) => void;
   onOpenCreatePage: () => void;
+  onOpenSettings: () => void;
+  onOpenAdsManager: () => void;
   posts: PostItem[];
   ownedGifts: { name: string; edition: string; stars: number }[];
   onOpenGiftModal: (targetName: string) => void;
@@ -26,6 +30,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   activeIdentity,
   onSwitchIdentity,
   onOpenCreatePage,
+  onOpenSettings,
+  onOpenAdsManager,
   posts,
   ownedGifts,
   onOpenGiftModal,
@@ -70,6 +76,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
             <button className="btn-primary" onClick={onOpenCreatePage}>
               + إنشاء صفحة جديدة
+            </button>
+            <button className="btn-secondary" onClick={onOpenSettings}>
+              <SettingsIcon size={15} />
+              <span>تعديل الحساب والصلاحيات</span>
+            </button>
+            <button className="btn-secondary" onClick={onOpenAdsManager}>
+              <ChartBarIcon size={15} />
+              <span>إطلاق إعلان</span>
             </button>
             <button
               className="btn-gold"

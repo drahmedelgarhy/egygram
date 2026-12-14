@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { MEDIA } from '../data/media';
 import type { Identity } from '../types/social';
-import { CloseIcon } from './Icons';
+import { CloseIcon, UploadIcon } from './Icons';
 
-export type CreateMode = 'post' | 'page' | 'community';
+export type CreateMode = 'post' | 'reel' | 'story' | 'page' | 'community';
 
 interface CreateModalProps {
   open: boolean;
@@ -11,6 +11,8 @@ interface CreateModalProps {
   activeIdentity: Identity;
   onClose: () => void;
   onPublishPost: (payload: { text: string; image?: string }) => void;
+  onPublishReel: (payload: { title: string; caption: string; image: string; videoUrl?: string }) => void;
+  onPublishStory: (payload: { caption: string; media: string }) => void;
   onCreatePage: (payload: { name: string; handle: string; category: string; bio: string }) => void;
   onCreateCommunity: (payload: { kind: 'group' | 'channel'; title: string; subtitle: string }) => void;
 }
@@ -28,27 +30,58 @@ export const CreateModal: React.FC<CreateModalProps> = ({
   activeIdentity,
   onClose,
   onPublishPost,
+  onPublishReel,
+  onPublishStory,
   onCreatePage,
   onCreateCommunity,
 }) => {
   const [mode, setMode] = useState<CreateMode>(initialMode);
+
+  // Post state
   const [postText, setPostText] = useState('');
   const [postImage, setPostImage] = useState('');
 
+  // Reel state
+  const [reelTitle, setReelTitle] = useState('');
+  const [reelCaption, setReelCaption] = useState('');
+  const [reelImage, setReelImage] = useState(MEDIA.reelCoast);
+  const [reelVideoUrl, setReelVideoUrl] = useState<string | undefined>(undefined);
+
+  // Story state
+  const [storyCaption, setStoryCaption] = useState('');
+  const [storyMedia, setStoryMedia] = useState(MEDIA.postNile);
+
+  // Page state
   const [pageName, setPageName] = useState('');
   const [pageHandle, setPageHandle] = useState('');
   const [pageCategory, setPageCategory] = useState('علامة تجارية وأعمال');
   const [pageBio, setPageBio] = useState('');
 
+  // Community state
   const [commKind, setCommKind] = useState<'group' | 'channel'>('channel');
   const [commTitle, setCommTitle] = useState('');
   const [commDesc, setCommDesc] = useState('');
 
-  React.useEffect(() => {
-    setMode(initialMode);
-  }, [initialMode, open]);
-
   if (!open) return null;
+
+  const readImageFile = (file: File, onDone: (dataUrl: string) => void) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') onDone(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleReelMediaUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.type.startsWith('video/')) {
+      setReelVideoUrl(URL.createObjectURL(file));
+    } else {
+      setReelVideoUrl(undefined);
+      readImageFile(file, setReelImage);
+    }
+  };
 
   const submitPost = (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,6 +89,31 @@ export const CreateModal: React.FC<CreateModalProps> = ({
     onPublishPost({ text: postText.trim(), image: postImage || undefined });
     setPostText('');
     setPostImage('');
+    onClose();
+  };
+
+  const submitReel = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reelTitle.trim()) return;
+    onPublishReel({
+      title: reelTitle.trim(),
+      caption: reelCaption.trim() || 'فيديو ريلز جديد على منصة Egygram',
+      image: reelImage,
+      videoUrl: reelVideoUrl,
+    });
+    setReelTitle('');
+    setReelCaption('');
+    setReelVideoUrl(undefined);
+    onClose();
+  };
+
+  const submitStory = (e: React.FormEvent) => {
+    e.preventDefault();
+    onPublishStory({
+      caption: storyCaption.trim() || `قصة جديدة من ${activeIdentity.name}`,
+      media: storyMedia,
+    });
+    setStoryCaption('');
     onClose();
   };
 
@@ -67,7 +125,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
       name: pageName.trim(),
       handle: cleanHandle,
       category: pageCategory.trim() || 'صفحة عامة',
-      bio: pageBio.trim() || 'صفحة رسمية مُدارة عبر حساب أحمد المصري.',
+      bio: pageBio.trim() || `صفحة رسمية مُدارة عبر ${activeIdentity.name}.`,
     });
     setPageName('');
     setPageHandle('');
@@ -92,7 +150,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
     <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label="إنشاء محتوى جديد">
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <strong style={{ fontSize: 16 }}>إنشاء جديد على Egygram</strong>
+          <strong style={{ fontSize: 16 }}>استوديو النشر والإنشاء — Egygram</strong>
           <button className="icon-btn" onClick={onClose} aria-label="إغلاق">
             <CloseIcon size={20} />
           </button>
@@ -101,22 +159,39 @@ export const CreateModal: React.FC<CreateModalProps> = ({
         <div className="modal-body">
           <div style={{ display: 'flex', gap: 6, marginBottom: 16, flexWrap: 'wrap' }}>
             <button
+              type="button"
               className={`mood-chip ${mode === 'post' ? 'is-active' : ''}`}
               onClick={() => setMode('post')}
             >
               منشور أو صورة
             </button>
             <button
+              type="button"
+              className={`mood-chip ${mode === 'reel' ? 'is-active' : ''}`}
+              onClick={() => setMode('reel')}
+            >
+              فيديو ريلز
+            </button>
+            <button
+              type="button"
+              className={`mood-chip ${mode === 'story' ? 'is-active' : ''}`}
+              onClick={() => setMode('story')}
+            >
+              قصة (24 ساعة)
+            </button>
+            <button
+              type="button"
               className={`mood-chip ${mode === 'page' ? 'is-active' : ''}`}
               onClick={() => setMode('page')}
             >
-              إنشاء صفحة (مثل فيسبوك)
+              إنشاء صفحة
             </button>
             <button
+              type="button"
               className={`mood-chip ${mode === 'community' ? 'is-active' : ''}`}
               onClick={() => setMode('community')}
             >
-              جروب أو قناة (مثل تليجرام)
+              جروب أو قناة
             </button>
           </div>
 
@@ -137,21 +212,153 @@ export const CreateModal: React.FC<CreateModalProps> = ({
                 />
               </div>
               <div className="form-field">
-                <label>إرفاق صورة (اختياري)</label>
-                <select
-                  className="form-input"
-                  value={postImage}
-                  onChange={(e) => setPostImage(e.target.value)}
-                >
-                  {PHOTO_PRESETS.map((opt) => (
-                    <option key={opt.label} value={opt.url}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
+                <label>إرفاق صورة (رفع من جهازك أو اختيار سريع)</label>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <label className="btn-secondary" style={{ cursor: 'pointer', fontSize: 12 }}>
+                    <UploadIcon size={15} />
+                    <span>رفع صورة من الجهاز</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      hidden
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) readImageFile(f, setPostImage);
+                      }}
+                    />
+                  </label>
+                  <select
+                    className="form-input"
+                    style={{ flex: 1, minWidth: 160 }}
+                    value={PHOTO_PRESETS.some((p) => p.url === postImage) ? postImage : ''}
+                    onChange={(e) => setPostImage(e.target.value)}
+                  >
+                    {PHOTO_PRESETS.map((opt) => (
+                      <option key={opt.label} value={opt.url}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {postImage && (
+                  <img
+                    src={postImage}
+                    alt="معاينة الصورة"
+                    style={{ marginTop: 8, borderRadius: 10, maxHeight: 160, objectFit: 'cover', width: '100%' }}
+                  />
+                )}
               </div>
               <button type="submit" className="btn-primary" style={{ width: '100%' }}>
                 نشر الآن في الفيد
+              </button>
+            </form>
+          )}
+
+          {mode === 'reel' && (
+            <form onSubmit={submitReel}>
+              <div className="form-field">
+                <label>عنوان الريلز</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="مثال: جولة تصوير سريعة في وسط البلد"
+                  value={reelTitle}
+                  onChange={(e) => setReelTitle(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="form-field">
+                <label>الوصف والتفاصيل</label>
+                <textarea
+                  rows={2}
+                  className="form-textarea"
+                  placeholder="أضف وصفاً قصيراً وهاشتاجات..."
+                  value={reelCaption}
+                  onChange={(e) => setReelCaption(e.target.value)}
+                />
+              </div>
+              <div className="form-field">
+                <label>ملف الفيديو أو الغلاف (MP4/WebM أو صورة)</label>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <label className="btn-secondary" style={{ cursor: 'pointer', fontSize: 12 }}>
+                    <UploadIcon size={15} />
+                    <span>رفع فيديو / صورة من جهازك</span>
+                    <input type="file" accept="video/*,image/*" hidden onChange={handleReelMediaUpload} />
+                  </label>
+                  <select
+                    className="form-input"
+                    style={{ flex: 1, minWidth: 150 }}
+                    value={reelImage}
+                    onChange={(e) => {
+                      setReelVideoUrl(undefined);
+                      setReelImage(e.target.value);
+                    }}
+                  >
+                    <option value={MEDIA.reelCoast}>معاينة الساحل الشمالي</option>
+                    <option value={MEDIA.reelBarista}>معاينة فن اللاتيه</option>
+                    <option value={MEDIA.postNile}>معاينة غروب النيل</option>
+                  </select>
+                </div>
+                {reelVideoUrl && (
+                  <div style={{ fontSize: 12, color: 'var(--accent-green)', fontWeight: 600, marginTop: 4 }}>
+                    تم إرفاق ملف الفيديو بنجاح وجاهز للتشغيل في مشغّل الريلز ✓
+                  </div>
+                )}
+              </div>
+              <button type="submit" className="btn-primary" style={{ width: '100%' }}>
+                نشر الريلز وتفعيل عائد المبدعين (55%)
+              </button>
+            </form>
+          )}
+
+          {mode === 'story' && (
+            <form onSubmit={submitStory}>
+              <div className="form-field">
+                <label>النص المرافق للقصة (تظهر لمدة 24 ساعة)</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="ماذا يحدث الآن؟"
+                  value={storyCaption}
+                  onChange={(e) => setStoryCaption(e.target.value)}
+                />
+              </div>
+              <div className="form-field">
+                <label>صورة القصة</label>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <label className="btn-secondary" style={{ cursor: 'pointer', fontSize: 12 }}>
+                    <UploadIcon size={15} />
+                    <span>رفع صورة للقصة</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      hidden
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) readImageFile(f, setStoryMedia);
+                      }}
+                    />
+                  </label>
+                  <select
+                    className="form-input"
+                    style={{ flex: 1 }}
+                    value={storyMedia}
+                    onChange={(e) => setStoryMedia(e.target.value)}
+                  >
+                    <option value={MEDIA.postNile}>غروب النيل</option>
+                    <option value={MEDIA.postDesk}>استوديو العمل</option>
+                    <option value={MEDIA.postCoffee}>قهوة الزمالك</option>
+                    <option value={MEDIA.reelCoast}>الساحل الشمالي</option>
+                  </select>
+                </div>
+                <img
+                  src={storyMedia}
+                  alt="معاينة القصة"
+                  style={{ marginTop: 8, borderRadius: 10, maxHeight: 160, objectFit: 'cover', width: '100%' }}
+                />
+              </div>
+              <button type="submit" className="btn-primary" style={{ width: '100%' }}>
+                نشر القصة الآن
               </button>
             </form>
           )}
@@ -174,6 +381,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
                 <input
                   type="text"
                   className="form-input"
+                  dir="ltr"
                   placeholder="nile.academy"
                   value={pageHandle}
                   onChange={(e) => setPageHandle(e.target.value)}
