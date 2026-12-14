@@ -35,8 +35,7 @@ import {
   INITIAL_STORIES,
   INITIAL_THREADS,
 } from './data/mockData';
-import pyramidLogo from './assets/logos/logo-02.jpg?inline';
-import { getWordmarkById } from './components/CustomWordmarks';
+import pyramidLogo from './assets/brand/pyramid-icon.jpg?inline';
 import { MEDIA } from './data/media';
 import type { AppTab, ChatThread, FeedMood, Identity, LedgerEntry, PostItem, ReelItem, StoryItem } from './types/social';
 
@@ -66,12 +65,7 @@ export function App() {
     { name: 'نجمة النيل الذهبية', edition: '#118', stars: 15 },
   ]);
 
-  const [selectedWordmarkId, setSelectedWordmarkId] = useState<number>(1);
-  const [brandModalOpen, setBrandModalOpen] = useState<boolean>(
-    () =>
-      typeof window !== 'undefined' &&
-      (window.location.hash === '#wordmarks' || window.location.hash === '#logos')
-  );
+  const [brandModalOpen, setBrandModalOpen] = useState<boolean>(false);
   const [createModalState, setCreateModalState] = useState<{ open: boolean; mode: CreateMode }>({
     open: false,
     mode: 'post',
@@ -443,16 +437,7 @@ export function App() {
               onClick={() => setActiveTab('feed')}
               aria-label="العودة للرئيسية"
             >
-              <EgygramLockup size="md" wordmarkId={selectedWordmarkId} />
-            </button>
-            <button
-              className="icon-btn"
-              style={{ width: 32, height: 32 }}
-              onClick={() => setBrandModalOpen(true)}
-              title="عرض الشعار والهوية البصرية"
-              aria-label="عرض الشعار والهوية البصرية"
-            >
-              <PaletteIcon size={16} />
+              <EgygramLockup size="md" theme={theme} />
             </button>
           </div>
 
@@ -611,7 +596,7 @@ export function App() {
         <header className="mobile-top-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <button onClick={() => setActiveTab('feed')} aria-label="Egygram">
-              <EgygramLockup size="sm" wordmarkId={selectedWordmarkId} />
+              <EgygramLockup size="sm" theme={theme} />
             </button>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -635,10 +620,10 @@ export function App() {
             <button
               className="icon-btn"
               style={{ width: 32, height: 32 }}
-              onClick={() => setBrandModalOpen(true)}
-              aria-label="الشعار"
+              onClick={toggleTheme}
+              aria-label="تبديل المظهر"
             >
-              <PaletteIcon size={18} />
+              {theme === 'light' ? <MoonIcon size={18} /> : <SunIcon size={18} />}
             </button>
           </div>
         </header>
@@ -718,9 +703,9 @@ export function App() {
                     <button
                       className="btn-secondary"
                       style={{ width: '100%', fontSize: 12 }}
-                      onClick={() => setBrandModalOpen(true)}
+                      onClick={() => setActiveTab('wallet')}
                     >
-                      تغيير رسم كلمة egygram (8 تصاميم حصرية)
+                      فتح المحفظة وحاسبة الإعلانات
                     </button>
                   </div>
 
@@ -923,7 +908,7 @@ export function App() {
         <div className="studio-brand-meta">
           <EgygramMark size={24} />
           <strong style={{ fontSize: 14 }}>Egygram</strong>
-          <span className="studio-tag">المرحلة 1 · شعار الهرم + رسم الكلمة الحصري</span>
+          <span className="studio-tag">المرحلة 1 مكتملة · الواجهة والهوية الرسمية المعتمدة</span>
         </div>
 
         <div className="studio-controls">
@@ -951,7 +936,7 @@ export function App() {
 
           <button className="studio-action-btn" onClick={() => setBrandModalOpen(true)}>
             <PaletteIcon size={15} />
-            <span>خط egygram (8 رسومات)</span>
+            <span>الهوية المعتمدة</span>
           </button>
         </div>
       </div>
@@ -975,12 +960,6 @@ export function App() {
       {/* Interactive Modals */}
       <BrandIdentityModal
         open={brandModalOpen}
-        selectedWordmarkId={selectedWordmarkId}
-        onSelectWordmark={(id) => {
-          setSelectedWordmarkId(id);
-          const picked = getWordmarkById(id);
-          showToast(`تم تطبيق رسم الكلمة #${id}: ${picked.name}`);
-        }}
         onClose={() => setBrandModalOpen(false)}
       />
 
