@@ -1,0 +1,293 @@
+import React, { useState } from 'react';
+import type { FeedMood, PostItem, StoryItem } from '../types/social';
+import {
+  BookmarkIcon,
+  CommentIcon,
+  GiftIcon,
+  HeartIcon,
+  MoreDotsIcon,
+  PageFlagIcon,
+  ShareIcon,
+  ShieldCheckIcon,
+  StarIcon,
+  VerifiedBadge,
+} from './Icons';
+
+interface FeedViewProps {
+  stories: StoryItem[];
+  posts: PostItem[];
+  mood: FeedMood;
+  onMoodChange: (m: FeedMood) => void;
+  onOpenStory: (story: StoryItem) => void;
+  onToggleLike: (postId: string) => void;
+  onToggleSave: (postId: string) => void;
+  onAddComment: (postId: string, text: string) => void;
+  onClaimAdReward: (postId: string) => void;
+  onOpenGiftModal: (targetName: string, postId?: string) => void;
+}
+
+const MOOD_TABS: { id: FeedMood; label: string }[] = [
+  { id: 'all', label: 'الكل' },
+  { id: 'following', label: 'المتابَعون' },
+  { id: 'text', label: 'منشورات نصية' },
+  { id: 'pages', label: 'الصفحات' },
+  { id: 'sponsored', label: 'إعلانات بمكافأة' },
+];
+
+export const FeedView: React.FC<FeedViewProps> = ({
+  stories,
+  posts,
+  mood,
+  onMoodChange,
+  onOpenStory,
+  onToggleLike,
+  onToggleSave,
+  onAddComment,
+  onClaimAdReward,
+  onOpenGiftModal,
+}) => {
+  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
+
+  const visiblePosts = posts.filter((p) => mood === 'all' || p.moodTags.includes(mood));
+
+  const submitComment = (postId: string) => {
+    const draft = (commentDrafts[postId] || '').trim();
+    if (!draft) return;
+    onAddComment(postId, draft);
+    setCommentDrafts((prev) => ({ ...prev, [postId]: '' }));
+  };
+
+  return (
+    <div className="feed-column">
+      {/* Feed Mood Tuner */}
+      <div className="mood-tuner" role="tablist" aria-label="تصفية خلاصة المنشورات">
+        {MOOD_TABS.map((tab) => (
+          <button
+            key={tab.id}
+            role="tab"
+            aria-selected={mood === tab.id}
+            className={`mood-chip ${mood === tab.id ? 'is-active' : ''}`}
+            onClick={() => onMoodChange(tab.id)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Stories Tray */}
+      <div className="stories-card" aria-label="القصص والبث المباشر">
+        {stories.map((story) => (
+          <button
+            key={story.id}
+            className="story-item"
+            onClick={() => onOpenStory(story)}
+          >
+            <div className={`story-ring-wrap ${story.seen ? 'is-seen' : ''}`}>
+              <div className="story-ring-inner">
+                <img
+                  src={story.avatar}
+                  alt={story.name}
+                  className="avatar-circle"
+                  width={56}
+                  height={56}
+                  style={{ width: 56, height: 56 }}
+                />
+              </div>
+            </div>
+            <span className="story-name">{story.name}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* Posts Feed */}
+      {visiblePosts.map((post) => (
+        <article key={post.id} className="post-card">
+          {/* Header */}
+          <div className="post-header">
+            <div className="post-author-block">
+              <img
+                src={post.authorAvatar}
+                alt={post.authorName}
+                className="avatar-circle"
+                width={38}
+                height={38}
+                style={{ width: 38, height: 38 }}
+              />
+              <div>
+                <div className="post-author-name">
+                  <span>{post.authorName}</span>
+                  {post.authorVerified && <VerifiedBadge size={14} />}
+                  {post.isPage && (
+                    <span className="page-type-tag">
+                      <PageFlagIcon size={11} /> صفحة
+                    </span>
+                  )}
+                </div>
+                <div className="post-meta-line">
+                  <span className={post.kind === 'ad' ? 'ad-sponsored-tag' : ''}>
+                    {post.timeAgo}
+                  </span>
+                  {post.location && (
+                    <>
+                      <span>·</span>
+                      <span>{post.location}</span>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+            <button className="icon-btn" aria-label="خيارات المنشور">
+              <MoreDotsIcon size={18} />
+            </button>
+          </div>
+
+          {/* Text-Only Post Body (100% Facebook Typography) */}
+          {post.kind === 'text' && (
+            <div className="post-text-card-featured">{post.text}</div>
+          )}
+
+          {/* Photo / Ad Media */}
+          {post.image && (
+            <div className="post-media-wrap">
+              <img src={post.image} alt={post.authorName} className="post-media-img" />
+            </div>
+          )}
+
+          {/* Native Ad CTA + 3-Way Revenue Split Bar */}
+          {post.kind === 'ad' && post.adConfig && (
+            <>
+              <div className="ad-cta-strip">
+                <div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                    {post.adConfig.brandDomain}
+                  </div>
+                  <div style={{ fontSize: 14, fontWeight: 600 }}>{post.authorName}</div>
+                </div>
+                <button
+                  className="btn-primary"
+                  style={{ padding: '7px 14px', fontSize: 13 }}
+                  onClick={() => onClaimAdReward(post.id)}
+                >
+                  {post.adConfig.ctaLabel}
+                </button>
+              </div>
+              <div className="ad-reward-bar">
+                <div className="ad-reward-info">
+                  <ShieldCheckIcon size={16} />
+                  <span>
+                    توزيع الإعلان: {post.adConfig.creatorSharePct}% للمبدع · {post.adConfig.viewerSharePct}% لك كمتصفح · {post.adConfig.platformSharePct}% للمنصة
+                  </span>
+                </div>
+                <button
+                  className={`ad-claim-btn ${post.adConfig.claimedByMe ? 'is-claimed' : ''}`}
+                  onClick={() => onClaimAdReward(post.id)}
+                  disabled={post.adConfig.claimedByMe}
+                >
+                  {post.adConfig.claimedByMe
+                    ? `تم إضافة +$${post.adConfig.viewerRewardUsd.toFixed(2)} لمحفظتك`
+                    : `احتساب مشاهدة (+$${post.adConfig.viewerRewardUsd.toFixed(2)})`}
+                </button>
+              </div>
+            </>
+          )}
+
+          {/* Action Toolbar */}
+          <div className="post-actions-bar">
+            <div className="post-actions-group">
+              <button
+                className={`post-action-btn ${post.likedByMe ? 'is-liked' : ''}`}
+                onClick={() => onToggleLike(post.id)}
+                aria-label="إعجاب"
+              >
+                <HeartIcon size={22} active={post.likedByMe} />
+                <span className="tabular-nums">{post.likes.toLocaleString('en-US')}</span>
+              </button>
+
+              <button
+                className="post-action-btn"
+                onClick={() => {
+                  const input = document.getElementById(`comment-${post.id}`);
+                  input?.focus();
+                }}
+                aria-label="تعليق"
+              >
+                <CommentIcon size={21} />
+                <span className="tabular-nums">{post.comments.length}</span>
+              </button>
+
+              <button className="post-action-btn" aria-label="مشاركة">
+                <ShareIcon size={20} />
+              </button>
+
+              <button
+                className="btn-gold"
+                style={{ padding: '4px 10px', fontSize: 12 }}
+                onClick={() => onOpenGiftModal(post.authorName, post.id)}
+              >
+                <GiftIcon size={15} />
+                <span>هدية</span>
+                {post.giftsReceivedStars > 0 && (
+                  <span className="tabular-nums" style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                    · {post.giftsReceivedStars} <StarIcon size={12} />
+                  </span>
+                )}
+              </button>
+            </div>
+
+            <button
+              className="post-action-btn"
+              onClick={() => onToggleSave(post.id)}
+              aria-label="حفظ"
+            >
+              <BookmarkIcon size={21} active={post.savedByMe} />
+            </button>
+          </div>
+
+          {/* Caption & Comments */}
+          <div className="post-caption-area">
+            {post.kind !== 'text' && (
+              <div>
+                <span style={{ fontWeight: 600, marginInlineEnd: 6 }}>{post.authorName}</span>
+                <span>{post.text}</span>
+              </div>
+            )}
+
+            {post.comments.slice(-2).map((c) => (
+              <div key={c.id} className="post-comment-preview">
+                <strong style={{ color: 'var(--text-primary)', marginInlineEnd: 6 }}>{c.author}</strong>
+                <span>{c.text}</span>
+              </div>
+            ))}
+          </div>
+
+          {/* Add Comment Input */}
+          <div className="post-comment-box">
+            <input
+              id={`comment-${post.id}`}
+              type="text"
+              placeholder="أضف تعليقاً..."
+              value={commentDrafts[post.id] || ''}
+              onChange={(e) =>
+                setCommentDrafts((prev) => ({ ...prev, [post.id]: e.target.value }))
+              }
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') submitComment(post.id);
+              }}
+            />
+            <button
+              style={{
+                color: 'var(--accent-blue)',
+                fontWeight: 600,
+                fontSize: 13,
+                opacity: (commentDrafts[post.id] || '').trim() ? 1 : 0.45,
+              }}
+              onClick={() => submitComment(post.id)}
+            >
+              نشر
+            </button>
+          </div>
+        </article>
+      ))}
+    </div>
+  );
+};
