@@ -1,45 +1,41 @@
-import React, { useState } from 'react';
-import { getLogoById, LOGO_CONCEPTS } from '../data/logos';
+import React from 'react';
 import { EgygramLockup, EgygramMark } from './BrandLogo';
+import { CustomWordmark, getWordmarkById, WORDMARK_CONCEPTS } from './CustomWordmarks';
 import { CloseIcon } from './Icons';
 
 interface BrandIdentityModalProps {
   open: boolean;
-  selectedLogoId: number;
-  onSelectLogo: (id: number) => void;
+  selectedWordmarkId: number;
+  onSelectWordmark: (id: number) => void;
   onClose: () => void;
 }
 
 export const BrandIdentityModal: React.FC<BrandIdentityModalProps> = ({
   open,
-  selectedLogoId,
-  onSelectLogo,
+  selectedWordmarkId,
+  onSelectWordmark,
   onClose,
 }) => {
-  const [viewFilter, setViewFilter] = useState<'batch2' | 'all'>('batch2');
-
   if (!open) return null;
 
-  const activeLogo = getLogoById(selectedLogoId);
-
-  const visibleLogos =
-    viewFilter === 'batch2'
-      ? [
-          ...LOGO_CONCEPTS.filter((l) => l.benchmark),
-          ...LOGO_CONCEPTS.filter((l) => l.batch === 2),
-        ]
-      : LOGO_CONCEPTS;
+  const activeWordmark = getWordmarkById(selectedWordmarkId);
 
   return (
-    <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label="اختر شعار Egygram 3D">
-      <div className="modal-card" style={{ maxWidth: 760 }} onClick={(e) => e.stopPropagation()}>
+    <div
+      className="modal-backdrop"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="اختيار رسم كلمة egygram الخاص بالمنصة"
+    >
+      <div className="modal-card" style={{ maxWidth: 820 }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div>
             <div style={{ fontSize: 16, fontWeight: 700 }}>
-              10 أفكار شعارات 3D متنوعة تماماً تعبر عن المنصة
+              رسم كلمة egygram الحصري — 8 خطوط هندسية مصممة خصيصاً للمنصة
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-              أفكار مختلفة كلياً (بدون تكرار للأهرامات) — اضغط على أي تصميم لمعاينته فوراً في الموقع
+              رسومات Vector أصلية 100% بدون أي خط جاهز، متناغمة مع شعار الهرم الضوئي المعتمد
             </div>
           </div>
           <button className="icon-btn" onClick={onClose} aria-label="إغلاق">
@@ -48,129 +44,145 @@ export const BrandIdentityModal: React.FC<BrandIdentityModalProps> = ({
         </div>
 
         <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {/* Active Selected Live Lockup Preview */}
+          {/* Dual Light + Dark Header Live Contrast Preview */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10 }}>
+            <div
+              style={{
+                background: '#FFFFFF',
+                color: '#050505',
+                border: '1px solid #DBDBDB',
+                borderRadius: 12,
+                padding: '14px 16px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                ['--text-primary' as string]: '#050505',
+                ['--text-secondary' as string]: '#65676B',
+              }}
+            >
+              <EgygramLockup size="md" wordmarkId={selectedWordmarkId} />
+              <span style={{ fontSize: 11, fontWeight: 700, color: '#65676B' }}>الوضع النهاري</span>
+            </div>
+
+            <div
+              style={{
+                background: '#000000',
+                color: '#F5F5F5',
+                border: '1px solid #262626',
+                borderRadius: 12,
+                padding: '14px 16px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                ['--text-primary' as string]: '#F5F5F5',
+                ['--text-secondary' as string]: '#A8A8A8',
+              }}
+            >
+              <EgygramLockup size="md" wordmarkId={selectedWordmarkId} />
+              <span style={{ fontSize: 11, fontWeight: 700, color: '#A8A8A8' }}>الوضع الليلي OLED</span>
+            </div>
+          </div>
+
+          {/* Active Wordmark Explanation Strip */}
           <div
             style={{
-              border: '1px solid var(--border-hairline)',
-              borderRadius: 12,
-              padding: 14,
               background: 'var(--bg-elevated)',
+              borderRadius: 10,
+              padding: '10px 14px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               flexWrap: 'wrap',
-              gap: 14,
+              gap: 10,
             }}
           >
-            <EgygramLockup size="lg" showArabicTag logoId={selectedLogoId} />
-            <div style={{ textAlign: 'start', flex: 1, minWidth: 200 }}>
+            <div>
               <div style={{ fontSize: 13, fontWeight: 700 }}>
-                الشعار المُفعّل حالياً: {activeLogo.displayLabel} — {activeLogo.name}
+                الرسم المُفعّل: #{activeWordmark.id} — {activeWordmark.name}
               </div>
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
-                {activeLogo.tagline}
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                {activeWordmark.description}
               </div>
             </div>
-            <EgygramMark size={52} logoId={selectedLogoId} />
           </div>
 
-          {/* Filter Tabs */}
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button
-              className={`mood-chip ${viewFilter === 'batch2' ? 'is-active' : ''}`}
-              onClick={() => setViewFilter('batch2')}
-            >
-              الأفكار الـ 10 الجديدة المتنوعة + الهرم المحفوظ ⭐
-            </button>
-            <button
-              className={`mood-chip ${viewFilter === 'all' ? 'is-active' : ''}`}
-              onClick={() => setViewFilter('all')}
-            >
-              عرض كل التصاميم (20 شعار 3D)
-            </button>
-          </div>
-
-          {/* Logos Grid */}
+          {/* 8 Custom Wordmark Selection Grid */}
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))',
               gap: 12,
             }}
           >
-            {visibleLogos.map((logo) => {
-              const isSelected = logo.id === selectedLogoId;
+            {WORDMARK_CONCEPTS.map((wm) => {
+              const isSelected = wm.id === selectedWordmarkId;
               return (
                 <button
-                  key={logo.id}
-                  onClick={() => onSelectLogo(logo.id)}
+                  key={wm.id}
+                  onClick={() => onSelectWordmark(wm.id)}
                   style={{
                     textAlign: 'start',
                     background: isSelected ? 'var(--accent-blue-soft)' : 'var(--bg-surface)',
                     border: isSelected
                       ? '2px solid var(--accent-blue)'
-                      : logo.benchmark
-                        ? '1.5px solid var(--accent-gold-bright)'
-                        : '1px solid var(--border-hairline)',
+                      : '1px solid var(--border-hairline)',
                     borderRadius: 14,
-                    padding: 12,
+                    padding: 14,
                     display: 'flex',
                     flexDirection: 'column',
                     gap: 10,
-                    transition: 'transform 0.12s ease, border-color 0.12s ease',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 6 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
                     <span
                       style={{
                         fontSize: 12,
                         fontWeight: 700,
-                        color: isSelected
-                          ? 'var(--accent-blue)'
-                          : logo.benchmark
-                            ? 'var(--accent-gold)'
-                            : 'var(--text-secondary)',
+                        color: isSelected ? 'var(--accent-blue)' : 'var(--text-secondary)',
                       }}
                     >
-                      {logo.displayLabel} · {logo.englishName}
+                      رسم {wm.id} · {wm.englishName}
                     </span>
-                    {logo.recommended && !logo.benchmark && (
+                    {wm.recommended && (
                       <span
                         style={{
                           fontSize: 10,
                           fontWeight: 700,
                           background: 'var(--accent-gold-soft)',
                           color: 'var(--accent-gold)',
-                          padding: '2px 7px',
+                          padding: '2px 8px',
                           borderRadius: 999,
-                          whiteSpace: 'nowrap',
                         }}
                       >
-                        منافس قوي
+                        ترشيح خاص
                       </span>
                     )}
                   </div>
 
-                  <div style={{ display: 'flex', justifyContent: 'center', padding: '4px 0' }}>
-                    <img
-                      src={logo.image}
-                      alt={logo.name}
-                      width={136}
-                      height={136}
-                      style={{
-                        width: 136,
-                        height: 136,
-                        borderRadius: 26,
-                        objectFit: 'cover',
-                        boxShadow: '0 8px 20px rgba(0,0,0,0.18)',
-                      }}
-                    />
+                  {/* Pure Custom Vector Showcase Panel */}
+                  <div
+                    style={{
+                      width: '100%',
+                      padding: '16px 14px',
+                      borderRadius: 10,
+                      background: 'var(--bg-elevated)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 12,
+                      direction: 'ltr',
+                    }}
+                  >
+                    <EgygramMark size={38} />
+                    <CustomWordmark id={wm.id} height={34} />
                   </div>
 
                   <div>
-                    <div style={{ fontSize: 14, fontWeight: 700 }}>{logo.name}</div>
-                    <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.4, marginTop: 3 }}>
-                      {logo.tagline}
+                    <div style={{ fontSize: 14, fontWeight: 700 }}>{wm.name}</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45, marginTop: 3 }}>
+                      {wm.description}
                     </div>
                   </div>
 
@@ -187,7 +199,7 @@ export const BrandIdentityModal: React.FC<BrandIdentityModalProps> = ({
                       color: isSelected ? '#FFFFFF' : 'var(--text-primary)',
                     }}
                   >
-                    {isSelected ? 'مُفعّل على الموقع ✓' : 'تطبيق ومعاينة على الموقع'}
+                    {isSelected ? 'مُفعّل في هيدر الموقع ✓' : 'تطبيق ومعاينة في الهيدر'}
                   </div>
                 </button>
               );

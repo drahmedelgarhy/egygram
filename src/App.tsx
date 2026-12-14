@@ -35,7 +35,8 @@ import {
   INITIAL_STORIES,
   INITIAL_THREADS,
 } from './data/mockData';
-import { getLogoById } from './data/logos';
+import pyramidLogo from './assets/logos/logo-02.jpg?inline';
+import { getWordmarkById } from './components/CustomWordmarks';
 import { MEDIA } from './data/media';
 import type { AppTab, ChatThread, FeedMood, Identity, LedgerEntry, PostItem, ReelItem, StoryItem } from './types/social';
 
@@ -65,9 +66,11 @@ export function App() {
     { name: 'نجمة النيل الذهبية', edition: '#118', stars: 15 },
   ]);
 
-  const [selectedLogoId, setSelectedLogoId] = useState<number>(2);
+  const [selectedWordmarkId, setSelectedWordmarkId] = useState<number>(1);
   const [brandModalOpen, setBrandModalOpen] = useState<boolean>(
-    () => typeof window !== 'undefined' && window.location.hash === '#logos'
+    () =>
+      typeof window !== 'undefined' &&
+      (window.location.hash === '#wordmarks' || window.location.hash === '#logos')
   );
   const [createModalState, setCreateModalState] = useState<{ open: boolean; mode: CreateMode }>({
     open: false,
@@ -89,9 +92,9 @@ export function App() {
   useEffect(() => {
     const iconLink = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     if (iconLink) {
-      iconLink.href = getLogoById(selectedLogoId).image;
+      iconLink.href = pyramidLogo;
     }
-  }, [selectedLogoId]);
+  }, []);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -440,7 +443,7 @@ export function App() {
               onClick={() => setActiveTab('feed')}
               aria-label="العودة للرئيسية"
             >
-              <EgygramLockup size="md" logoId={selectedLogoId} />
+              <EgygramLockup size="md" wordmarkId={selectedWordmarkId} />
             </button>
             <button
               className="icon-btn"
@@ -608,7 +611,7 @@ export function App() {
         <header className="mobile-top-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <button onClick={() => setActiveTab('feed')} aria-label="Egygram">
-              <EgygramLockup size="sm" logoId={selectedLogoId} />
+              <EgygramLockup size="sm" wordmarkId={selectedWordmarkId} />
             </button>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -717,7 +720,7 @@ export function App() {
                       style={{ width: '100%', fontSize: 12 }}
                       onClick={() => setBrandModalOpen(true)}
                     >
-                      مقارنة الـ 10 شعارات الجديدة + الهرم المفضل ⭐
+                      تغيير رسم كلمة egygram (8 تصاميم حصرية)
                     </button>
                   </div>
 
@@ -918,9 +921,9 @@ export function App() {
       {/* Discreet Top Preview Studio Bar (Desktop + Mobile Simulator + Theme + Brand Sheet) */}
       <div className="studio-topbar">
         <div className="studio-brand-meta">
-          <EgygramMark size={24} logoId={selectedLogoId} />
+          <EgygramMark size={24} />
           <strong style={{ fontSize: 14 }}>Egygram</strong>
-          <span className="studio-tag">المرحلة 1 · تصميم الكمبيوتر والهاتف والشعار</span>
+          <span className="studio-tag">المرحلة 1 · شعار الهرم + رسم الكلمة الحصري</span>
         </div>
 
         <div className="studio-controls">
@@ -948,7 +951,7 @@ export function App() {
 
           <button className="studio-action-btn" onClick={() => setBrandModalOpen(true)}>
             <PaletteIcon size={15} />
-            <span>اختر الشعار (20 3D)</span>
+            <span>خط egygram (8 رسومات)</span>
           </button>
         </div>
       </div>
@@ -972,11 +975,11 @@ export function App() {
       {/* Interactive Modals */}
       <BrandIdentityModal
         open={brandModalOpen}
-        selectedLogoId={selectedLogoId}
-        onSelectLogo={(id) => {
-          setSelectedLogoId(id);
-          const picked = getLogoById(id);
-          showToast(`تم تفعيل شعار #${id}: ${picked.name}`);
+        selectedWordmarkId={selectedWordmarkId}
+        onSelectWordmark={(id) => {
+          setSelectedWordmarkId(id);
+          const picked = getWordmarkById(id);
+          showToast(`تم تطبيق رسم الكلمة #${id}: ${picked.name}`);
         }}
         onClose={() => setBrandModalOpen(false)}
       />

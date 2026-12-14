@@ -1,18 +1,16 @@
 import React from 'react';
-import { getLogoById } from '../data/logos';
+import pyramidLogo from '../assets/logos/logo-02.jpg?inline';
+import { CustomWordmark } from './CustomWordmarks';
 
 interface MarkProps {
   size?: number;
-  logoId?: number;
 }
 
-export const EgygramMark: React.FC<MarkProps> = ({ size = 32, logoId = 2 }) => {
-  const concept = getLogoById(logoId);
-
+export const EgygramMark: React.FC<MarkProps> = ({ size = 32 }) => {
   return (
     <img
-      src={concept.image}
-      alt={`Egygram — ${concept.name}`}
+      src={pyramidLogo}
+      alt="Egygram — الموشور الضوئي العائم"
       width={size}
       height={size}
       style={{
@@ -31,42 +29,33 @@ export const EgygramMark: React.FC<MarkProps> = ({ size = 32, logoId = 2 }) => {
 
 interface LockupProps {
   size?: 'sm' | 'md' | 'lg';
+  wordmarkId?: number;
   showArabicTag?: boolean;
-  logoId?: number;
 }
 
 export const EgygramLockup: React.FC<LockupProps> = ({
   size = 'md',
+  wordmarkId = 1,
   showArabicTag = false,
-  logoId = 2,
 }) => {
-  const markSize = size === 'lg' ? 42 : size === 'sm' ? 28 : 34;
-  const fontSize = size === 'lg' ? 24 : size === 'sm' ? 18 : 21;
+  const markSize = size === 'lg' ? 42 : size === 'sm' ? 27 : 33;
+  const wordHeight = size === 'lg' ? 32 : size === 'sm' ? 21 : 25;
 
   return (
-    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, direction: 'ltr' }}>
-      <EgygramMark size={markSize} logoId={logoId} />
-      <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.05, textAlign: 'left' }}>
-        <span
-          style={{
-            fontSize,
-            fontWeight: 700,
-            letterSpacing: '-0.03em',
-            color: 'var(--text-primary)',
-            fontFamily: 'var(--font-fb)',
-          }}
-        >
-          Egygram
-        </span>
+    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 9, direction: 'ltr' }}>
+      <EgygramMark size={markSize} />
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', lineHeight: 1 }}>
+        <CustomWordmark id={wordmarkId} height={wordHeight} />
         {showArabicTag && (
           <span
             style={{
               fontSize: 11,
               fontWeight: 600,
               color: 'var(--text-secondary)',
-              marginTop: 2,
+              marginTop: 3,
               direction: 'rtl',
               textAlign: 'right',
+              alignSelf: 'flex-end',
             }}
           >
             إيجي غرام
