@@ -1,65 +1,51 @@
-import React, { useId } from 'react';
+import React from 'react';
+import { getLogoById } from '../data/logos';
 
 interface MarkProps {
   size?: number;
-  variant?: 'color' | 'mono-dark' | 'mono-light';
+  logoId?: number;
 }
 
-export const EgygramMark: React.FC<MarkProps> = ({ size = 32, variant = 'color' }) => {
-  const uid = useId().replace(/:/g, '');
-  const gradId = `eg-brand-${uid}`;
-
-  const bgFill =
-    variant === 'color'
-      ? `url(#${gradId})`
-      : variant === 'mono-dark'
-        ? '#111111'
-        : '#FFFFFF';
-
-  const fgStroke = variant === 'mono-light' ? '#111111' : '#FFFFFF';
+export const EgygramMark: React.FC<MarkProps> = ({ size = 32, logoId = 2 }) => {
+  const concept = getLogoById(logoId);
 
   return (
-    <svg
+    <img
+      src={concept.image}
+      alt={`Egygram — ${concept.name}`}
       width={size}
       height={size}
-      viewBox="0 0 64 64"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-label="Egygram Logo Mark"
-      style={{ flexShrink: 0, display: 'block' }}
-    >
-      {variant === 'color' && (
-        <defs>
-          <linearGradient id={gradId} x1="8" y1="56" x2="56" y2="8" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#FF3040" />
-            <stop offset="52%" stopColor="#F77737" />
-            <stop offset="100%" stopColor="#FCAF45" />
-          </linearGradient>
-        </defs>
-      )}
-      <rect x="2" y="2" width="60" height="60" rx="16" fill={bgFill} />
-      {/* Camera aperture frame */}
-      <rect x="13.5" y="13.5" width="37" height="37" rx="10.5" stroke={fgStroke} strokeWidth="3.5" />
-      {/* Broadcast paper-plane pulse */}
-      <path d="M23 34.5L41 23L35.2 41.2L30.4 33.4L23 34.5Z" fill={fgStroke} />
-      {/* Focal star spark */}
-      <circle cx="43.5" cy="20.5" r="2.6" fill={fgStroke} />
-    </svg>
+      style={{
+        width: size,
+        height: size,
+        borderRadius: Math.max(6, Math.round(size * 0.24)),
+        objectFit: 'cover',
+        flexShrink: 0,
+        display: 'block',
+        border: '1px solid rgba(255, 255, 255, 0.14)',
+        boxShadow: '0 2px 6px rgba(0, 0, 0, 0.16)',
+      }}
+    />
   );
 };
 
 interface LockupProps {
   size?: 'sm' | 'md' | 'lg';
   showArabicTag?: boolean;
+  logoId?: number;
 }
 
-export const EgygramLockup: React.FC<LockupProps> = ({ size = 'md', showArabicTag = false }) => {
-  const markSize = size === 'lg' ? 40 : size === 'sm' ? 28 : 32;
+export const EgygramLockup: React.FC<LockupProps> = ({
+  size = 'md',
+  showArabicTag = false,
+  logoId = 2,
+}) => {
+  const markSize = size === 'lg' ? 42 : size === 'sm' ? 28 : 34;
   const fontSize = size === 'lg' ? 24 : size === 'sm' ? 18 : 21;
 
   return (
     <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, direction: 'ltr' }}>
-      <EgygramMark size={markSize} variant="color" />
+      <EgygramMark size={markSize} logoId={logoId} />
       <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.05, textAlign: 'left' }}>
         <span
           style={{

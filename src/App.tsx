@@ -35,6 +35,7 @@ import {
   INITIAL_STORIES,
   INITIAL_THREADS,
 } from './data/mockData';
+import { getLogoById } from './data/logos';
 import { MEDIA } from './data/media';
 import type { AppTab, ChatThread, FeedMood, Identity, LedgerEntry, PostItem, ReelItem, StoryItem } from './types/social';
 
@@ -64,7 +65,10 @@ export function App() {
     { name: 'نجمة النيل الذهبية', edition: '#118', stars: 15 },
   ]);
 
-  const [brandModalOpen, setBrandModalOpen] = useState(false);
+  const [selectedLogoId, setSelectedLogoId] = useState<number>(2);
+  const [brandModalOpen, setBrandModalOpen] = useState<boolean>(
+    () => typeof window !== 'undefined' && window.location.hash === '#logos'
+  );
   const [createModalState, setCreateModalState] = useState<{ open: boolean; mode: CreateMode }>({
     open: false,
     mode: 'post',
@@ -81,6 +85,13 @@ export function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
+
+  useEffect(() => {
+    const iconLink = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (iconLink) {
+      iconLink.href = getLogoById(selectedLogoId).image;
+    }
+  }, [selectedLogoId]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -429,7 +440,7 @@ export function App() {
               onClick={() => setActiveTab('feed')}
               aria-label="العودة للرئيسية"
             >
-              <EgygramLockup size="md" />
+              <EgygramLockup size="md" logoId={selectedLogoId} />
             </button>
             <button
               className="icon-btn"
@@ -597,7 +608,7 @@ export function App() {
         <header className="mobile-top-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <button onClick={() => setActiveTab('feed')} aria-label="Egygram">
-              <EgygramLockup size="sm" />
+              <EgygramLockup size="sm" logoId={selectedLogoId} />
             </button>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -706,7 +717,7 @@ export function App() {
                       style={{ width: '100%', fontSize: 12 }}
                       onClick={() => setBrandModalOpen(true)}
                     >
-                      معاينة دليل الشعار والخط 100%
+                      استعراض واختيار الشعار (10 تصاميم 3D)
                     </button>
                   </div>
 
@@ -907,7 +918,7 @@ export function App() {
       {/* Discreet Top Preview Studio Bar (Desktop + Mobile Simulator + Theme + Brand Sheet) */}
       <div className="studio-topbar">
         <div className="studio-brand-meta">
-          <EgygramMark size={24} variant="color" />
+          <EgygramMark size={24} logoId={selectedLogoId} />
           <strong style={{ fontSize: 14 }}>Egygram</strong>
           <span className="studio-tag">المرحلة 1 · تصميم الكمبيوتر والهاتف والشعار</span>
         </div>
@@ -937,7 +948,7 @@ export function App() {
 
           <button className="studio-action-btn" onClick={() => setBrandModalOpen(true)}>
             <PaletteIcon size={15} />
-            <span>الشعار والهوية</span>
+            <span>اختر الشعار (10 3D)</span>
           </button>
         </div>
       </div>
@@ -959,7 +970,16 @@ export function App() {
       </div>
 
       {/* Interactive Modals */}
-      <BrandIdentityModal open={brandModalOpen} onClose={() => setBrandModalOpen(false)} />
+      <BrandIdentityModal
+        open={brandModalOpen}
+        selectedLogoId={selectedLogoId}
+        onSelectLogo={(id) => {
+          setSelectedLogoId(id);
+          const picked = getLogoById(id);
+          showToast(`تم تفعيل شعار #${id}: ${picked.name}`);
+        }}
+        onClose={() => setBrandModalOpen(false)}
+      />
 
       <CreateModal
         open={createModalState.open}
