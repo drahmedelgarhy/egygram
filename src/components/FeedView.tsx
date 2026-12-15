@@ -21,9 +21,12 @@ interface FeedViewProps {
   onOpenStory: (story: StoryItem) => void;
   onToggleLike: (postId: string) => void;
   onToggleSave: (postId: string) => void;
-  onAddComment: (postId: string, text: string) => void;
+  onAddComment: (postId: string, text: string, parentCommentId?: string) => void;
   onClaimAdReward: (postId: string) => void;
   onOpenGiftModal: (targetName: string, postId?: string) => void;
+  hasMorePosts?: boolean;
+  loadingMorePosts?: boolean;
+  onLoadMorePosts?: () => void;
 }
 
 const MOOD_TABS: { id: FeedMood; label: string }[] = [
@@ -45,16 +48,24 @@ export const FeedView: React.FC<FeedViewProps> = ({
   onAddComment,
   onClaimAdReward,
   onOpenGiftModal,
+  hasMorePosts = false,
+  loadingMorePosts = false,
+  onLoadMorePosts,
 }) => {
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
+  const [replyTarget, setReplyTarget] = useState<
+    Record<string, { id: string; author: string } | undefined>
+  >({});
 
   const visiblePosts = posts.filter((p) => mood === 'all' || p.moodTags.includes(mood));
 
   const submitComment = (postId: string) => {
     const draft = (commentDrafts[postId] || '').trim();
     if (!draft) return;
-    onAddComment(postId, draft);
+    const activeReply = replyTarget[postId];
+    onAddComment(postId, draft, activeReply?.id);
     setCommentDrafts((prev) => ({ ...prev, [postId]: '' }));
+    setReplyTarget((prev) => ({ ...prev, [postId]: undefined }));
   };
 
   return (
@@ -212,7 +223,9 @@ export const FeedView: React.FC<FeedViewProps> = ({
                 aria-label="تعليق"
               >
                 <CommentIcon size={21} />
-                <span className="tabular-nums">{post.comments.length}</span>
+                <span className="tabular-nums">
+                  {post.comments.reduce((acc, c) => acc + 1 + (c.replies?.length || 0), 0)}
+                </span>
               </button>
 
               <button className="post-action-btn" aria-label="مشاركة">
@@ -252,20 +265,86 @@ export const FeedView: React.FC<FeedViewProps> = ({
               </div>
             )}
 
-            {post.comments.slice(-2).map((c) => (
+            {post.comments.slice(-4).map((c) => (
               <div key={c.id} className="post-comment-preview">
-                <strong style={{ color: 'var(--text-primary)', marginInlineEnd: 6 }}>{c.author}</strong>
-                <span>{c.text}</span>
+                <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
+                  <div>
+                    <strong style={{ color: 'var(--text-primary)', marginInlineEnd: 6 }}>{c.author}</strong>
+                    <span>{c.text}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReplyTarget((prev) => ({ ...prev, [post.id]: { id: c.id, author: c.author } }));
+                      const input = document.getElementById(`comment-${post.id}`);
+                      input?.focus();
+                    }}
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 600,
+                      color: 'var(--text-secondary)',
+                      flexShrink: 0,
+                    }}
+                  >
+                    رد
+                  </button>
+                </div>
+                {c.replies && c.replies.length > 0 && (
+                  <div
+                    style={{
+                      paddingInlineStart: 12,
+                      borderInlineStart: '2px solid var(--border-hairline)',
+                      marginTop: 4,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 3,
+                    }}
+                  >
+                    {c.replies.map((rep) => (
+                      <div key={rep.id} style={{ fontSize: 12.5 }}>
+                        <strong style={{ color: 'var(--text-primary)', marginInlineEnd: 6 }}>{rep.author}</strong>
+                        <span>{rep.text}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
           </div>
+
+          {replyTarget[post.id] && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '5px 14px',
+                fontSize: 12,
+                background: 'var(--bg-elevated)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <span>الرد على {replyTarget[post.id]?.author}</span>
+              <button
+                type="button"
+                onClick={() => setReplyTarget((prev) => ({ ...prev, [post.id]: undefined }))}
+                style={{ fontWeight: 700, color: 'var(--accent-blue)' }}
+              >
+                إلغاء
+              </button>
+            </div>
+          )}
 
           {/* Add Comment Input */}
           <div className="post-comment-box">
             <input
               id={`comment-${post.id}`}
               type="text"
-              placeholder="أضف تعليقاً..."
+              placeholder={
+                replyTarget[post.id]
+                  ? `اكتب رداً على ${replyTarget[post.id]?.author}...`
+                  : 'أضف تعليقاً...'
+              }
               value={commentDrafts[post.id] || ''}
               onChange={(e) =>
                 setCommentDrafts((prev) => ({ ...prev, [post.id]: e.target.value }))
@@ -288,6 +367,19 @@ export const FeedView: React.FC<FeedViewProps> = ({
           </div>
         </article>
       ))}
+
+      {hasMorePosts && onLoadMorePosts && (
+        <div style={{ display: 'flex', justifyContent: 'center', padding: '6px 0 12px' }}>
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={loadingMorePosts}
+            onClick={onLoadMorePosts}
+          >
+            {loadingMorePosts ? 'جاري تحميل المزيد...' : 'عرض المزيد من المنشورات'}
+          </button>
+        </div>
+      )}
     </div>
   );
 };

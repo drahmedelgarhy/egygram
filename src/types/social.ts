@@ -36,6 +36,8 @@ export interface StoryItem {
   media: string;
   caption: string;
   timeAgo: string;
+  isCloud?: boolean;
+  expiresAt?: string;
 }
 
 export interface PostComment {
@@ -43,6 +45,8 @@ export interface PostComment {
   author: string;
   text: string;
   timeAgo: string;
+  parentId?: string;
+  replies?: PostComment[];
 }
 
 export interface PostItem {
@@ -65,6 +69,8 @@ export interface PostItem {
   savedByMe: boolean;
   giftsReceivedStars: number;
   comments: PostComment[];
+  isCloud?: boolean;
+  rankScore?: number;
   adConfig?: {
     ctaLabel: string;
     brandDomain: string;
@@ -99,6 +105,9 @@ export interface ReelItem {
   creatorRpmPct: number;
   following: boolean;
   starsEarned: number;
+  isCloud?: boolean;
+  authorId?: string;
+  authorType?: 'profile' | 'page';
 }
 
 export type ThreadKind = 'direct' | 'group' | 'channel';
@@ -224,4 +233,6 @@ export interface DiscoverPerson {
   bio: string;
   followersLabel: string;
   following: boolean;
+  isCloud?: boolean;
+  targetType?: 'profile' | 'page';
 }

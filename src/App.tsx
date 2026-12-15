@@ -67,6 +67,23 @@ import {
   updateCloudPageMemberRole,
   updateCloudSettings,
 } from './services/identityService';
+import {
+  addCloudPostComment,
+  addCloudReelComment,
+  createCloudPost,
+  createCloudReel,
+  createCloudStory,
+  fetchActiveCloudStories,
+  fetchCloudDiscoverPeople,
+  fetchCloudReels,
+  fetchRankedPostsPage,
+  markCloudStoryViewed,
+  toggleCloudFollow,
+  toggleCloudPostLike,
+  toggleCloudPostSave,
+  toggleCloudReelLike,
+} from './services/contentService';
+import type { FeedCursor } from './services/contentService';
 import { uploadToCloudStorage } from './services/storageService';
 import type { StorageBucket } from './services/storageService';
 import type {
@@ -80,6 +97,7 @@ import type {
   NotificationItem,
   PageMember,
   PageRole,
+  PostComment,
   PostItem,
   ReelItem,
   StoryItem,
@@ -161,6 +179,9 @@ export function App() {
   );
 
   const [cloudUserId, setCloudUserId] = useState<string | null>(null);
+  const [feedCursor, setFeedCursor] = useState<FeedCursor | null>(null);
+  const [hasMoreCloudPosts, setHasMoreCloudPosts] = useState<boolean>(false);
+  const [loadingMorePosts, setLoadingMorePosts] = useState<boolean>(false);
   const isCloudSession = isSupabaseConfigured && Boolean(cloudUserId);
   const showStudioTopbar =
     import.meta.env.VITE_SHOW_DEVICE_SIM === 'true' ||
@@ -243,6 +264,61 @@ export function App() {
       subscription.subscription.unsubscribe();
     };
   }, [hydrateCloudUser]);
+
+  // Phase 4: Load live ranked feed posts from Supabase
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let active = true;
+
+    void fetchRankedPostsPage({ mood: feedMood, limit: 10 }).then((res) => {
+      if (!active) return;
+      const cloudIds = new Set(res.posts.map((p) => p.id));
+      const fallbackPosts = INITIAL_POSTS.filter((p) => !cloudIds.has(p.id));
+      setPosts([...res.posts, ...fallbackPosts]);
+      setFeedCursor(res.nextCursor);
+      setHasMoreCloudPosts(res.hasMore);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [feedMood, cloudUserId]);
+
+  // Phase 4: Load live 24h stories, reels & discover people
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let active = true;
+
+    void Promise.all([
+      fetchActiveCloudStories(cloudUserId),
+      fetchCloudReels(cloudUserId),
+      fetchCloudDiscoverPeople(cloudUserId),
+    ]).then(([cloudStories, cloudReels, cloudPeople]) => {
+      if (!active) return;
+
+      if (cloudStories.length > 0) {
+        const storyIds = new Set(cloudStories.map((s) => s.id));
+        setStories([...cloudStories, ...INITIAL_STORIES.filter((s) => !storyIds.has(s.id))]);
+      }
+
+      if (cloudReels.length > 0) {
+        const reelIds = new Set(cloudReels.map((r) => r.id));
+        setReels([...cloudReels, ...INITIAL_REELS.filter((r) => !reelIds.has(r.id))]);
+      }
+
+      if (cloudPeople.length > 0) {
+        const peopleIds = new Set(cloudPeople.map((p) => p.id));
+        setDiscoverPeople([
+          ...cloudPeople,
+          ...DISCOVER_PEOPLE.filter((p) => !peopleIds.has(p.id)),
+        ]);
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [cloudUserId]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -440,41 +516,152 @@ export function App() {
   };
 
   // Stories & Feed Handlers
+  const handleLoadMorePosts = async () => {
+    if (!isSupabaseConfigured || !hasMoreCloudPosts || !feedCursor || loadingMorePosts) return;
+    setLoadingMorePosts(true);
+    const res = await fetchRankedPostsPage({
+      mood: feedMood,
+      limit: 10,
+      cursor: feedCursor,
+    });
+    setLoadingMorePosts(false);
+    setPosts((prev) => {
+      const existingIds = new Set(prev.map((p) => p.id));
+      const fresh = res.posts.filter((p) => !existingIds.has(p.id));
+      const cloudList = prev.filter((p) => p.isCloud);
+      const seedList = prev.filter((p) => !p.isCloud);
+      return [...cloudList, ...fresh, ...seedList];
+    });
+    setFeedCursor(res.nextCursor);
+    setHasMoreCloudPosts(res.hasMore);
+  };
+
   const handleOpenStory = (story: StoryItem) => {
     setActiveStory(story);
     setStories((prev) => prev.map((s) => (s.id === story.id ? { ...s, seen: true } : s)));
+    if (isCloudSession && cloudUserId && story.isCloud) {
+      void markCloudStoryViewed(story.id, cloudUserId);
+    }
   };
 
   const handleToggleLikePost = (postId: string) => {
+    const target = posts.find((p) => p.id === postId);
+    if (!target) return;
+    const prevLiked = target.likedByMe;
+
     setPosts((prev) =>
       prev.map((p) =>
         p.id === postId
-          ? { ...p, likedByMe: !p.likedByMe, likes: p.likedByMe ? p.likes - 1 : p.likes + 1 }
+          ? { ...p, likedByMe: !prevLiked, likes: prevLiked ? Math.max(0, p.likes - 1) : p.likes + 1 }
           : p
       )
     );
+
+    if (isCloudSession && cloudUserId && target.isCloud) {
+      void toggleCloudPostLike(postId, cloudUserId, prevLiked).then((res) => {
+        if (res.error) {
+          setPosts((prev) =>
+            prev.map((p) =>
+              p.id === postId
+                ? { ...p, likedByMe: prevLiked, likes: target.likes }
+                : p
+            )
+          );
+          showToast(res.error);
+        }
+      });
+    }
   };
 
   const handleToggleSavePost = (postId: string) => {
+    const target = posts.find((p) => p.id === postId);
+    if (!target) return;
+    const prevSaved = target.savedByMe;
+
     setPosts((prev) =>
-      prev.map((p) => (p.id === postId ? { ...p, savedByMe: !p.savedByMe } : p))
+      prev.map((p) => (p.id === postId ? { ...p, savedByMe: !prevSaved } : p))
+    );
+
+    if (isCloudSession && cloudUserId && target.isCloud) {
+      void toggleCloudPostSave(postId, cloudUserId, prevSaved).then((res) => {
+        if (res.error) {
+          setPosts((prev) =>
+            prev.map((p) => (p.id === postId ? { ...p, savedByMe: prevSaved } : p))
+          );
+          showToast(res.error);
+        }
+      });
+    }
+  };
+
+  const appendCommentToList = (
+    comments: PostComment[],
+    newComment: PostComment,
+    parentCommentId?: string
+  ): PostComment[] => {
+    if (!parentCommentId) {
+      return [...comments, newComment];
+    }
+    return comments.map((c) =>
+      c.id === parentCommentId
+        ? { ...c, replies: [...(c.replies || []), newComment] }
+        : c
     );
   };
 
-  const handleAddComment = (postId: string, text: string) => {
+  const handleAddComment = async (postId: string, text: string, parentCommentId?: string) => {
+    const target = posts.find((p) => p.id === postId);
+    const tempId = `c-${Date.now()}`;
+    const optimistic: PostComment = {
+      id: tempId,
+      author: activeIdentity.name,
+      text,
+      timeAgo: 'الآن',
+      parentId: parentCommentId,
+      replies: [],
+    };
+
     setPosts((prev) =>
       prev.map((p) =>
         p.id === postId
-          ? {
-              ...p,
-              comments: [
-                ...p.comments,
-                { id: `c-${Date.now()}`, author: activeIdentity.name, text, timeAgo: 'الآن' },
-              ],
-            }
+          ? { ...p, comments: appendCommentToList(p.comments, optimistic, parentCommentId) }
           : p
       )
     );
+
+    if (isCloudSession && cloudUserId && target?.isCloud) {
+      const res = await addCloudPostComment({
+        postId,
+        authorId: cloudUserId,
+        authorName: activeIdentity.name,
+        body: text,
+        parentCommentId,
+      });
+      if (res.error || !res.comment) {
+        showToast(res.error || 'تعذر حفظ التعليق على السيرفر');
+        return;
+      }
+      const savedComment = res.comment;
+      setPosts((prev) =>
+        prev.map((p) =>
+          p.id === postId
+            ? {
+                ...p,
+                comments: p.comments.map((c) => {
+                  if (c.id === tempId) return savedComment;
+                  if (c.replies?.some((r) => r.id === tempId)) {
+                    return {
+                      ...c,
+                      replies: c.replies.map((r) => (r.id === tempId ? savedComment : r)),
+                    };
+                  }
+                  return c;
+                }),
+              }
+            : p
+        )
+      );
+    }
   };
 
   const handleClaimAdReward = (postId: string) => {
@@ -537,7 +724,29 @@ export function App() {
   };
 
   // Creation Studio Handlers
-  const handlePublishPost = ({ text, image }: { text: string; image?: string }) => {
+  const handlePublishPost = async ({ text, image }: { text: string; image?: string }) => {
+    if (isCloudSession && cloudUserId) {
+      const res = await createCloudPost({
+        activeIdentity,
+        userId: cloudUserId,
+        text,
+        image,
+      });
+      if (res.error || !res.post) {
+        showToast(res.error || 'تعذر نشر المنشور على السحابة');
+        return;
+      }
+      const created = res.post;
+      setPosts((prev) => [created, ...prev]);
+      setIdentities((prev) =>
+        prev.map((i) => (i.id === activeIdentity.id ? { ...i, postsCount: i.postsCount + 1 } : i))
+      );
+      setActiveTab('feed');
+      setFeedMood('all');
+      showToast(`تم نشر المنشور في السحابة بنجاح باسم ${activeIdentity.name}`);
+      return;
+    }
+
     const newPost: PostItem = {
       id: `post-${Date.now()}`,
       authorId: activeIdentity.id,
@@ -566,7 +775,7 @@ export function App() {
     showToast(`تم نشر المنشور بنجاح باسم ${activeIdentity.name}`);
   };
 
-  const handlePublishReel = ({
+  const handlePublishReel = async ({
     title,
     caption,
     image,
@@ -577,6 +786,27 @@ export function App() {
     image: string;
     videoUrl?: string;
   }) => {
+    if (isCloudSession && cloudUserId) {
+      const res = await createCloudReel({
+        activeIdentity,
+        userId: cloudUserId,
+        title,
+        caption,
+        posterUrl: image,
+        videoUrl,
+      });
+      if (res.error || !res.reel) {
+        showToast(res.error || 'تعذر نشر الريلز على السحابة');
+        return;
+      }
+      const created = res.reel;
+      setReels((prev) => [created, ...prev]);
+      setActiveReelIndex(0);
+      setActiveTab('reels');
+      showToast(`تم نشر فيديو الريلز "${title}" في السحابة بنجاح`);
+      return;
+    }
+
     const newReel: ReelItem = {
       id: `reel-${Date.now()}`,
       authorName: activeIdentity.name,
@@ -605,7 +835,25 @@ export function App() {
     showToast(`تم نشر فيديو الريلز "${title}" بنجاح`);
   };
 
-  const handlePublishStory = ({ caption, media }: { caption: string; media: string }) => {
+  const handlePublishStory = async ({ caption, media }: { caption: string; media: string }) => {
+    if (isCloudSession && cloudUserId) {
+      const res = await createCloudStory({
+        activeIdentity,
+        userId: cloudUserId,
+        mediaUrl: media,
+        caption,
+      });
+      if (res.error || !res.story) {
+        showToast(res.error || 'تعذر نشر القصة على السحابة');
+        return;
+      }
+      const created = res.story;
+      setStories((prev) => [created, ...prev]);
+      setActiveTab('feed');
+      showToast('تم نشر قصتك في السحابة لمدة 24 ساعة');
+      return;
+    }
+
     const newStory: StoryItem = {
       id: `st-${Date.now()}`,
       name: activeIdentity.name,
@@ -729,7 +977,9 @@ export function App() {
   };
 
   // Reels Interaction Handlers
-  const handleAddReelComment = (reelId: string, text: string) => {
+  const handleAddReelComment = async (reelId: string, text: string) => {
+    const target = reels.find((r) => r.id === reelId);
+    const tempId = `rc-${Date.now()}`;
     setReels((prev) =>
       prev.map((r) =>
         r.id === reelId
@@ -738,12 +988,112 @@ export function App() {
               commentsCount: r.commentsCount + 1,
               comments: [
                 ...(r.comments || []),
-                { id: `rc-${Date.now()}`, author: activeIdentity.name, text, timeAgo: 'الآن' },
+                { id: tempId, author: activeIdentity.name, text, timeAgo: 'الآن' },
               ],
             }
           : r
       )
     );
+
+    if (isCloudSession && cloudUserId && target?.isCloud) {
+      const res = await addCloudReelComment({
+        reelId,
+        authorId: cloudUserId,
+        authorName: activeIdentity.name,
+        body: text,
+      });
+      if (res.error || !res.comment) {
+        showToast(res.error || 'تعذر حفظ تعليق الريلز');
+        return;
+      }
+      const saved = res.comment;
+      setReels((prev) =>
+        prev.map((r) =>
+          r.id === reelId
+            ? {
+                ...r,
+                comments: (r.comments || []).map((c) => (c.id === tempId ? saved : c)),
+              }
+            : r
+        )
+      );
+    }
+  };
+
+  const handleToggleReelLike = (reelId: string) => {
+    const target = reels.find((r) => r.id === reelId);
+    if (!target) return;
+    const prevLiked = target.likedByMe;
+
+    setReels((prev) =>
+      prev.map((r) =>
+        r.id === reelId
+          ? { ...r, likedByMe: !prevLiked, likes: prevLiked ? Math.max(0, r.likes - 1) : r.likes + 1 }
+          : r
+      )
+    );
+
+    if (isCloudSession && cloudUserId && target.isCloud) {
+      void toggleCloudReelLike(reelId, cloudUserId, prevLiked).then((res) => {
+        if (res.error) {
+          setReels((prev) =>
+            prev.map((r) =>
+              r.id === reelId ? { ...r, likedByMe: prevLiked, likes: target.likes } : r
+            )
+          );
+          showToast(res.error);
+        }
+      });
+    }
+  };
+
+  const handleToggleReelFollow = (reelId: string) => {
+    const target = reels.find((r) => r.id === reelId);
+    if (!target) return;
+    const prevFollowing = target.following;
+
+    setReels((prev) =>
+      prev.map((r) => (r.id === reelId ? { ...r, following: !prevFollowing } : r))
+    );
+
+    if (isCloudSession && cloudUserId && target.isCloud && target.authorId && target.authorType) {
+      void toggleCloudFollow(cloudUserId, target.authorType, target.authorId, prevFollowing).then(
+        (res) => {
+          if (res.error) {
+            setReels((prev) =>
+              prev.map((r) => (r.id === reelId ? { ...r, following: prevFollowing } : r))
+            );
+            showToast(res.error);
+          }
+        }
+      );
+    }
+  };
+
+  const handleToggleFollowPerson = (personId: string) => {
+    const target = discoverPeople.find((p) => p.id === personId);
+    if (!target) return;
+    const prevFollowing = target.following;
+
+    setDiscoverPeople((prev) =>
+      prev.map((p) => (p.id === personId ? { ...p, following: !prevFollowing } : p))
+    );
+
+    if (isCloudSession && cloudUserId && target.isCloud) {
+      void toggleCloudFollow(
+        cloudUserId,
+        target.targetType || 'profile',
+        target.id,
+        prevFollowing
+      ).then((res) => {
+        if (res.error) {
+          setDiscoverPeople((prev) =>
+            prev.map((p) => (p.id === personId ? { ...p, following: prevFollowing } : p))
+          );
+          showToast(res.error);
+        }
+      });
+    }
   };
 
   const handleClaimReelReward = (reelId: string) => {
@@ -1533,6 +1883,11 @@ export function App() {
                   onOpenGiftModal={(targetName, postId) =>
                     setGiftModalState({ open: true, targetName, postId })
                   }
+                  hasMorePosts={hasMoreCloudPosts}
+                  loadingMorePosts={loadingMorePosts}
+                  onLoadMorePosts={() => {
+                    void handleLoadMorePosts();
+                  }}
                 />
 
                 {/* Desktop Left Context Rail */}
@@ -1665,11 +2020,7 @@ export function App() {
                 identities={identities}
                 threads={threads}
                 people={discoverPeople}
-                onToggleFollowPerson={(personId) =>
-                  setDiscoverPeople((prev) =>
-                    prev.map((p) => (p.id === personId ? { ...p, following: !p.following } : p))
-                  )
-                }
+                onToggleFollowPerson={handleToggleFollowPerson}
                 onOpenThread={(threadId) => {
                   setActiveThreadId(threadId);
                   setActiveTab('messages');
@@ -1691,20 +2042,8 @@ export function App() {
                 activeIndex={activeReelIndex}
                 onChangeIndex={setActiveReelIndex}
                 defaultShowSubtitles={userSettings.autoSubtitles}
-                onToggleLike={(id) =>
-                  setReels((prev: ReelItem[]) =>
-                    prev.map((r) =>
-                      r.id === id
-                        ? { ...r, likedByMe: !r.likedByMe, likes: r.likedByMe ? r.likes - 1 : r.likes + 1 }
-                        : r
-                    )
-                  )
-                }
-                onToggleFollow={(id) =>
-                  setReels((prev: ReelItem[]) =>
-                    prev.map((r) => (r.id === id ? { ...r, following: !r.following } : r))
-                  )
-                }
+                onToggleLike={handleToggleReelLike}
+                onToggleFollow={handleToggleReelFollow}
                 onAddReelComment={handleAddReelComment}
                 onClaimReelReward={handleClaimReelReward}
                 onShareReel={handleShareReel}
@@ -1765,6 +2104,7 @@ export function App() {
                 onOpenSettings={() => setActiveTab('settings')}
                 onOpenAdsManager={() => setActiveTab('ads')}
                 posts={posts}
+                reels={reels}
                 ownedGifts={ownedGifts}
                 onOpenGiftModal={(targetName) => setGiftModalState({ open: true, targetName })}
               />
@@ -1883,7 +2223,7 @@ export function App() {
           <div className="studio-brand-meta">
             <EgygramMark size={24} />
             <strong style={{ fontSize: 14 }}>Egygram</strong>
-            <span className="studio-tag">المرحلة 3 · Supabase PostgreSQL + Auth + RLS + Cloud Storage</span>
+            <span className="studio-tag">المرحلة 4 · محرك المحتوى الحي + ترتيب الخلاصة + القصص والريلز</span>
           </div>
 
           <div className="studio-controls">

@@ -14,6 +14,59 @@ export type Database = {
   }
   public: {
     Tables: {
+      comments: {
+        Row: {
+          author_id: string
+          body: string
+          created_at: string
+          id: string
+          likes_count: number
+          parent_comment_id: string | null
+          post_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          author_id: string
+          body: string
+          created_at?: string
+          id?: string
+          likes_count?: number
+          parent_comment_id?: string | null
+          post_id: string
+        }
+        Update: {
+          author_id?: string
+          body?: string
+          created_at?: string
+          id?: string
+          likes_count?: number
+          parent_comment_id?: string | null
+          post_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "comments_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "comments_parent_comment_id_fkey"
+            columns: ["parent_comment_id"]
+            isOneToOne: false
+            referencedRelation: "comments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "comments_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       follows: {
         Row: {
           created_at: string
@@ -183,6 +236,134 @@ export type Database = {
           },
         ]
       }
+      post_likes: {
+        Row: {
+          created_at: string
+          post_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          post_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          post_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "post_likes_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "posts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "post_likes_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      post_saves: {
+        Row: {
+          created_at: string
+          post_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          post_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          post_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "post_saves_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "posts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "post_saves_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      posts: {
+        Row: {
+          author_id: string
+          author_type: string
+          author_user_id: string
+          body: string
+          campaign_id: string | null
+          comments_count: number
+          created_at: string
+          gifts_stars_total: number
+          id: string
+          kind: string
+          likes_count: number
+          location: string | null
+          media_urls: string[]
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          author_id: string
+          author_type: string
+          author_user_id: string
+          body: string
+          campaign_id?: string | null
+          comments_count?: number
+          created_at?: string
+          gifts_stars_total?: number
+          id?: string
+          kind?: string
+          likes_count?: number
+          location?: string | null
+          media_urls?: string[]
+          updated_at?: string
+        }
+        Update: {
+          author_id?: string
+          author_type?: string
+          author_user_id?: string
+          body?: string
+          campaign_id?: string | null
+          comments_count?: number
+          created_at?: string
+          gifts_stars_total?: number
+          id?: string
+          kind?: string
+          likes_count?: number
+          location?: string | null
+          media_urls?: string[]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "posts_author_user_id_fkey"
+            columns: ["author_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           ad_rewards_enabled: boolean
@@ -241,6 +422,231 @@ export type Database = {
         }
         Relationships: []
       }
+      reel_comments: {
+        Row: {
+          author_id: string
+          body: string
+          created_at: string
+          id: string
+          reel_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          author_id: string
+          body: string
+          created_at?: string
+          id?: string
+          reel_id: string
+        }
+        Update: {
+          author_id?: string
+          body?: string
+          created_at?: string
+          id?: string
+          reel_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reel_comments_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reel_comments_reel_id_fkey"
+            columns: ["reel_id"]
+            isOneToOne: false
+            referencedRelation: "reels"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      reel_likes: {
+        Row: {
+          created_at: string
+          reel_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          reel_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          reel_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reel_likes_reel_id_fkey"
+            columns: ["reel_id"]
+            isOneToOne: false
+            referencedRelation: "reels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reel_likes_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      reels: {
+        Row: {
+          author_id: string
+          author_type: string
+          author_user_id: string
+          auto_subtitles_json: NonNullable<Json>
+          caption: string
+          comments_count: number
+          created_at: string
+          creator_rpm_pct: number
+          duration_sec: number
+          id: string
+          likes_count: number
+          poster_url: string
+          shares_count: number
+          stars_earned: number
+          title: string
+          video_url: string | null
+          views_count: number
+        }
+        ComputedFields: never
+        Insert: {
+          author_id: string
+          author_type: string
+          author_user_id: string
+          auto_subtitles_json?: NonNullable<Json>
+          caption?: string
+          comments_count?: number
+          created_at?: string
+          creator_rpm_pct?: number
+          duration_sec?: number
+          id?: string
+          likes_count?: number
+          poster_url: string
+          shares_count?: number
+          stars_earned?: number
+          title: string
+          video_url?: string | null
+          views_count?: number
+        }
+        Update: {
+          author_id?: string
+          author_type?: string
+          author_user_id?: string
+          auto_subtitles_json?: NonNullable<Json>
+          caption?: string
+          comments_count?: number
+          created_at?: string
+          creator_rpm_pct?: number
+          duration_sec?: number
+          id?: string
+          likes_count?: number
+          poster_url?: string
+          shares_count?: number
+          stars_earned?: number
+          title?: string
+          video_url?: string | null
+          views_count?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reels_author_user_id_fkey"
+            columns: ["author_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stories: {
+        Row: {
+          author_id: string
+          author_type: string
+          author_user_id: string
+          caption: string
+          created_at: string
+          expires_at: string
+          id: string
+          is_highlighted: boolean
+          media_url: string
+          views_count: number
+        }
+        ComputedFields: never
+        Insert: {
+          author_id: string
+          author_type: string
+          author_user_id: string
+          caption?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          is_highlighted?: boolean
+          media_url: string
+          views_count?: number
+        }
+        Update: {
+          author_id?: string
+          author_type?: string
+          author_user_id?: string
+          caption?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          is_highlighted?: boolean
+          media_url?: string
+          views_count?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stories_author_user_id_fkey"
+            columns: ["author_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      story_views: {
+        Row: {
+          story_id: string
+          viewed_at: string
+          viewer_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          story_id: string
+          viewed_at?: string
+          viewer_id: string
+        }
+        Update: {
+          story_id?: string
+          viewed_at?: string
+          viewer_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "story_views_story_id_fkey"
+            columns: ["story_id"]
+            isOneToOne: false
+            referencedRelation: "stories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "story_views_viewer_id_fkey"
+            columns: ["viewer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       wallet_accounts: {
         Row: {
           advertiser_credit_cents: number
@@ -282,6 +688,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      can_publish_as_page: {
+        Args: { p_page_id: string; p_user_id: string }
+        Returns: boolean
+      }
       check_handle_available: { Args: { p_handle: string }; Returns: boolean }
       find_profile_by_handle: {
         Args: { p_handle: string }
@@ -290,6 +700,37 @@ export type Database = {
           full_name: string
           handle: string
           id: string
+        }[]
+      }
+      get_ranked_feed: {
+        Args: {
+          p_cursor_id?: string
+          p_cursor_score?: number
+          p_limit?: number
+          p_mood?: string
+        }
+        Returns: {
+          author_avatar: string
+          author_handle: string
+          author_id: string
+          author_name: string
+          author_type: string
+          author_user_id: string
+          author_verified: boolean
+          body: string
+          campaign_id: string
+          comments_count: number
+          created_at: string
+          gifts_stars_total: number
+          id: string
+          kind: string
+          liked_by_me: boolean
+          likes_count: number
+          location: string
+          media_urls: string[]
+          page_category: string
+          rank_score: number
+          saved_by_me: boolean
         }[]
       }
       is_page_manager: {

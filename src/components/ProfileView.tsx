@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { MEDIA } from '../data/media';
-import type { Identity, PostItem } from '../types/social';
+import type { Identity, PostItem, ReelItem } from '../types/social';
 import {
   ChartBarIcon,
   GiftIcon,
@@ -21,6 +21,7 @@ interface ProfileViewProps {
   onOpenSettings: () => void;
   onOpenAdsManager: () => void;
   posts: PostItem[];
+  reels?: ReelItem[];
   ownedGifts: { name: string; edition: string; stars: number }[];
   onOpenGiftModal: (targetName: string) => void;
 }
@@ -33,6 +34,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onOpenSettings,
   onOpenAdsManager,
   posts,
+  reels = [],
   ownedGifts,
   onOpenGiftModal,
 }) => {
@@ -234,18 +236,29 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
       {tab === 'reels' && (
         <div className="ig-photo-grid">
-          <div className="ig-grid-tile">
-            <img src={MEDIA.reelCoast} alt="ريلز الساحل" />
-            <div className="ig-grid-overlay tabular-nums">412 ألف مشاهدة</div>
-          </div>
-          <div className="ig-grid-tile">
-            <img src={MEDIA.reelBarista} alt="ريلز القهوة" />
-            <div className="ig-grid-overlay tabular-nums">268 ألف مشاهدة</div>
-          </div>
-          <div className="ig-grid-tile">
-            <img src={MEDIA.postNile} alt="ريلز النيل" />
-            <div className="ig-grid-overlay tabular-nums">95 ألف مشاهدة</div>
-          </div>
+          {reels.length > 0 ? (
+            reels.slice(0, 9).map((r) => (
+              <div key={r.id} className="ig-grid-tile">
+                <img src={r.image} alt={r.title} />
+                <div className="ig-grid-overlay tabular-nums">{r.viewsLabel}</div>
+              </div>
+            ))
+          ) : (
+            <>
+              <div className="ig-grid-tile">
+                <img src={MEDIA.reelCoast} alt="ريلز الساحل" />
+                <div className="ig-grid-overlay tabular-nums">412 ألف مشاهدة</div>
+              </div>
+              <div className="ig-grid-tile">
+                <img src={MEDIA.reelBarista} alt="ريلز القهوة" />
+                <div className="ig-grid-overlay tabular-nums">268 ألف مشاهدة</div>
+              </div>
+              <div className="ig-grid-tile">
+                <img src={MEDIA.postNile} alt="ريلز النيل" />
+                <div className="ig-grid-overlay tabular-nums">95 ألف مشاهدة</div>
+              </div>
+            </>
+          )}
         </div>
       )}
 
