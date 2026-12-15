@@ -175,6 +175,45 @@ export type Database = {
           },
         ]
       }
+      admin_audit_logs: {
+        Row: {
+          action: string
+          actor_id: string
+          created_at: string
+          id: string
+          metadata: NonNullable<Json>
+          target_id: string
+          target_type: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_id: string
+          created_at?: string
+          id?: string
+          metadata?: NonNullable<Json>
+          target_id: string
+          target_type: string
+        }
+        Update: {
+          action?: string
+          actor_id?: string
+          created_at?: string
+          id?: string
+          metadata?: NonNullable<Json>
+          target_id?: string
+          target_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "admin_audit_logs_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       channel_post_unlocks: {
         Row: {
           message_id: string
@@ -218,6 +257,7 @@ export type Database = {
           body: string
           created_at: string
           id: string
+          is_removed: boolean
           likes_count: number
           parent_comment_id: string | null
           post_id: string
@@ -228,6 +268,7 @@ export type Database = {
           body: string
           created_at?: string
           id?: string
+          is_removed?: boolean
           likes_count?: number
           parent_comment_id?: string | null
           post_id: string
@@ -237,6 +278,7 @@ export type Database = {
           body?: string
           created_at?: string
           id?: string
+          is_removed?: boolean
           likes_count?: number
           parent_comment_id?: string | null
           post_id?: string
@@ -261,6 +303,67 @@ export type Database = {
             columns: ["post_id"]
             isOneToOne: false
             referencedRelation: "posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      content_reports: {
+        Row: {
+          created_at: string
+          details: string
+          id: string
+          reason: string
+          reporter_id: string
+          resolution_note: string
+          reviewed_by: string | null
+          status: string
+          target_id: string
+          target_label: string
+          target_type: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          details?: string
+          id?: string
+          reason: string
+          reporter_id: string
+          resolution_note?: string
+          reviewed_by?: string | null
+          status?: string
+          target_id: string
+          target_label?: string
+          target_type: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          details?: string
+          id?: string
+          reason?: string
+          reporter_id?: string
+          resolution_note?: string
+          reviewed_by?: string | null
+          status?: string
+          target_id?: string
+          target_label?: string
+          target_type?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "content_reports_reporter_id_fkey"
+            columns: ["reporter_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "content_reports_reviewed_by_fkey"
+            columns: ["reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -918,6 +1021,7 @@ export type Database = {
           created_at: string
           gifts_stars_total: number
           id: string
+          is_removed: boolean
           kind: string
           likes_count: number
           location: string | null
@@ -935,6 +1039,7 @@ export type Database = {
           created_at?: string
           gifts_stars_total?: number
           id?: string
+          is_removed?: boolean
           kind?: string
           likes_count?: number
           location?: string | null
@@ -951,6 +1056,7 @@ export type Database = {
           created_at?: string
           gifts_stars_total?: number
           id?: string
+          is_removed?: boolean
           kind?: string
           likes_count?: number
           location?: string | null
@@ -979,7 +1085,9 @@ export type Database = {
           full_name: string
           handle: string
           id: string
+          is_suspended: boolean
           online_status_visible: boolean
+          platform_role: string
           posts_count: number
           private_account: boolean
           two_factor_enabled: boolean
@@ -998,7 +1106,9 @@ export type Database = {
           full_name: string
           handle: string
           id: string
+          is_suspended?: boolean
           online_status_visible?: boolean
+          platform_role?: string
           posts_count?: number
           private_account?: boolean
           two_factor_enabled?: boolean
@@ -1016,7 +1126,9 @@ export type Database = {
           full_name?: string
           handle?: string
           id?: string
+          is_suspended?: boolean
           online_status_visible?: boolean
+          platform_role?: string
           posts_count?: number
           private_account?: boolean
           two_factor_enabled?: boolean
@@ -1377,6 +1489,70 @@ export type Database = {
           },
         ]
       }
+      verification_requests: {
+        Row: {
+          category: string
+          created_at: string
+          id: string
+          proof_note: string
+          requester_id: string
+          review_note: string
+          reviewed_by: string | null
+          status: string
+          target_handle: string
+          target_id: string
+          target_name: string
+          target_type: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          category?: string
+          created_at?: string
+          id?: string
+          proof_note?: string
+          requester_id: string
+          review_note?: string
+          reviewed_by?: string | null
+          status?: string
+          target_handle: string
+          target_id: string
+          target_name: string
+          target_type: string
+          updated_at?: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          id?: string
+          proof_note?: string
+          requester_id?: string
+          review_note?: string
+          reviewed_by?: string | null
+          status?: string
+          target_handle?: string
+          target_id?: string
+          target_name?: string
+          target_type?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "verification_requests_requester_id_fkey"
+            columns: ["requester_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "verification_requests_reviewed_by_fkey"
+            columns: ["reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       wallet_accounts: {
         Row: {
           advertiser_credit_cents: number
@@ -1418,6 +1594,43 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_get_dashboard_snapshot: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      admin_review_campaign: {
+        Args: { p_campaign_id: string; p_decision: string; p_note?: string }
+        Returns: Json
+      }
+      admin_review_payout: {
+        Args: { p_decision: string; p_note?: string; p_payout_id: string }
+        Returns: Json
+      }
+      admin_review_report: {
+        Args: {
+          p_decision: string
+          p_note?: string
+          p_remove_target?: boolean
+          p_report_id: string
+        }
+        Returns: Json
+      }
+      admin_review_verification: {
+        Args: { p_decision: string; p_note?: string; p_request_id: string }
+        Returns: Json
+      }
+      admin_toggle_verified: {
+        Args: {
+          p_target_id: string
+          p_target_type: string
+          p_verified: boolean
+        }
+        Returns: Json
+      }
+      bootstrap_first_super_admin: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       can_post_in_thread: {
         Args: { p_thread_id: string; p_user_id: string }
         Returns: boolean
@@ -1500,6 +1713,7 @@ export type Database = {
         Args: { p_page_id: string; p_user_id: string }
         Returns: boolean
       }
+      is_platform_admin: { Args: { p_user_id: string }; Returns: boolean }
       is_thread_member: {
         Args: { p_thread_id: string; p_user_id: string }
         Returns: boolean

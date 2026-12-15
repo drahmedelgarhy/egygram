@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import pyramidLogo from './assets/brand/pyramid-icon.jpg?inline';
+import { AdminDashboardView } from './components/AdminDashboardView';
 import { AdsManagerView } from './components/AdsManagerView';
 import { AuthScreen } from './components/AuthScreen';
 import { BrandIdentityModal } from './components/BrandIdentityModal';
@@ -24,6 +25,7 @@ import {
   ReelsIcon,
   SearchIcon,
   SettingsIcon,
+  ShieldCheckIcon,
   StarIcon,
   SunIcon,
   VerifiedBadge,
@@ -51,7 +53,12 @@ import {
   INITIAL_STORIES,
   INITIAL_THREADS,
 } from './data/mockData';
+import { sanitizeExternalUrl } from './lib/security';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
+import {
+  submitContentReport,
+  submitVerificationRequest,
+} from './services/adminService';
 import {
   checkHandleAvailableRemote,
   requestPasswordReset,
@@ -115,6 +122,7 @@ import type {
   AdCampaign,
   AppTab,
   ChatThread,
+  ContentReportItem,
   DiscoverPerson,
   FeedMood,
   GiftItem,
@@ -130,9 +138,16 @@ import type {
   PostComment,
   PostItem,
   ReelItem,
+  ReportReason,
   StoryItem,
   UserSettings,
+  VerificationRequestItem,
 } from './types/social';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
 
 const STORAGE_KEY = 'egygram_phase2_state_v1';
 
@@ -172,7 +187,15 @@ export function App() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(true);
   const [deviceMode, setDeviceMode] = useState<'desktop' | 'mobile'>('desktop');
   const [theme, setTheme] = useState<'light' | 'dark'>(saved.theme || 'light');
-  const [activeTab, setActiveTab] = useState<AppTab>('feed');
+  const [activeTab, setActiveTab] = useState<AppTab>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('view') === 'admin' || window.location.hash === '#/admin') {
+        return 'admin';
+      }
+    }
+    return 'feed';
+  });
   const [feedMood, setFeedMood] = useState<FeedMood>('all');
   const [globalSearchQuery, setGlobalSearchQuery] = useState<string>('');
   const [searchFocused, setSearchFocused] = useState<boolean>(false);
@@ -237,6 +260,9 @@ export function App() {
   const [giftCatalog, setGiftCatalog] = useState<GiftItem[]>(GIFT_CATALOG);
   const [payoutRequests, setPayoutRequests] = useState<PayoutRequestItem[]>([]);
   const [paymentOrders, setPaymentOrders] = useState<PaymentOrderItem[]>([]);
+  const [localReports, setLocalReports] = useState<ContentReportItem[]>([]);
+  const [localVerifications, setLocalVerifications] = useState<VerificationRequestItem[]>([]);
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
 
   const [brandModalOpen, setBrandModalOpen] = useState<boolean>(false);
   const [createModalState, setCreateModalState] = useState<{ open: boolean; mode: CreateMode }>({
@@ -1771,7 +1797,12 @@ export function App() {
         return;
       }
       if (res.mode === 'live_checkout' && res.checkoutUrl) {
-        window.location.href = res.checkoutUrl;
+        const safeUrl = sanitizeExternalUrl(res.checkoutUrl);
+        if (safeUrl) {
+          window.location.assign(safeUrl);
+        } else {
+          showToast('تم حظر رابط تحويل غير موثوق لأسباب أمنية');
+        }
         return;
       }
       const fin = await fetchCloudFinanceData(cloudUserId);
@@ -1924,6 +1955,104 @@ export function App() {
       ...prev,
     ]);
     showToast('تم تسجيل طلب السحب التجريبي (وضع المعاينة)');
+  };
+
+  // Phase 7: Capture PWA beforeinstallprompt cleanly
+  useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+  }, []);
+
+  const handleInstallPwa = async () => {
+    if (!deferredInstallPrompt) return;
+    await deferredInstallPrompt.prompt();
+    const choice = await deferredInstallPrompt.userChoice;
+    if (choice.outcome === 'accepted') {
+      showToast('تم تثبيت تطبيق Egygram بنجاح!');
+    }
+    setDeferredInstallPrompt(null);
+  };
+
+  const handleReportPost = async (
+    post: PostItem,
+    reason: ReportReason,
+    details: string
+  ) => {
+    if (isCloudSession && cloudUserId) {
+      const res = await submitContentReport({
+        reporterId: cloudUserId,
+        targetType: 'post',
+        targetId: post.id,
+        targetLabel: `${post.authorName}: ${post.text.slice(0, 60)}`,
+        reason,
+        details,
+      });
+      if (res.error) {
+        showToast(res.error);
+        return;
+      }
+      showToast('تم إرسال البلاغ لفريق الإشراف لمراجعته');
+      return;
+    }
+
+    setLocalReports((prev) => [
+      {
+        id: `rep-${Date.now()}`,
+        reporterHandle: activeIdentity.handle,
+        targetType: 'post',
+        targetId: post.id,
+        targetLabel: `${post.authorName}: ${post.text.slice(0, 60)}`,
+        reason,
+        details,
+        status: 'open',
+        resolutionNote: '',
+        createdAt: 'الآن',
+      },
+      ...prev,
+    ]);
+    showToast('تم تسجيل البلاغ في لوحة الإشراف المحلية');
+  };
+
+  const handleRequestVerification = async (category: string, proofNote: string) => {
+    if (isCloudSession && cloudUserId) {
+      const res = await submitVerificationRequest({
+        requesterId: cloudUserId,
+        targetType: activeIdentity.kind === 'page' ? 'page' : 'profile',
+        targetId: activeIdentity.id,
+        targetName: activeIdentity.name,
+        targetHandle: activeIdentity.handle,
+        category,
+        proofNote,
+      });
+      if (res.error) {
+        showToast(res.error);
+        return;
+      }
+      showToast('تم إرسال طلب التوثيق الأزرق للإدارة للمراجعة');
+      return;
+    }
+
+    setLocalVerifications((prev) => [
+      {
+        id: `ver-${Date.now()}`,
+        requesterId: activeIdentity.id,
+        targetType: activeIdentity.kind === 'page' ? 'page' : 'profile',
+        targetId: activeIdentity.id,
+        targetName: activeIdentity.name,
+        targetHandle: activeIdentity.handle,
+        category,
+        proofNote,
+        status: 'pending',
+        reviewNote: '',
+        createdAt: 'الآن',
+      },
+      ...prev,
+    ]);
+    showToast('تم تقديم طلب التوثيق في وضع المعاينة (راجعه من لوحة الإدارة)');
   };
 
   // Notifications Handlers
@@ -2263,7 +2392,8 @@ export function App() {
     activeTab === 'ads' ||
     activeTab === 'profile' ||
     activeTab === 'wallet' ||
-    activeTab === 'settings';
+    activeTab === 'settings' ||
+    activeTab === 'admin';
 
   const appShell = (
     <div className="app-shell">
@@ -2378,6 +2508,18 @@ export function App() {
               <SettingsIcon size={22} active={activeTab === 'settings'} />
               <span className="sidebar-label">الإعدادات والصلاحيات</span>
             </button>
+
+            {(identities[0]?.platformRole === 'super_admin' ||
+              identities[0]?.platformRole === 'moderator' ||
+              !isCloudSession) && (
+              <button
+                className={`sidebar-nav-item ${activeTab === 'admin' ? 'is-active' : ''}`}
+                onClick={() => setActiveTab('admin')}
+              >
+                <ShieldCheckIcon size={22} active={activeTab === 'admin'} />
+                <span className="sidebar-label">الإدارة والأمان</span>
+              </button>
+            )}
           </nav>
         </div>
 
@@ -2627,6 +2769,9 @@ export function App() {
                   onOpenGiftModal={(targetName, postId) =>
                     setGiftModalState({ open: true, targetName, postId })
                   }
+                  onReportPost={(post, reason, details) => {
+                    void handleReportPost(post, reason, details);
+                  }}
                   hasMorePosts={hasMoreCloudPosts}
                   loadingMorePosts={loadingMorePosts}
                   onLoadMorePosts={() => {
@@ -2915,6 +3060,53 @@ export function App() {
                 onUploadAvatar={
                   isCloudSession ? (file) => handleUploadMedia('avatars', file) : undefined
                 }
+                onRequestVerification={handleRequestVerification}
+                canInstallPwa={Boolean(deferredInstallPrompt)}
+                onInstallPwa={() => {
+                  void handleInstallPwa();
+                }}
+                onOpenAdminPanel={() => setActiveTab('admin')}
+              />
+            )}
+
+            {activeTab === 'admin' && (
+              <AdminDashboardView
+                isCloudSession={isCloudSession}
+                activeIdentity={activeIdentity}
+                personalRole={identities[0]?.platformRole || 'user'}
+                localCampaigns={campaigns}
+                localReports={localReports}
+                localVerifications={localVerifications}
+                localPayouts={payoutRequests}
+                onLocalToggleCampaign={handleToggleCampaignStatus}
+                onLocalReviewReport={(repId, decision) => {
+                  setLocalReports((prev) =>
+                    prev.map((r) => (r.id === repId ? { ...r, status: decision } : r))
+                  );
+                  showToast('تم تحديث حالة البلاغ');
+                }}
+                onLocalReviewVerification={(verId, decision) => {
+                  setLocalVerifications((prev) =>
+                    prev.map((v) => (v.id === verId ? { ...v, status: decision } : v))
+                  );
+                  if (decision === 'approved') {
+                    const req = localVerifications.find((v) => v.id === verId);
+                    if (req) {
+                      setIdentities((prev) =>
+                        prev.map((idItem) =>
+                          idItem.id === req.targetId ? { ...idItem, verified: true } : idItem
+                        )
+                      );
+                    }
+                  }
+                  showToast(decision === 'approved' ? 'تم منح التوثيق الأزرق' : 'تم رفض الطلب');
+                }}
+                onPromotedToSuperAdmin={() => {
+                  if (cloudUserId) {
+                    void hydrateCloudUser(cloudUserId);
+                  }
+                }}
+                onNotify={showToast}
               />
             )}
           </main>
@@ -2994,7 +3186,7 @@ export function App() {
           <div className="studio-brand-meta">
             <EgygramMark size={24} />
             <strong style={{ fontSize: 14 }}>Egygram</strong>
-            <span className="studio-tag">المرحلة 6 · الدفتر المالي + Anti-Bot AdTech + PayPal و Kashier + KYC</span>
+            <span className="studio-tag">المرحلة 7 · لوحة الإدارة /admin + PWA + التدقيق الأمني الشامل</span>
           </div>
 
           <div className="studio-controls">

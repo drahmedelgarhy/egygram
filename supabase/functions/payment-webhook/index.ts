@@ -6,6 +6,8 @@ const corsHeaders = {
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type, x-kashier-signature",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "X-Content-Type-Options": "nosniff",
+  "Cache-Control": "no-store",
 };
 
 function jsonResponse(body: Record<string, unknown>, status = 200) {
@@ -44,16 +46,16 @@ async function getPayPalAccessToken(
   clientId: string,
   clientSecret: string
 ): Promise<string> {
-  const credentials = btoa(`${clientId}:${clientSecret}`);
-  const res = await fetch(`${baseUrl}/v1/oauth2/token`, {
+  const credentials = btoa(clientId + ":" + clientSecret);
+  const res = await fetch(baseUrl + "/v1/oauth2/token", {
     method: "POST",
     headers: {
-      Authorization: `Basic ${credentials}`,
+      Authorization: "Basic " + credentials,
       "Content-Type": "application/x-www-form-urlencoded",
     },
     body: "grant_type=client_credentials",
   });
-  if (!res.ok) throw new Error(`PayPal auth failed (${res.status})`);
+  if (!res.ok) throw new Error("PayPal auth failed (" + res.status + ")");
   const data = (await res.json()) as { access_token?: string };
   if (!data.access_token) throw new Error("Missing PayPal access_token");
   return data.access_token;
@@ -107,6 +109,15 @@ Deno.serve(async (req: Request) => {
       if (!orderRow) {
         return jsonResponse({ ok: false, error: "Order not found" }, 404);
       }
+      if (orderRow.provider !== "paypal") {
+        return jsonResponse({ ok: false, error: "Order provider mismatch" }, 400);
+      }
+      if (orderRow.status !== "pending") {
+        return jsonResponse({ ok: false, error: "Order is not pending" }, 409);
+      }
+      if (!orderRow.provider_order_id || orderRow.provider_order_id !== body.paypalOrderId) {
+        return jsonResponse({ ok: false, error: "PayPal order token mismatch" }, 409);
+      }
 
       const clientId = Deno.env.get("PAYPAL_CLIENT_ID")?.trim() || "";
       const clientSecret = Deno.env.get("PAYPAL_CLIENT_SECRET")?.trim() || "";
@@ -122,19 +133,32 @@ Deno.serve(async (req: Request) => {
 
       const token = await getPayPalAccessToken(baseUrl, clientId, clientSecret);
       const captureRes = await fetch(
-        `${baseUrl}/v2/checkout/orders/${encodeURIComponent(body.paypalOrderId)}/capture`,
+        baseUrl + "/v2/checkout/orders/" + encodeURIComponent(body.paypalOrderId) + "/capture",
         {
           method: "POST",
           headers: {
-            Authorization: `Bearer ${token}`,
+            Authorization: "Bearer " + token,
             "Content-Type": "application/json",
           },
         }
       );
 
-      const captureJson = (await captureRes.json()) as { status?: string };
+      const captureJson = (await captureRes.json()) as {
+        status?: string;
+        purchase_units?: {
+          payments?: {
+            captures?: { amount?: { currency_code?: string; value?: string } }[];
+          };
+        }[];
+      };
       if (!captureRes.ok || captureJson.status !== "COMPLETED") {
         return jsonResponse({ ok: false, error: "PayPal capture not completed" }, 402);
+      }
+
+      const capturedAmt = captureJson.purchase_units?.[0]?.payments?.captures?.[0]?.amount;
+      const capturedCents = Math.round(Number(capturedAmt?.value || 0) * 100);
+      if (capturedAmt?.currency_code !== "USD" || capturedCents !== orderRow.amount_cents) {
+        return jsonResponse({ ok: false, error: "Captured PayPal amount mismatch" }, 409);
       }
 
       const { data: creditResult, error: creditErr } = await adminClient.rpc("credit_paid_order", {
@@ -149,7 +173,7 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ ok: true, credited: true, result: creditResult });
     }
 
-    // 2. Kashier Server Webhook (HMAC-SHA256 verified)
+    // 2. Kashier Server Webhook (HMAC-SHA256 verified + strict amount/currency check)
     if (provider === "kashier") {
       const kashierApiKey = Deno.env.get("KASHIER_API_KEY")?.trim() || "";
       if (!kashierApiKey) {
@@ -162,6 +186,8 @@ Deno.serve(async (req: Request) => {
           merchantOrderId?: string;
           paymentStatus?: string;
           transactionId?: string;
+          amount?: string | number;
+          currency?: string;
         };
       };
 
@@ -171,8 +197,14 @@ Deno.serve(async (req: Request) => {
         return jsonResponse({ ok: false, error: "Invalid Kashier webhook payload" }, 400);
       }
 
+      const requiredSigKeys = ["merchantOrderId", "paymentStatus", "amount", "currency"];
+      const hasAllRequired = requiredSigKeys.every((k) => dataObj.signatureKeys?.includes(k));
+      if (!hasAllRequired) {
+        return jsonResponse({ ok: false, error: "Incomplete Kashier signatureKeys" }, 400);
+      }
+
       const sortedKeys = [...dataObj.signatureKeys].sort();
-      const queryParts = sortedKeys.map((k) => `${k}=${String(dataObj[k] ?? "")}`);
+      const queryParts = sortedKeys.map((k) => k + "=" + String(dataObj[k] ?? ""));
       const expectedSig = await computeHmacSha256Hex(kashierApiKey, queryParts.join("&"));
 
       if (!timingSafeEqual(expectedSig.toLowerCase(), signature.toLowerCase())) {
@@ -181,6 +213,27 @@ Deno.serve(async (req: Request) => {
 
       if (dataObj.paymentStatus !== "SUCCESS" || !dataObj.merchantOrderId) {
         return jsonResponse({ ok: true, ignored: true });
+      }
+
+      const { data: orderRow } = await adminClient
+        .from("payment_orders")
+        .select("*")
+        .eq("id", dataObj.merchantOrderId)
+        .maybeSingle();
+
+      if (!orderRow) {
+        return jsonResponse({ ok: false, error: "Order not found" }, 404);
+      }
+      if (orderRow.provider !== "kashier" || orderRow.currency !== "EGP") {
+        return jsonResponse({ ok: false, error: "Order provider or currency mismatch" }, 409);
+      }
+      if (orderRow.status !== "pending") {
+        return jsonResponse({ ok: true, alreadyProcessed: true });
+      }
+
+      const webhookPiasters = Math.round(Number(dataObj.amount || 0) * 100);
+      if (dataObj.currency !== "EGP" || webhookPiasters !== orderRow.amount_cents) {
+        return jsonResponse({ ok: false, error: "Kashier payment amount mismatch" }, 409);
       }
 
       const { data: creditResult, error: creditErr } = await adminClient.rpc("credit_paid_order", {

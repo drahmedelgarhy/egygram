@@ -7,7 +7,8 @@ export type AppTab =
   | 'ads'
   | 'profile'
   | 'wallet'
-  | 'settings';
+  | 'settings'
+  | 'admin';
 
 export type FeedMood = 'all' | 'following' | 'text' | 'pages' | 'sponsored';
 
@@ -24,6 +25,7 @@ export interface Identity {
   followingCount: number;
   postsCount: number;
   ownerName?: string;
+  platformRole?: 'user' | 'moderator' | 'super_admin';
 }
 
 export interface StoryItem {
@@ -270,4 +272,109 @@ export interface DiscoverPerson {
   following: boolean;
   isCloud?: boolean;
   targetType?: 'profile' | 'page';
+}
+
+export type ReportReason = 'spam' | 'scam' | 'harassment' | 'bot_fraud' | 'copyright' | 'other';
+
+export interface ContentReportItem {
+  id: string;
+  reporterHandle: string;
+  targetType: 'post' | 'reel' | 'comment' | 'profile' | 'page' | 'message' | 'ad_campaign';
+  targetId: string;
+  targetLabel: string;
+  reason: ReportReason;
+  details: string;
+  status: 'open' | 'resolved' | 'dismissed';
+  resolutionNote: string;
+  createdAt: string;
+}
+
+export interface VerificationRequestItem {
+  id: string;
+  requesterId: string;
+  targetType: 'profile' | 'page';
+  targetId: string;
+  targetName: string;
+  targetHandle: string;
+  category: string;
+  proofNote: string;
+  status: 'pending' | 'approved' | 'rejected';
+  reviewNote: string;
+  createdAt: string;
+}
+
+export interface AdminAuditLogItem {
+  id: string;
+  actorHandle: string;
+  action: string;
+  targetType: string;
+  targetId: string;
+  createdAt: string;
+}
+
+export interface AdminCampaignRow {
+  id: string;
+  advertiserName: string;
+  advertiserHandle: string;
+  title: string;
+  brandDomain: string;
+  placement: string;
+  budgetUsd: number;
+  spentUsd: number;
+  humanViews: number;
+  blockedBots: number;
+  status: 'pending_review' | 'active' | 'paused' | 'exhausted' | 'rejected';
+  createdAt: string;
+}
+
+export interface AdminPayoutRow {
+  id: string;
+  userId: string;
+  userName: string;
+  userHandle: string;
+  sourceBucket: 'viewer_usd' | 'creator_usd';
+  amountUsd: number;
+  payoutRail: PayoutRail;
+  payoutDestination: string;
+  kycFullName: string;
+  kycDocumentLast4: string;
+  kycStatus: 'pending_review' | 'verified' | 'rejected';
+  status: 'pending' | 'approved' | 'paid' | 'rejected';
+  createdAt: string;
+}
+
+export interface AdminUserRow {
+  id: string;
+  fullName: string;
+  handle: string;
+  avatar: string;
+  verified: boolean;
+  platformRole: 'user' | 'moderator' | 'super_admin';
+  isSuspended: boolean;
+  followersCount: number;
+  postsCount: number;
+}
+
+export interface AdminSnapshot {
+  treasury: {
+    platformRevenueUsd: number;
+    totalVerifiedViews: number;
+    totalBlockedBots: number;
+  };
+  counts: {
+    users: number;
+    pages: number;
+    posts: number;
+    openReports: number;
+    pendingPayouts: number;
+    pendingVerifications: number;
+    activeCampaigns: number;
+    paidOrdersUsd: number;
+  };
+  campaigns: AdminCampaignRow[];
+  payouts: AdminPayoutRow[];
+  reports: ContentReportItem[];
+  verifications: VerificationRequestItem[];
+  auditLogs: AdminAuditLogItem[];
+  recentUsers: AdminUserRow[];
 }

@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { AttentionProof } from '../services/financeService';
-import type { FeedMood, PostItem, StoryItem } from '../types/social';
+import type { FeedMood, PostItem, ReportReason, StoryItem } from '../types/social';
 import {
   BookmarkIcon,
   CommentIcon,
+  FlagIcon,
   GiftIcon,
   HeartIcon,
   MoreDotsIcon,
@@ -25,6 +26,7 @@ interface FeedViewProps {
   onAddComment: (postId: string, text: string, parentCommentId?: string) => void;
   onClaimAdReward: (postId: string, attentionProof?: AttentionProof) => void;
   onOpenGiftModal: (targetName: string, postId?: string) => void;
+  onReportPost?: (post: PostItem, reason: ReportReason, details: string) => void;
   hasMorePosts?: boolean;
   loadingMorePosts?: boolean;
   onLoadMorePosts?: () => void;
@@ -157,6 +159,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
   onAddComment,
   onClaimAdReward,
   onOpenGiftModal,
+  onReportPost,
   hasMorePosts = false,
   loadingMorePosts = false,
   onLoadMorePosts,
@@ -165,6 +168,9 @@ export const FeedView: React.FC<FeedViewProps> = ({
   const [replyTarget, setReplyTarget] = useState<
     Record<string, { id: string; author: string } | undefined>
   >({});
+  const [reportMenuPostId, setReportMenuPostId] = useState<string | null>(null);
+  const [reportReason, setReportReason] = useState<ReportReason>('spam');
+  const [reportDetails, setReportDetails] = useState('');
 
   const visiblePosts = posts.filter((p) => mood === 'all' || p.moodTags.includes(mood));
 
@@ -256,9 +262,69 @@ export const FeedView: React.FC<FeedViewProps> = ({
                 </div>
               </div>
             </div>
-            <button className="icon-btn" aria-label="خيارات المنشور">
-              <MoreDotsIcon size={18} />
-            </button>
+            <div style={{ position: 'relative' }}>
+              <button
+                className="icon-btn"
+                aria-label="خيارات المنشور والإبلاغ"
+                onClick={() => {
+                  setReportMenuPostId((prev) => (prev === post.id ? null : post.id));
+                  setReportDetails('');
+                }}
+              >
+                <MoreDotsIcon size={18} />
+              </button>
+              {reportMenuPostId === post.id && (
+                <div className="report-popover" role="dialog" aria-label="إبلاغ عن المنشور">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13 }}>
+                    <FlagIcon size={14} />
+                    <span>إبلاغ عن المحتوى المخالف</span>
+                  </div>
+                  <select
+                    className="form-input"
+                    style={{ fontSize: 12, padding: '6px 8px' }}
+                    value={reportReason}
+                    onChange={(e) => setReportReason(e.target.value as ReportReason)}
+                  >
+                    <option value="spam">رسائل مزعجة (Spam)</option>
+                    <option value="scam">احتيال أو روابط مضللة</option>
+                    <option value="bot_fraud">تلاعب بوتات / إعلانات وهمية</option>
+                    <option value="harassment">إساءة أو خطاب كراهية</option>
+                    <option value="copyright">انتهاك حقوق الملكية</option>
+                    <option value="other">مخالفة أخرى</option>
+                  </select>
+                  <input
+                    className="form-input"
+                    style={{ fontSize: 12, padding: '6px 8px' }}
+                    placeholder="تفاصيل إضافية (اختياري)..."
+                    value={reportDetails}
+                    onChange={(e) => setReportDetails(e.target.value)}
+                    maxLength={300}
+                  />
+                  <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      style={{ padding: '5px 10px', fontSize: 12 }}
+                      onClick={() => setReportMenuPostId(null)}
+                    >
+                      إلغاء
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      style={{ padding: '5px 10px', fontSize: 12 }}
+                      onClick={() => {
+                        onReportPost?.(post, reportReason, reportDetails);
+                        setReportMenuPostId(null);
+                        setReportDetails('');
+                      }}
+                    >
+                      إرسال البلاغ
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Text-Only Post Body (100% Facebook Typography) */}

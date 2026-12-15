@@ -59,6 +59,7 @@ export async function fetchCloudWorkspace(userId: string): Promise<CloudWorkspac
     followersCount: profile.followers_count,
     followingCount: profile.following_count,
     postsCount: profile.posts_count,
+    platformRole: (profile.platform_role as Identity['platformRole']) || 'user',
   };
 
   const userSettings: UserSettings = {

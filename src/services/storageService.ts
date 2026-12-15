@@ -33,6 +33,16 @@ const BUCKET_RULES: Record<
   },
 };
 
+const MIME_TO_EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
+  'video/quicktime': 'mov',
+};
+
 function loadHtmlImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -107,10 +117,15 @@ export async function uploadToCloudStorage(
     return { error: `حجم الملف يتجاوز الحد الأقصى (${rule.label}).` };
   }
 
-  const extFromName = preparedFile.name.split('.').pop()?.toLowerCase();
-  const extFromMime = preparedFile.type.split('/')[1]?.replace('quicktime', 'mov');
-  const ext = extFromName || extFromMime || 'bin';
-  const filePath = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const ext = MIME_TO_EXT[preparedFile.type];
+  if (!ext) {
+    return { error: `صيغة الملف غير مدعومة. الحد المسموح: ${rule.label}.` };
+  }
+  const uniqueId =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  const filePath = `${userId}/${Date.now()}-${uniqueId}.${ext}`;
 
   const { error: uploadError } = await supabase.storage
     .from(bucket)

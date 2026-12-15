@@ -5,6 +5,8 @@ const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "X-Content-Type-Options": "nosniff",
+  "Cache-Control": "no-store",
 };
 
 interface PackSpec {
@@ -39,6 +41,33 @@ const AUTHORITATIVE_PACKS: Record<string, PackSpec> = {
   },
 };
 
+const DEFAULT_RETURN_URL = "https://drahmedelgarhy.github.io/egygram/";
+
+function sanitizeReturnUrl(raw?: string): string {
+  const defaultAllowed = [
+    "https://drahmedelgarhy.github.io",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+  ];
+  const extraRaw = Deno.env.get("ALLOWED_RETURN_ORIGINS") || "";
+  const extra = extraRaw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const allowedOrigins = new Set([...defaultAllowed, ...extra]);
+
+  if (!raw) return DEFAULT_RETURN_URL;
+  try {
+    const parsed = new URL(raw);
+    if (allowedOrigins.has(parsed.origin)) {
+      return parsed.origin + parsed.pathname;
+    }
+  } catch {
+    // Fallback to safe production URL
+  }
+  return DEFAULT_RETURN_URL;
+}
+
 function jsonResponse(body: Record<string, unknown>, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -66,17 +95,17 @@ async function getPayPalAccessToken(
   clientId: string,
   clientSecret: string
 ): Promise<string> {
-  const credentials = btoa(`${clientId}:${clientSecret}`);
-  const res = await fetch(`${baseUrl}/v1/oauth2/token`, {
+  const credentials = btoa(clientId + ":" + clientSecret);
+  const res = await fetch(baseUrl + "/v1/oauth2/token", {
     method: "POST",
     headers: {
-      Authorization: `Basic ${credentials}`,
+      Authorization: "Basic " + credentials,
       "Content-Type": "application/x-www-form-urlencoded",
     },
     body: "grant_type=client_credentials",
   });
   if (!res.ok) {
-    throw new Error(`PayPal auth failed (${res.status})`);
+    throw new Error("PayPal auth failed (" + res.status + ")");
   }
   const data = (await res.json()) as { access_token?: string };
   if (!data.access_token) throw new Error("Missing PayPal access_token");
@@ -119,11 +148,15 @@ Deno.serve(async (req: Request) => {
 
     const provider = body.provider === "kashier" ? "kashier" : "paypal";
     const packId = body.packId || "stars_250";
-    const returnUrl = body.returnUrl || `${new URL(req.url).origin}`;
+    const returnUrl = sanitizeReturnUrl(body.returnUrl);
 
     let spec = AUTHORITATIVE_PACKS[packId];
     if (!spec && packId === "ad_custom") {
-      const usdCents = Math.min(100_000, Math.max(1000, Math.round(body.customUsdCents || 5000)));
+      if (body.customUsdCents !== undefined && !Number.isFinite(body.customUsdCents)) {
+        return jsonResponse({ ok: false, error: "Invalid custom amount" }, 400);
+      }
+      const rawCents = body.customUsdCents !== undefined ? body.customUsdCents : 5000;
+      const usdCents = Math.min(100000, Math.max(1000, Math.round(rawCents)));
       spec = {
         purpose: "ad_credit",
         usdCents,
@@ -138,6 +171,23 @@ Deno.serve(async (req: Request) => {
     }
 
     const adminClient = createClient(supabaseUrl, serviceRoleKey);
+
+    // Rate-limit pending order creation per user (max 10 pending orders in 10 minutes)
+    const tenMinAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    const { count: recentPendingCount, error: countErr } = await adminClient
+      .from("payment_orders")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", user.id)
+      .eq("status", "pending")
+      .gte("created_at", tenMinAgo);
+
+    if (!countErr && (recentPendingCount ?? 0) >= 10) {
+      return jsonResponse(
+        { ok: false, error: "Rate limit exceeded: too many pending orders in the last 10 minutes" },
+        429
+      );
+    }
+
     const currency = provider === "kashier" ? "EGP" : "USD";
     const amountCents = provider === "kashier" ? spec.egpPiasters : spec.usdCents;
 
@@ -181,13 +231,13 @@ Deno.serve(async (req: Request) => {
 
       const token = await getPayPalAccessToken(baseUrl, clientId, clientSecret);
       const separator = returnUrl.includes("?") ? "&" : "?";
-      const successReturn = `${returnUrl}${separator}paypal_capture=1&order_id=${orderRow.id}`;
-      const cancelReturn = `${returnUrl}${separator}paypal_cancel=1&order_id=${orderRow.id}`;
+      const successReturn = returnUrl + separator + "paypal_capture=1&order_id=" + orderRow.id;
+      const cancelReturn = returnUrl + separator + "paypal_cancel=1&order_id=" + orderRow.id;
 
-      const ppRes = await fetch(`${baseUrl}/v2/checkout/orders`, {
+      const ppRes = await fetch(baseUrl + "/v2/checkout/orders", {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${token}`,
+          Authorization: "Bearer " + token,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -253,9 +303,9 @@ Deno.serve(async (req: Request) => {
     }
 
     const amountStr = (spec.egpPiasters / 100).toFixed(2);
-    const hashPath = `/?payment=${merchantId}.${orderRow.id}.${amountStr}.EGP`;
+    const hashPath = "/?payment=" + merchantId + "." + orderRow.id + "." + amountStr + ".EGP";
     const hash = await computeHmacSha256Hex(kashierApiKey, hashPath);
-    const webhookUrl = `${supabaseUrl}/functions/v1/payment-webhook?provider=kashier`;
+    const webhookUrl = supabaseUrl + "/functions/v1/payment-webhook?provider=kashier";
 
     const query = new URLSearchParams({
       merchantId,
@@ -270,7 +320,7 @@ Deno.serve(async (req: Request) => {
       display: "ar",
     });
 
-    const checkoutUrl = `https://checkout.kashier.io/?${query.toString()}`;
+    const checkoutUrl = "https://checkout.kashier.io/?" + query.toString();
     await adminClient
       .from("payment_orders")
       .update({

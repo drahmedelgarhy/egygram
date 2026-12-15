@@ -3,11 +3,13 @@ import { MEDIA } from '../data/media';
 import type { Identity, PageMember, PageRole, UserSettings } from '../types/social';
 import {
   CheckCircleIcon,
+  DownloadIcon,
   LogOutIcon,
   SettingsIcon,
   ShieldCheckIcon,
   UploadIcon,
   UserPlusIcon,
+  VerifiedBadge,
 } from './Icons';
 
 interface SettingsViewProps {
@@ -26,6 +28,10 @@ interface SettingsViewProps {
   onResetDemoData: () => void;
   isCloudSession?: boolean;
   onUploadAvatar?: (file: File) => Promise<string | null>;
+  onRequestVerification?: (category: string, proofNote: string) => Promise<void> | void;
+  canInstallPwa?: boolean;
+  onInstallPwa?: () => void;
+  onOpenAdminPanel?: () => void;
 }
 
 const ROLE_LABELS: Record<PageRole, string> = {
@@ -58,9 +64,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onResetDemoData,
   isCloudSession = false,
   onUploadAvatar,
+  onRequestVerification,
+  canInstallPwa = false,
+  onInstallPwa,
+  onOpenAdminPanel,
 }) => {
   const [tab, setTab] = useState<'identity' | 'roles' | 'privacy'>('identity');
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [verifyCategory, setVerifyCategory] = useState('صانع محتوى رقمي');
+  const [verifyNote, setVerifyNote] = useState('');
+  const [sendingVerify, setSendingVerify] = useState(false);
 
   // Form drafts keyed around activeIdentity via editable state
   const [editingId, setEditingId] = useState<string>(activeIdentity.id);
@@ -496,6 +509,93 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </button>
             </div>
           ))}
+
+          <div
+            style={{
+              borderTop: '1px solid var(--border-subtle)',
+              paddingTop: 14,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 700 }}>
+                <VerifiedBadge size={16} />
+                <span>الشارة الزرقاء للهوية الحالية ({activeIdentity.name})</span>
+              </div>
+              {activeIdentity.verified && (
+                <span className="pill-badge" style={{ color: 'var(--accent-blue)' }}>موثق رسمياً</span>
+              )}
+            </div>
+            {!activeIdentity.verified && onRequestVerification && (
+              <form
+                style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setSendingVerify(true);
+                  Promise.resolve(onRequestVerification(verifyCategory, verifyNote)).finally(() => {
+                    setSendingVerify(false);
+                    setVerifyNote('');
+                  });
+                }}
+              >
+                <div className="form-grid-2">
+                  <input
+                    className="form-input"
+                    value={verifyCategory}
+                    onChange={(e) => setVerifyCategory(e.target.value)}
+                    placeholder="التصنيف (مثال: علامة تجارية، إعلام، تقنية)"
+                    required
+                  />
+                  <input
+                    className="form-input"
+                    value={verifyNote}
+                    onChange={(e) => setVerifyNote(e.target.value)}
+                    placeholder="رابط الموقع أو نبذة إثبات الهوية"
+                    required
+                  />
+                </div>
+                <button type="submit" className="btn-secondary" disabled={sendingVerify} style={{ alignSelf: 'flex-start' }}>
+                  {sendingVerify ? 'جارٍ إرسال الطلب...' : 'تقديم طلب التوثيق الأزرق'}
+                </button>
+              </form>
+            )}
+          </div>
+
+          <div
+            style={{
+              borderTop: '1px solid var(--border-subtle)',
+              paddingTop: 14,
+              display: 'flex',
+              flexWrap: 'wrap',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 10,
+            }}
+          >
+            <div>
+              <div style={{ fontSize: 14, fontWeight: 700 }}>تطبيق الويب التقدمي (PWA) ولوحة الإدارة</div>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                تثبيت إيجي غرام كتطبيق مستقل أو فتح بوابة الإشراف{' '}
+                <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>/admin</span>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {canInstallPwa && onInstallPwa && (
+                <button type="button" className="btn-primary" onClick={onInstallPwa}>
+                  <DownloadIcon size={15} />
+                  <span>تثبيت التطبيق الآن</span>
+                </button>
+              )}
+              {onOpenAdminPanel && (
+                <button type="button" className="btn-secondary" onClick={onOpenAdminPanel}>
+                  <ShieldCheckIcon size={15} />
+                  <span>فتح لوحة الإدارة</span>
+                </button>
+              )}
+            </div>
+          </div>
 
           <div
             style={{
