@@ -1,0 +1,293 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "jsr:@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+interface PackSpec {
+  purpose: "stars_topup" | "ad_credit";
+  usdCents: number;
+  egpPiasters: number;
+  starsAmount: number;
+  label: string;
+}
+
+const AUTHORITATIVE_PACKS: Record<string, PackSpec> = {
+  stars_250: {
+    purpose: "stars_topup",
+    usdCents: 499,
+    egpPiasters: 24900,
+    starsAmount: 250,
+    label: "Egygram 250 Stars Pack",
+  },
+  stars_1000: {
+    purpose: "stars_topup",
+    usdCents: 1799,
+    egpPiasters: 89900,
+    starsAmount: 1000,
+    label: "Egygram 1000 Stars Pack",
+  },
+  stars_2500: {
+    purpose: "stars_topup",
+    usdCents: 3999,
+    egpPiasters: 199900,
+    starsAmount: 2500,
+    label: "Egygram 2500 Stars Pack",
+  },
+};
+
+function jsonResponse(body: Record<string, unknown>, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+async function computeHmacSha256Hex(secret: string, message: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, encoder.encode(message));
+  return Array.from(new Uint8Array(sig))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function getPayPalAccessToken(
+  baseUrl: string,
+  clientId: string,
+  clientSecret: string
+): Promise<string> {
+  const credentials = btoa(`${clientId}:${clientSecret}`);
+  const res = await fetch(`${baseUrl}/v1/oauth2/token`, {
+    method: "POST",
+    headers: {
+      Authorization: `Basic ${credentials}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: "grant_type=client_credentials",
+  });
+  if (!res.ok) {
+    throw new Error(`PayPal auth failed (${res.status})`);
+  }
+  const data = (await res.json()) as { access_token?: string };
+  if (!data.access_token) throw new Error("Missing PayPal access_token");
+  return data.access_token;
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
+  if (req.method !== "POST") {
+    return jsonResponse({ ok: false, error: "Method not allowed" }, 405);
+  }
+
+  try {
+    const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
+    const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY") || "";
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+    const authHeader = req.headers.get("Authorization") || "";
+
+    const userClient = createClient(supabaseUrl, supabaseAnonKey, {
+      global: { headers: { Authorization: authHeader } },
+    });
+    const {
+      data: { user },
+      error: authErr,
+    } = await userClient.auth.getUser();
+
+    if (authErr || !user) {
+      return jsonResponse({ ok: false, error: "Authentication required" }, 401);
+    }
+
+    const body = (await req.json()) as {
+      provider?: "paypal" | "kashier";
+      purpose?: "stars_topup" | "ad_credit";
+      packId?: string;
+      customUsdCents?: number;
+      returnUrl?: string;
+    };
+
+    const provider = body.provider === "kashier" ? "kashier" : "paypal";
+    const packId = body.packId || "stars_250";
+    const returnUrl = body.returnUrl || `${new URL(req.url).origin}`;
+
+    let spec = AUTHORITATIVE_PACKS[packId];
+    if (!spec && packId === "ad_custom") {
+      const usdCents = Math.min(100_000, Math.max(1000, Math.round(body.customUsdCents || 5000)));
+      spec = {
+        purpose: "ad_credit",
+        usdCents,
+        egpPiasters: usdCents * 50,
+        starsAmount: 0,
+        label: "Egygram Ad Campaign Credit",
+      };
+    }
+
+    if (!spec) {
+      return jsonResponse({ ok: false, error: "Invalid payment pack" }, 400);
+    }
+
+    const adminClient = createClient(supabaseUrl, serviceRoleKey);
+    const currency = provider === "kashier" ? "EGP" : "USD";
+    const amountCents = provider === "kashier" ? spec.egpPiasters : spec.usdCents;
+
+    const { data: orderRow, error: orderErr } = await adminClient
+      .from("payment_orders")
+      .insert({
+        user_id: user.id,
+        provider,
+        purpose: spec.purpose,
+        amount_cents: amountCents,
+        currency,
+        stars_amount: spec.starsAmount,
+        status: "pending",
+        metadata: { packId, label: spec.label },
+      })
+      .select("*")
+      .single();
+
+    if (orderErr || !orderRow) {
+      return jsonResponse({ ok: false, error: orderErr?.message || "Order creation failed" }, 500);
+    }
+
+    if (provider === "paypal") {
+      const clientId = Deno.env.get("PAYPAL_CLIENT_ID")?.trim() || "";
+      const clientSecret = Deno.env.get("PAYPAL_CLIENT_SECRET")?.trim() || "";
+      const paypalEnv = Deno.env.get("PAYPAL_ENV") === "live" ? "live" : "sandbox";
+      const baseUrl =
+        paypalEnv === "live"
+          ? "https://api-m.paypal.com"
+          : "https://api-m.sandbox.paypal.com";
+
+      if (!clientId || !clientSecret) {
+        return jsonResponse({
+          ok: true,
+          mode: "pending_gateway_keys",
+          provider: "paypal",
+          orderId: orderRow.id,
+          message: "Order saved; add PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET to activate PayPal.",
+        });
+      }
+
+      const token = await getPayPalAccessToken(baseUrl, clientId, clientSecret);
+      const separator = returnUrl.includes("?") ? "&" : "?";
+      const successReturn = `${returnUrl}${separator}paypal_capture=1&order_id=${orderRow.id}`;
+      const cancelReturn = `${returnUrl}${separator}paypal_cancel=1&order_id=${orderRow.id}`;
+
+      const ppRes = await fetch(`${baseUrl}/v2/checkout/orders`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          intent: "CAPTURE",
+          purchase_units: [
+            {
+              reference_id: orderRow.id,
+              description: spec.label,
+              amount: {
+                currency_code: "USD",
+                value: (spec.usdCents / 100).toFixed(2),
+              },
+            },
+          ],
+          application_context: {
+            brand_name: "Egygram",
+            user_action: "PAY_NOW",
+            return_url: successReturn,
+            cancel_url: cancelReturn,
+          },
+        }),
+      });
+
+      const ppOrder = (await ppRes.json()) as {
+        id?: string;
+        links?: { rel: string; href: string }[];
+      };
+
+      const approveUrl = ppOrder.links?.find((l) => l.rel === "approve")?.href;
+      if (!ppRes.ok || !ppOrder.id || !approveUrl) {
+        return jsonResponse({ ok: false, error: "PayPal order initialization failed" }, 502);
+      }
+
+      await adminClient
+        .from("payment_orders")
+        .update({
+          provider_order_id: ppOrder.id,
+          checkout_url: approveUrl,
+        })
+        .eq("id", orderRow.id);
+
+      return jsonResponse({
+        ok: true,
+        mode: "live_checkout",
+        provider: "paypal",
+        orderId: orderRow.id,
+        checkoutUrl: approveUrl,
+      });
+    }
+
+    const merchantId = Deno.env.get("KASHIER_MERCHANT_ID")?.trim() || "";
+    const kashierApiKey = Deno.env.get("KASHIER_API_KEY")?.trim() || "";
+    const kashierMode = Deno.env.get("KASHIER_MODE") === "live" ? "live" : "test";
+
+    if (!merchantId || !kashierApiKey) {
+      return jsonResponse({
+        ok: true,
+        mode: "pending_gateway_keys",
+        provider: "kashier",
+        orderId: orderRow.id,
+        message: "Order saved; add KASHIER_MERCHANT_ID and KASHIER_API_KEY to activate Kashier.",
+      });
+    }
+
+    const amountStr = (spec.egpPiasters / 100).toFixed(2);
+    const hashPath = `/?payment=${merchantId}.${orderRow.id}.${amountStr}.EGP`;
+    const hash = await computeHmacSha256Hex(kashierApiKey, hashPath);
+    const webhookUrl = `${supabaseUrl}/functions/v1/payment-webhook?provider=kashier`;
+
+    const query = new URLSearchParams({
+      merchantId,
+      orderId: orderRow.id,
+      amount: amountStr,
+      currency: "EGP",
+      hash,
+      mode: kashierMode,
+      merchantRedirect: returnUrl,
+      serverWebhook: webhookUrl,
+      allowedMethods: "card,wallet,bank_installments",
+      display: "ar",
+    });
+
+    const checkoutUrl = `https://checkout.kashier.io/?${query.toString()}`;
+    await adminClient
+      .from("payment_orders")
+      .update({
+        provider_order_id: orderRow.id,
+        checkout_url: checkoutUrl,
+      })
+      .eq("id", orderRow.id);
+
+    return jsonResponse({
+      ok: true,
+      mode: "live_checkout",
+      provider: "kashier",
+      orderId: orderRow.id,
+      checkoutUrl,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unexpected payment checkout error";
+    return jsonResponse({ ok: false, error: message }, 500);
+  }
+});

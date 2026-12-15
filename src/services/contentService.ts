@@ -121,6 +121,57 @@ export async function fetchRankedPostsPage(params: {
     commentsByPost = buildNestedComments(commentRows || [], authorMap);
   }
 
+  const campaignIds = Array.from(
+    new Set(pageRows.map((r) => r.campaign_id).filter((id): id is string => Boolean(id)))
+  );
+  const campaignMap = new Map<
+    string,
+    {
+      ctaLabel: string;
+      brandDomain: string;
+      viewerRewardUsd: number;
+      creatorSharePct: number;
+      viewerSharePct: number;
+      platformSharePct: number;
+    }
+  >();
+  const claimedCampaignIds = new Set<string>();
+
+  if (campaignIds.length > 0) {
+    const [{ data: campRows }, { data: authData }] = await Promise.all([
+      supabase
+        .from('ad_campaigns')
+        .select(
+          'id, cta_label, brand_domain, viewer_reward_cents, creator_share_pct, viewer_share_pct, platform_share_pct'
+        )
+        .in('id', campaignIds),
+      supabase.auth.getUser(),
+    ]);
+
+    for (const c of campRows || []) {
+      campaignMap.set(c.id, {
+        ctaLabel: c.cta_label,
+        brandDomain: c.brand_domain,
+        viewerRewardUsd: c.viewer_reward_cents / 100,
+        creatorSharePct: c.creator_share_pct,
+        viewerSharePct: c.viewer_share_pct,
+        platformSharePct: c.platform_share_pct,
+      });
+    }
+
+    const uid = authData.user?.id;
+    if (uid) {
+      const todayKey = new Date().toISOString().slice(0, 10);
+      const { data: viewRows } = await supabase
+        .from('ad_verified_views')
+        .select('campaign_id')
+        .eq('viewer_id', uid)
+        .eq('view_window_key', todayKey)
+        .in('campaign_id', campaignIds);
+      for (const v of viewRows || []) claimedCampaignIds.add(v.campaign_id);
+    }
+  }
+
   const posts: PostItem[] = pageRows.map((row) => {
     const moodTags: FeedMood[] = ['all'];
     if (row.kind === 'text') moodTags.push('text');
@@ -129,9 +180,12 @@ export async function fetchRankedPostsPage(params: {
     if (params.mood === 'following') moodTags.push('following');
 
     const fallbackAvatar = row.author_type === 'page' ? MEDIA.postDesk : MEDIA.avatarAhmed;
+    const campCfg = row.campaign_id ? campaignMap.get(row.campaign_id) : undefined;
+
     return {
       id: row.id,
       authorId: row.author_id,
+      authorUserId: row.author_user_id,
       authorName: row.author_name,
       authorHandle: row.author_handle,
       authorAvatar: row.author_avatar || fallbackAvatar,
@@ -151,6 +205,13 @@ export async function fetchRankedPostsPage(params: {
       comments: commentsByPost.get(row.id) || [],
       isCloud: true,
       rankScore: row.rank_score,
+      campaignId: row.campaign_id ?? undefined,
+      adConfig: campCfg
+        ? {
+            ...campCfg,
+            claimedByMe: row.campaign_id ? claimedCampaignIds.has(row.campaign_id) : false,
+          }
+        : undefined,
     };
   });
 

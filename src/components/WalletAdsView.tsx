@@ -1,35 +1,114 @@
 import React, { useState } from 'react';
 import { GIFT_CATALOG } from '../data/mockData';
-import type { LedgerEntry } from '../types/social';
-import { ChartBarIcon, GiftIcon, ShieldCheckIcon, StarIcon } from './Icons';
+import type {
+  GiftItem,
+  LedgerEntry,
+  PaymentOrderItem,
+  PaymentProvider,
+  PayoutRail,
+  PayoutRequestItem,
+} from '../types/social';
+import { ChartBarIcon, GiftIcon, ShieldCheckIcon, StarIcon, WalletIcon } from './Icons';
+
+export type StarPackId = 'stars_250' | 'stars_1000' | 'stars_2500';
 
 interface WalletAdsViewProps {
   viewerUsd: number;
   creatorUsd: number;
   starsBalance: number;
   ledger: LedgerEntry[];
+  giftCatalog?: GiftItem[];
+  payoutRequests?: PayoutRequestItem[];
+  paymentOrders?: PaymentOrderItem[];
+  isCloudSession?: boolean;
   onConvertViewerToStars: () => void;
-  onTopUpStars: (amount: number, priceLabel: string) => void;
-  onSendSelfShowcaseGift: (giftName: string, starsCost: number) => void;
+  onTopUpStars: (
+    packId: StarPackId,
+    amount: number,
+    priceLabel: string,
+    provider: PaymentProvider
+  ) => void;
+  onSendSelfShowcaseGift: (giftName: string, starsCost: number, giftId?: string) => void;
+  onSubmitPayout?: (payload: {
+    sourceBucket: 'viewer_usd' | 'creator_usd';
+    amountUsd: number;
+    payoutRail: PayoutRail;
+    payoutDestination: string;
+    kycFullName: string;
+    kycDocumentLast4: string;
+  }) => Promise<void> | void;
   onOpenAdsManager: () => void;
 }
+
+const STAR_PACKS: {
+  id: StarPackId;
+  stars: number;
+  usdLabel: string;
+  egpLabel: string;
+}[] = [
+  { id: 'stars_250', stars: 250, usdLabel: '$4.99', egpLabel: '249 ج.م' },
+  { id: 'stars_1000', stars: 1000, usdLabel: '$17.99', egpLabel: '899 ج.م' },
+  { id: 'stars_2500', stars: 2500, usdLabel: '$39.99', egpLabel: '1,999 ج.م' },
+];
+
+const RAIL_LABELS: Record<PayoutRail, string> = {
+  paypal: 'PayPal (دولي)',
+  kashier_wallet: 'محفظة إلكترونية (Kashier / فودافون كاش)',
+  instapay: 'إنستاباي (InstaPay)',
+  bank_transfer: 'تحويل بنكي (IBAN)',
+};
 
 export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
   viewerUsd,
   creatorUsd,
   starsBalance,
   ledger,
+  giftCatalog,
+  payoutRequests = [],
+  paymentOrders = [],
+  isCloudSession = false,
   onConvertViewerToStars,
   onTopUpStars,
   onSendSelfShowcaseGift,
+  onSubmitPayout,
   onOpenAdsManager,
 }) => {
   const [adBudget, setAdBudget] = useState(250);
+  const [provider, setProvider] = useState<PaymentProvider>('paypal');
+  const [sourceBucket, setSourceBucket] = useState<'viewer_usd' | 'creator_usd'>('viewer_usd');
+  const [payoutAmount, setPayoutAmount] = useState('10');
+  const [payoutRail, setPayoutRail] = useState<PayoutRail>('paypal');
+  const [payoutDest, setPayoutDest] = useState('');
+  const [kycName, setKycName] = useState('');
+  const [kycLast4, setKycLast4] = useState('');
+  const [submittingPayout, setSubmittingPayout] = useState(false);
+
+  const gifts = giftCatalog && giftCatalog.length > 0 ? giftCatalog : GIFT_CATALOG;
 
   const creatorPool = +(adBudget * 0.5).toFixed(2);
   const viewerPool = +(adBudget * 0.15).toFixed(2);
   const platformPool = +(adBudget * 0.35).toFixed(2);
   const estimatedHumanViews = Math.round(adBudget * 420);
+
+  const handlePayoutForm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onSubmitPayout) return;
+    const amountUsd = Number(payoutAmount);
+    if (!Number.isFinite(amountUsd) || amountUsd < 10 || !payoutDest.trim() || !kycName.trim()) {
+      return;
+    }
+    setSubmittingPayout(true);
+    await onSubmitPayout({
+      sourceBucket,
+      amountUsd,
+      payoutRail,
+      payoutDestination: payoutDest.trim(),
+      kycFullName: kycName.trim(),
+      kycDocumentLast4: kycLast4.trim(),
+    });
+    setSubmittingPayout(false);
+    setPayoutDest('');
+  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -69,13 +148,42 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
             <span style={{ fontSize: 16, color: 'var(--text-secondary)' }}>|</span>
             <span>${creatorUsd.toFixed(2)} عوائد صفحات وفيديوهات</span>
           </div>
-          <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-            <button className="btn-gold" onClick={() => onTopUpStars(250, '$4.99')}>
-              شحن 250 ★ ($4.99)
-            </button>
-            <button className="btn-gold" onClick={() => onTopUpStars(1000, '$17.99')}>
-              شحن 1,000 ★ ($17.99)
-            </button>
+          <div style={{ marginTop: 12 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
+              اختر بوابة شحن النجوم ({isCloudSession ? 'بوابة دفع حقيقية' : 'وضع المعاينة'}):
+            </div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+              <button
+                type="button"
+                className={`mood-chip ${provider === 'paypal' ? 'is-active' : ''}`}
+                onClick={() => setProvider('paypal')}
+              >
+                <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>PayPal (USD)</span>
+              </button>
+              <button
+                type="button"
+                className={`mood-chip ${provider === 'kashier' ? 'is-active' : ''}`}
+                onClick={() => setProvider('kashier')}
+              >
+                <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>Kashier</span> (بطاقات / ميزة / محافظ مصر)
+              </button>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {STAR_PACKS.map((pack) => {
+                const priceLabel = provider === 'paypal' ? pack.usdLabel : pack.egpLabel;
+                return (
+                  <button
+                    key={pack.id}
+                    type="button"
+                    className="btn-gold"
+                    onClick={() => onTopUpStars(pack.id, pack.stars, priceLabel, provider)}
+                  >
+                    شحن {pack.stars.toLocaleString('en-US')} ★ (
+                    <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{priceLabel}</span>)
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>
@@ -167,32 +275,158 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
           متجر الهدايا والمقتنيات النادرة (مثل تليجرام)
         </div>
         <div className="gifts-catalog">
-          {GIFT_CATALOG.map((gift) => (
-            <div key={gift.id} className="gift-tile">
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontWeight: 700, fontSize: 14, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <GiftIcon size={16} />
-                  {gift.name}
-                </span>
-                <span style={{ color: 'var(--accent-gold)', fontWeight: 700 }} className="tabular-nums">
-                  {gift.starsCost} ★
-                </span>
+          {gifts.map((gift) => {
+            const soldOut = gift.remaining !== undefined && gift.remaining <= 0;
+            return (
+              <div key={gift.id} className="gift-tile">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span style={{ fontWeight: 700, fontSize: 14, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <GiftIcon size={16} />
+                    {gift.name}
+                  </span>
+                  <span style={{ color: 'var(--accent-gold)', fontWeight: 700 }} className="tabular-nums">
+                    {gift.starsCost} ★
+                  </span>
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                  {gift.totalEdition
+                    ? `متبقي ${gift.remaining ?? 0} من أصل ${gift.totalEdition} نسخة نادرة`
+                    : 'هدية رقمية فورية للمنشورات والريلز والدردشة'}
+                </div>
+                <button
+                  className="btn-secondary"
+                  style={{ fontSize: 12, padding: '6px 10px' }}
+                  disabled={soldOut}
+                  onClick={() => onSendSelfShowcaseGift(gift.name, gift.starsCost, gift.id)}
+                >
+                  {soldOut ? 'نفدت النسخ المحدودة' : `اقتناء أو إهداء (${gift.starsCost} ★)`}
+                </button>
               </div>
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                {gift.remaining
-                  ? `متبقي ${gift.remaining} من أصل ${gift.totalEdition} نسخة نادرة`
-                  : 'هدية رقمية فورية للمنشورات والريلز والدردشة'}
-              </div>
-              <button
-                className="btn-secondary"
-                style={{ fontSize: 12, padding: '6px 10px' }}
-                onClick={() => onSendSelfShowcaseGift(gift.name, gift.starsCost)}
-              >
-                اقتناء أو إهداء ({gift.starsCost} ★)
-              </button>
-            </div>
-          ))}
+            );
+          })}
         </div>
+      </div>
+
+      {/* KYC & Payout Requests */}
+      <div className="metric-card">
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+          <div style={{ fontSize: 15, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <WalletIcon size={18} />
+            <span>سحب الأرباح وتوثيق الهوية (KYC Payouts)</span>
+          </div>
+          <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+            الحد الأدنى للسحب <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>$10.00</span>
+          </span>
+        </div>
+
+        <form onSubmit={(e) => { void handlePayoutForm(e); }} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
+            <div className="form-field" style={{ marginBottom: 0 }}>
+              <label>المصدر</label>
+              <select
+                className="form-input"
+                value={sourceBucket}
+                onChange={(e) => setSourceBucket(e.target.value as 'viewer_usd' | 'creator_usd')}
+              >
+                <option value="viewer_usd">أرباح التصفح (${viewerUsd.toFixed(2)})</option>
+                <option value="creator_usd">أرباح المبدع (${creatorUsd.toFixed(2)})</option>
+              </select>
+            </div>
+            <div className="form-field" style={{ marginBottom: 0 }}>
+              <label>المبلغ (USD)</label>
+              <input
+                type="number"
+                min={10}
+                step="0.5"
+                className="form-input tabular-nums"
+                dir="ltr"
+                value={payoutAmount}
+                onChange={(e) => setPayoutAmount(e.target.value)}
+                required
+              />
+            </div>
+            <div className="form-field" style={{ marginBottom: 0 }}>
+              <label>وسيلة الاستلام</label>
+              <select
+                className="form-input"
+                value={payoutRail}
+                onChange={(e) => setPayoutRail(e.target.value as PayoutRail)}
+              >
+                {(Object.keys(RAIL_LABELS) as PayoutRail[]).map((rail) => (
+                  <option key={rail} value={rail}>{RAIL_LABELS[rail]}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
+            <div className="form-field" style={{ marginBottom: 0 }}>
+              <label>حساب / رقم الاستلام</label>
+              <input
+                type="text"
+                className="form-input"
+                dir="ltr"
+                placeholder="email@paypal.com / 010xxxxxxx"
+                value={payoutDest}
+                onChange={(e) => setPayoutDest(e.target.value)}
+                required
+              />
+            </div>
+            <div className="form-field" style={{ marginBottom: 0 }}>
+              <label>الاسم الكامل المطابق للهوية (KYC)</label>
+              <input
+                type="text"
+                className="form-input"
+                placeholder="الاسم الثلاثي"
+                value={kycName}
+                onChange={(e) => setKycName(e.target.value)}
+                required
+              />
+            </div>
+            <div className="form-field" style={{ marginBottom: 0 }}>
+              <label>آخر 4 أرقام من الهوية / الجواز</label>
+              <input
+                type="text"
+                className="form-input tabular-nums"
+                dir="ltr"
+                maxLength={4}
+                pattern="[0-9A-Za-z]{4}"
+                placeholder="1234"
+                value={kycLast4}
+                onChange={(e) => setKycLast4(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+
+          <button type="submit" className="btn-primary" disabled={submittingPayout} style={{ alignSelf: 'flex-start' }}>
+            {submittingPayout ? 'جاري تسجيل الطلب...' : 'تقديم طلب سحب وتوثيق KYC'}
+          </button>
+        </form>
+
+        {(payoutRequests.length > 0 || paymentOrders.length > 0) && (
+          <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {payoutRequests.map((pr) => (
+              <div key={pr.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
+                <span>
+                  سحب <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>${pr.amountUsd.toFixed(2)}</span> · {RAIL_LABELS[pr.payoutRail]}
+                </span>
+                <span style={{ fontWeight: 700, color: 'var(--accent-blue)' }}>
+                  {pr.status} · KYC: {pr.kycStatus}
+                </span>
+              </div>
+            ))}
+            {paymentOrders.slice(0, 4).map((po) => (
+              <div key={po.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                <span>
+                  طلب شحن {po.starsAmount > 0 ? `${po.starsAmount} ★` : ''} عبر <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{po.provider.toUpperCase()}</span> (
+                  <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{po.amountLabel}</span>)
+                </span>
+                <span style={{ fontWeight: 600 }}>{po.status} · {po.createdAt}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Double-Entry Ledger History */}

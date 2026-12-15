@@ -1,23 +1,27 @@
 import React from 'react';
 import { GIFT_CATALOG } from '../data/mockData';
+import type { GiftItem } from '../types/social';
 import { CloseIcon, GiftIcon, StarIcon } from './Icons';
 
 interface GiftModalProps {
   open: boolean;
   targetName: string;
   starsBalance: number;
+  giftCatalog?: GiftItem[];
   onClose: () => void;
-  onSendGift: (giftName: string, starsCost: number) => void;
+  onSendGift: (giftName: string, starsCost: number, giftId?: string) => void;
 }
 
 export const GiftModal: React.FC<GiftModalProps> = ({
   open,
   targetName,
   starsBalance,
+  giftCatalog,
   onClose,
   onSendGift,
 }) => {
   if (!open) return null;
+  const gifts = giftCatalog && giftCatalog.length > 0 ? giftCatalog : GIFT_CATALOG;
 
   return (
     <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label="إرسال هدية بالنجوم">
@@ -38,8 +42,9 @@ export const GiftModal: React.FC<GiftModalProps> = ({
         </div>
 
         <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {GIFT_CATALOG.map((gift) => {
+          {gifts.map((gift) => {
             const affordable = starsBalance >= gift.starsCost;
+            const soldOut = gift.remaining !== undefined && gift.remaining <= 0;
             return (
               <div
                 key={gift.id}
@@ -59,21 +64,21 @@ export const GiftModal: React.FC<GiftModalProps> = ({
                     <span>{gift.name}</span>
                   </div>
                   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-                    {gift.remaining
-                      ? `إصدار محدود · متبقي ${gift.remaining}/${gift.totalEdition}`
+                    {gift.totalEdition
+                      ? `إصدار محدود · متبقي ${gift.remaining ?? 0}/${gift.totalEdition}`
                       : 'دعم فوري بالنجوم يظهر على ملف المستلم'}
                   </div>
                 </div>
                 <button
                   className="btn-gold"
-                  disabled={!affordable}
+                  disabled={!affordable || soldOut}
                   onClick={() => {
-                    onSendGift(gift.name, gift.starsCost);
+                    onSendGift(gift.name, gift.starsCost, gift.id);
                     onClose();
                   }}
                 >
                   <StarIcon size={13} />
-                  <span className="tabular-nums">{gift.starsCost}</span>
+                  <span className="tabular-nums">{soldOut ? 'نفدت' : gift.starsCost}</span>
                 </button>
               </div>
             );

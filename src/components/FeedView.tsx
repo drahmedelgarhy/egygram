@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import type { AttentionProof } from '../services/financeService';
 import type { FeedMood, PostItem, StoryItem } from '../types/social';
 import {
   BookmarkIcon,
@@ -22,12 +23,120 @@ interface FeedViewProps {
   onToggleLike: (postId: string) => void;
   onToggleSave: (postId: string) => void;
   onAddComment: (postId: string, text: string, parentCommentId?: string) => void;
-  onClaimAdReward: (postId: string) => void;
+  onClaimAdReward: (postId: string, attentionProof?: AttentionProof) => void;
   onOpenGiftModal: (targetName: string, postId?: string) => void;
   hasMorePosts?: boolean;
   loadingMorePosts?: boolean;
   onLoadMorePosts?: () => void;
 }
+
+const SponsoredAdFooter: React.FC<{
+  post: PostItem;
+  onClaimAdReward: (postId: string, attentionProof?: AttentionProof) => void;
+}> = ({ post, onClaimAdReward }) => {
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const [dwellMs, setDwellMs] = useState(0);
+  const [isVisible, setIsVisible] = useState(false);
+  const [humanInteraction, setHumanInteraction] = useState(false);
+
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el || post.adConfig?.claimedByMe) return;
+
+    const markHuman = () => setHumanInteraction(true);
+    window.addEventListener('pointerdown', markHuman, { passive: true });
+    window.addEventListener('scroll', markHuman, { passive: true });
+    window.addEventListener('keydown', markHuman, { passive: true });
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) {
+          setIsVisible(entry.isIntersecting && entry.intersectionRatio >= 0.4);
+        }
+      },
+      { threshold: [0, 0.4, 0.8] }
+    );
+    observer.observe(el);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('pointerdown', markHuman);
+      window.removeEventListener('scroll', markHuman);
+      window.removeEventListener('keydown', markHuman);
+    };
+  }, [post.adConfig?.claimedByMe]);
+
+  useEffect(() => {
+    if (!isVisible || post.adConfig?.claimedByMe) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        setDwellMs((prev) => Math.min(15_000, prev + 500));
+      }
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [isVisible, post.adConfig?.claimedByMe]);
+
+  if (!post.adConfig) return null;
+
+  const remainingSec = Math.max(0, Math.ceil((5000 - dwellMs) / 1000));
+  const waitingForDwell = Boolean(post.isCloud && !post.adConfig.claimedByMe && dwellMs < 5000);
+
+  const handleClaim = () => {
+    onClaimAdReward(post.id, {
+      viewDurationMs: post.isCloud ? dwellMs : Math.max(5200, dwellMs),
+      viewportVisible: post.isCloud ? isVisible : true,
+      humanInteraction: post.isCloud ? humanInteraction : true,
+      webdriver: Boolean(navigator.webdriver),
+    });
+  };
+
+  return (
+    <div ref={cardRef}>
+      <div className="ad-cta-strip">
+        <div>
+          <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+            <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{post.adConfig.brandDomain}</span>
+          </div>
+          <div style={{ fontSize: 14, fontWeight: 600 }}>{post.authorName}</div>
+        </div>
+        <button
+          className="btn-primary"
+          style={{ padding: '7px 14px', fontSize: 13 }}
+          onClick={handleClaim}
+          disabled={waitingForDwell}
+        >
+          {post.adConfig.ctaLabel}
+        </button>
+      </div>
+      <div className="ad-reward-bar">
+        <div className="ad-reward-info">
+          <ShieldCheckIcon size={16} />
+          <span>
+            توزيع الإعلان: {post.adConfig.creatorSharePct}% للمبدع · {post.adConfig.viewerSharePct}% لك كمتصفح · {post.adConfig.platformSharePct}% للمنصة
+          </span>
+        </div>
+        <button
+          className={`ad-claim-btn ${post.adConfig.claimedByMe ? 'is-claimed' : ''}`}
+          onClick={handleClaim}
+          disabled={post.adConfig.claimedByMe || waitingForDwell}
+        >
+          {post.adConfig.claimedByMe ? (
+            <>
+              تم إضافة <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>+${post.adConfig.viewerRewardUsd.toFixed(2)}</span> لمحفظتك
+            </>
+          ) : waitingForDwell ? (
+            `تحقق بشري (${remainingSec}ث)...`
+          ) : (
+            <>
+              احتساب مشاهدة (<span dir="ltr" style={{ unicodeBidi: 'isolate' }}>+${post.adConfig.viewerRewardUsd.toFixed(2)}</span>)
+            </>
+          )}
+        </button>
+      </div>
+    </div>
+  );
+};
 
 const MOOD_TABS: { id: FeedMood; label: string }[] = [
   { id: 'all', label: 'الكل' },
@@ -164,42 +273,9 @@ export const FeedView: React.FC<FeedViewProps> = ({
             </div>
           )}
 
-          {/* Native Ad CTA + 3-Way Revenue Split Bar */}
+          {/* Native Ad CTA + 3-Way Revenue Split Bar + Proof-of-Attention */}
           {post.kind === 'ad' && post.adConfig && (
-            <>
-              <div className="ad-cta-strip">
-                <div>
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                    {post.adConfig.brandDomain}
-                  </div>
-                  <div style={{ fontSize: 14, fontWeight: 600 }}>{post.authorName}</div>
-                </div>
-                <button
-                  className="btn-primary"
-                  style={{ padding: '7px 14px', fontSize: 13 }}
-                  onClick={() => onClaimAdReward(post.id)}
-                >
-                  {post.adConfig.ctaLabel}
-                </button>
-              </div>
-              <div className="ad-reward-bar">
-                <div className="ad-reward-info">
-                  <ShieldCheckIcon size={16} />
-                  <span>
-                    توزيع الإعلان: {post.adConfig.creatorSharePct}% للمبدع · {post.adConfig.viewerSharePct}% لك كمتصفح · {post.adConfig.platformSharePct}% للمنصة
-                  </span>
-                </div>
-                <button
-                  className={`ad-claim-btn ${post.adConfig.claimedByMe ? 'is-claimed' : ''}`}
-                  onClick={() => onClaimAdReward(post.id)}
-                  disabled={post.adConfig.claimedByMe}
-                >
-                  {post.adConfig.claimedByMe
-                    ? `تم إضافة +$${post.adConfig.viewerRewardUsd.toFixed(2)} لمحفظتك`
-                    : `احتساب مشاهدة (+$${post.adConfig.viewerRewardUsd.toFixed(2)})`}
-                </button>
-              </div>
-            </>
+            <SponsoredAdFooter post={post} onClaimAdReward={onClaimAdReward} />
           )}
 
           {/* Action Toolbar */}

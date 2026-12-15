@@ -22,6 +22,7 @@ interface AdsManagerViewProps {
     payload: Omit<AdCampaign, 'id' | 'spentUsd' | 'humanViews' | 'blockedBots' | 'status' | 'createdAt'>
   ) => void;
   onOpenWallet: () => void;
+  onUploadCreative?: (file: File) => Promise<string | null>;
 }
 
 const IMAGE_PRESETS = [
@@ -40,8 +41,10 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
   onToggleCampaignStatus,
   onLaunchCampaign,
   onOpenWallet,
+  onUploadCreative,
 }) => {
   const [subTab, setSubTab] = useState<'builder' | 'campaigns'>('builder');
+  const [uploadingCreative, setUploadingCreative] = useState(false);
 
   const [advertiserId, setAdvertiserId] = useState(
     identities.find((i) => i.kind === 'page')?.id || activeIdentity.id
@@ -69,9 +72,20 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
   const totalBlockedBots = campaigns.reduce((acc, c) => acc + c.blockedBots, 0);
   const activeCount = campaigns.filter((c) => c.status === 'active').length;
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    if (onUploadCreative) {
+      setUploadingCreative(true);
+      const url = await onUploadCreative(file);
+      setUploadingCreative(false);
+      if (url) {
+        setPreviewImage(url);
+      }
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
@@ -296,8 +310,8 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                 <label className="btn-secondary" style={{ cursor: 'pointer', fontSize: 12 }}>
                   <UploadIcon size={15} />
-                  <span>رفع صورة من الجهاز</span>
-                  <input type="file" accept="image/*" onChange={handleImageUpload} hidden />
+                  <span>{uploadingCreative ? 'جاري الرفع للسحابة...' : 'رفع صورة من الجهاز'}</span>
+                  <input type="file" accept="image/*" onChange={handleImageUpload} hidden disabled={uploadingCreative} />
                 </label>
                 <select
                   className="form-input"

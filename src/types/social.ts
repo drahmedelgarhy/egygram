@@ -71,6 +71,8 @@ export interface PostItem {
   comments: PostComment[];
   isCloud?: boolean;
   rankScore?: number;
+  campaignId?: string;
+  authorUserId?: string;
   adConfig?: {
     ctaLabel: string;
     brandDomain: string;
@@ -220,6 +222,32 @@ export interface AdCampaign {
   blockedBots: number;
   viewerRewardUsd: number;
   status: 'active' | 'paused';
+  createdAt: string;
+  isCloud?: boolean;
+  postId?: string;
+}
+
+export type PaymentProvider = 'paypal' | 'kashier';
+export type PayoutRail = 'paypal' | 'kashier_wallet' | 'instapay' | 'bank_transfer';
+
+export interface PayoutRequestItem {
+  id: string;
+  sourceBucket: 'viewer_usd' | 'creator_usd';
+  amountUsd: number;
+  payoutRail: PayoutRail;
+  payoutDestination: string;
+  kycStatus: 'pending_review' | 'verified' | 'rejected';
+  status: 'pending' | 'approved' | 'paid' | 'rejected';
+  createdAt: string;
+}
+
+export interface PaymentOrderItem {
+  id: string;
+  provider: PaymentProvider;
+  purpose: 'stars_topup' | 'ad_credit';
+  amountLabel: string;
+  starsAmount: number;
+  status: 'pending' | 'paid' | 'failed' | 'cancelled' | 'refunded';
   createdAt: string;
 }
 

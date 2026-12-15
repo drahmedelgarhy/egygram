@@ -36,9 +36,11 @@ import { ReelsView } from './components/ReelsView';
 import { SettingsView } from './components/SettingsView';
 import { StoryViewerModal } from './components/StoryViewerModal';
 import { WalletAdsView } from './components/WalletAdsView';
+import type { StarPackId } from './components/WalletAdsView';
 import { MEDIA } from './data/media';
 import {
   DISCOVER_PEOPLE,
+  GIFT_CATALOG,
   INITIAL_CAMPAIGNS,
   INITIAL_IDENTITIES,
   INITIAL_LEDGER,
@@ -95,6 +97,18 @@ import {
   toggleCloudReelLike,
 } from './services/contentService';
 import type { FeedCursor } from './services/contentService';
+import {
+  capturePayPalOrder,
+  convertCloudViewerToStars,
+  createCloudCampaign,
+  fetchCloudFinanceData,
+  initiatePaymentCheckout,
+  recordCloudAdView,
+  sendCloudGift,
+  submitCloudPayoutRequest,
+  toggleCloudCampaignStatus,
+} from './services/financeService';
+import type { AttentionProof } from './services/financeService';
 import { uploadToCloudStorage } from './services/storageService';
 import type { StorageBucket } from './services/storageService';
 import type {
@@ -103,11 +117,16 @@ import type {
   ChatThread,
   DiscoverPerson,
   FeedMood,
+  GiftItem,
   Identity,
   LedgerEntry,
   NotificationItem,
   PageMember,
   PageRole,
+  PaymentOrderItem,
+  PaymentProvider,
+  PayoutRail,
+  PayoutRequestItem,
   PostComment,
   PostItem,
   ReelItem,
@@ -215,6 +234,9 @@ export function App() {
     { name: 'تاج الرواد', edition: '#042 / 500', stars: 100 },
     { name: 'نجمة النيل الذهبية', edition: '#118', stars: 15 },
   ]);
+  const [giftCatalog, setGiftCatalog] = useState<GiftItem[]>(GIFT_CATALOG);
+  const [payoutRequests, setPayoutRequests] = useState<PayoutRequestItem[]>([]);
+  const [paymentOrders, setPaymentOrders] = useState<PaymentOrderItem[]>([]);
 
   const [brandModalOpen, setBrandModalOpen] = useState<boolean>(false);
   const [createModalState, setCreateModalState] = useState<{ open: boolean; mode: CreateMode }>({
@@ -335,6 +357,60 @@ export function App() {
     };
   }, [cloudUserId]);
 
+  // Phase 6: Load Gift Catalog, Campaigns, Owned Gifts, Payouts & Payment Orders
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let active = true;
+
+    void fetchCloudFinanceData(cloudUserId).then((fin) => {
+      if (!active || !fin) return;
+      if (fin.giftCatalog.length > 0) setGiftCatalog(fin.giftCatalog);
+      if (fin.campaigns.length > 0) {
+        const cloudIds = new Set(fin.campaigns.map((c) => c.id));
+        setCampaigns([...fin.campaigns, ...INITIAL_CAMPAIGNS.filter((c) => !cloudIds.has(c.id))]);
+      }
+      if (cloudUserId) {
+        setOwnedGifts(fin.ownedGifts);
+        setPayoutRequests(fin.payoutRequests);
+        setPaymentOrders(fin.paymentOrders);
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [cloudUserId]);
+
+  // Phase 6: Capture PayPal Checkout Return automatically
+  useEffect(() => {
+    if (!isCloudSession || !cloudUserId || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const shouldCapture = params.get('paypal_capture') === '1';
+    const orderId = params.get('order_id');
+    const paypalOrderId = params.get('token');
+    if (!shouldCapture || !orderId || !paypalOrderId) return;
+
+    let active = true;
+    void capturePayPalOrder({ orderId, paypalOrderId }).then((res) => {
+      if (!active) return;
+      const cleanUrl = `${window.location.origin}${window.location.pathname}`;
+      window.history.replaceState({}, '', cleanUrl);
+      if (res.ok && res.credited) {
+        void hydrateCloudUser(cloudUserId);
+        void fetchCloudFinanceData(cloudUserId).then((fin) => {
+          if (active && fin) setPaymentOrders(fin.paymentOrders);
+        });
+        setToast('تم تأكيد الدفع عبر PayPal وإضافة النجوم إلى رصيدك!');
+      } else {
+        setToast(res.error || 'تعذر تأكيد عملية PayPal');
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [isCloudSession, cloudUserId, hydrateCloudUser]);
+
   // Phase 5: Load cloud threads (DMs, Topic Groups & Broadcast Channels)
   useEffect(() => {
     if (!isSupabaseConfigured) return;
@@ -350,6 +426,60 @@ export function App() {
       active = false;
     };
   }, [cloudUserId]);
+
+  // Phase 6: Load Gift Catalog, Campaigns, Owned Gifts, Payouts & Payment Orders
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let active = true;
+
+    void fetchCloudFinanceData(cloudUserId).then((fin) => {
+      if (!active || !fin) return;
+      if (fin.giftCatalog.length > 0) setGiftCatalog(fin.giftCatalog);
+      if (fin.campaigns.length > 0) {
+        const cloudIds = new Set(fin.campaigns.map((c) => c.id));
+        setCampaigns([...fin.campaigns, ...INITIAL_CAMPAIGNS.filter((c) => !cloudIds.has(c.id))]);
+      }
+      if (cloudUserId) {
+        setOwnedGifts(fin.ownedGifts);
+        setPayoutRequests(fin.payoutRequests);
+        setPaymentOrders(fin.paymentOrders);
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [cloudUserId]);
+
+  // Phase 6: Capture PayPal Checkout Return automatically
+  useEffect(() => {
+    if (!isCloudSession || !cloudUserId || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const shouldCapture = params.get('paypal_capture') === '1';
+    const orderId = params.get('order_id');
+    const paypalOrderId = params.get('token');
+    if (!shouldCapture || !orderId || !paypalOrderId) return;
+
+    let active = true;
+    void capturePayPalOrder({ orderId, paypalOrderId }).then((res) => {
+      if (!active) return;
+      const cleanUrl = `${window.location.origin}${window.location.pathname}`;
+      window.history.replaceState({}, '', cleanUrl);
+      if (res.ok && res.credited) {
+        void hydrateCloudUser(cloudUserId);
+        void fetchCloudFinanceData(cloudUserId).then((fin) => {
+          if (active && fin) setPaymentOrders(fin.paymentOrders);
+        });
+        setToast('تم تأكيد الدفع عبر PayPal وإضافة النجوم إلى رصيدك!');
+      } else {
+        setToast(res.error || 'تعذر تأكيد عملية PayPal');
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [isCloudSession, cloudUserId, hydrateCloudUser]);
 
   // Phase 5: Live WebSocket Realtime subscription for active cloud thread
   const activeThreadObj = threads.find((t) => t.id === activeThreadId);
@@ -768,13 +898,75 @@ export function App() {
     }
   };
 
-  const handleClaimAdReward = (postId: string) => {
+  const handleClaimAdReward = async (postId: string, attentionProof?: AttentionProof) => {
     if (!userSettings.adRewardsEnabled) {
       showToast('قم بتفعيل مكافآت مشاهدة الإعلانات من الإعدادات أولاً');
       return;
     }
     const target = posts.find((p) => p.id === postId);
     if (!target?.adConfig || target.adConfig.claimedByMe) return;
+
+    if (isCloudSession && cloudUserId && target.isCloud && target.campaignId) {
+      const proof: AttentionProof = attentionProof || {
+        viewDurationMs: 5500,
+        viewportVisible: true,
+        humanInteraction: true,
+        webdriver: Boolean(navigator.webdriver),
+      };
+      const res = await recordCloudAdView({
+        campaignId: target.campaignId,
+        proof,
+        hostCreatorId: target.authorUserId,
+      });
+
+      if (!res.verified) {
+        if (res.reason === 'ALREADY_CLAIMED_TODAY') {
+          setPosts((prev) =>
+            prev.map((p) =>
+              p.id === postId && p.adConfig
+                ? { ...p, adConfig: { ...p.adConfig, claimedByMe: true } }
+                : p
+            )
+          );
+          showToast('تم احتساب مكافأة هذا الإعلان مسبقاً اليوم');
+          return;
+        }
+        if (res.reason === 'BOT_OR_LOW_ATTENTION') {
+          showToast('فشل التحقق البشري (Anti-Bot): يرجى البقاء 5 ثوانٍ مع تفاعل حقيقي');
+          return;
+        }
+        showToast(res.error || 'تعذر احتساب مكافأة الإعلان');
+        return;
+      }
+
+      const reward = res.rewardUsd ?? target.adConfig.viewerRewardUsd;
+      setPosts((prev) =>
+        prev.map((p) =>
+          p.id === postId && p.adConfig
+            ? { ...p, adConfig: { ...p.adConfig, claimedByMe: true } }
+            : p
+        )
+      );
+      if (typeof res.newViewerUsd === 'number') {
+        setViewerUsd(res.newViewerUsd);
+      } else {
+        setViewerUsd((v) => +(v + reward).toFixed(2));
+      }
+      setLedger((prev) => [
+        {
+          id: `l-${Date.now()}`,
+          title: `مكافأة مشاهدة إعلان ${target.authorName} (15%)`,
+          source: 'تحقق بشري موثّق (Server Anti-Bot)',
+          amountLabel: `+$${reward.toFixed(2)}`,
+          isPositive: true,
+          timeAgo: 'الآن',
+        },
+        ...prev,
+      ]);
+      showToast(`تمت إضافة +$${reward.toFixed(2)} إلى رصيدك بعد التحقق البشري`);
+      return;
+    }
+
     const reward = target.adConfig.viewerRewardUsd;
     setPosts((prev) =>
       prev.map((p) =>
@@ -798,7 +990,54 @@ export function App() {
     showToast(`تمت إضافة +$${reward.toFixed(2)} إلى رصيد التصفح الخاص بك`);
   };
 
-  const handleSendGift = (giftName: string, starsCost: number) => {
+  const handleSendGift = async (giftName: string, starsCost: number, giftId?: string) => {
+    if (isCloudSession && cloudUserId && giftId) {
+      const targetPost = giftModalState.postId
+        ? posts.find((p) => p.id === giftModalState.postId)
+        : undefined;
+      const res = await sendCloudGift({
+        giftId,
+        recipientUserId: targetPost?.authorUserId,
+        postId: targetPost?.isCloud ? targetPost.id : undefined,
+      });
+      if (res.error) {
+        showToast(res.error);
+        return;
+      }
+      if (typeof res.newStarsBalance === 'number') {
+        setStarsBalance(res.newStarsBalance);
+      }
+      if (giftModalState.postId) {
+        setPosts((prev) =>
+          prev.map((p) =>
+            p.id === giftModalState.postId
+              ? { ...p, giftsReceivedStars: p.giftsReceivedStars + starsCost }
+              : p
+          )
+        );
+      }
+      setGiftCatalog((prev) =>
+        prev.map((g) =>
+          g.id === giftId && g.remaining !== undefined
+            ? { ...g, remaining: Math.max(0, g.remaining - 1) }
+            : g
+        )
+      );
+      setLedger((prev) => [
+        {
+          id: `l-${Date.now()}`,
+          title: `إرسال هدية "${giftName}" (${res.editionLabel || ''}) إلى ${giftModalState.targetName}`,
+          source: 'الدفتر المالي السحابي',
+          amountLabel: `-${starsCost} ★`,
+          isPositive: false,
+          timeAgo: 'الآن',
+        },
+        ...prev,
+      ]);
+      showToast(`تم إرسال "${giftName}" ${res.editionLabel || ''} (${starsCost} ★)`);
+      return;
+    }
+
     if (starsBalance < starsCost) {
       showToast('رصيد النجوم غير كافٍ، يمكنك الشحن من المحفظة');
       return;
@@ -1474,8 +1713,34 @@ export function App() {
   };
 
   // Wallet Handlers
-  const handleConvertViewerToStars = () => {
+  const handleConvertViewerToStars = async () => {
     if (viewerUsd < 1) return;
+
+    if (isCloudSession && cloudUserId) {
+      const res = await convertCloudViewerToStars();
+      if (res.error) {
+        showToast(res.error);
+        return;
+      }
+      if (typeof res.newViewerUsd === 'number') setViewerUsd(res.newViewerUsd);
+      if (typeof res.newStarsBalance === 'number') setStarsBalance(res.newStarsBalance);
+      if (res.starsAdded) {
+        setLedger((prev) => [
+          {
+            id: `l-${Date.now()}`,
+            title: `تحويل أرباح تصفح إلى +${res.starsAdded} ★ (+20% بونص)`,
+            source: 'الدفتر المالي السحابي',
+            amountLabel: `+${res.starsAdded} ★`,
+            isPositive: true,
+            timeAgo: 'الآن',
+          },
+          ...prev,
+        ]);
+        showToast(`تم تحويل رصيد التصفح إلى +${res.starsAdded} نجمة بنجاح`);
+      }
+      return;
+    }
+
     const bonusStars = Math.round(viewerUsd * 120);
     setStarsBalance((s) => s + bonusStars);
     setLedger((prev) => [
@@ -1493,23 +1758,79 @@ export function App() {
     showToast(`تم تحويل رصيد التصفح إلى +${bonusStars} نجمة بنجاح`);
   };
 
-  const handleTopUpStars = (amount: number, priceLabel: string) => {
+  const handleTopUpStars = async (
+    packId: StarPackId,
+    amount: number,
+    priceLabel: string,
+    provider: PaymentProvider
+  ) => {
+    if (isCloudSession && cloudUserId) {
+      const res = await initiatePaymentCheckout({ provider, packId });
+      if (!res.ok) {
+        showToast(res.error || 'تعذر تهيئة بوابة الدفع');
+        return;
+      }
+      if (res.mode === 'live_checkout' && res.checkoutUrl) {
+        window.location.href = res.checkoutUrl;
+        return;
+      }
+      const fin = await fetchCloudFinanceData(cloudUserId);
+      if (fin) setPaymentOrders(fin.paymentOrders);
+      showToast(
+        provider === 'paypal'
+          ? 'تم تسجيل طلب PayPal! أضف مفاتيح PayPal في Supabase لتفعيل التحويل الفوري.'
+          : 'تم تسجيل طلب Kashier! أضف مفاتيح Kashier في Supabase لتفعيل الدفع الفعلي.'
+      );
+      return;
+    }
+
     setStarsBalance((s) => s + amount);
     setLedger((prev) => [
       {
         id: `l-${Date.now()}`,
-        title: `شحن باقة ${amount} نجمة`,
-        source: `دفع إلكتروني (${priceLabel})`,
+        title: `شحن باقة ${amount} نجمة (${provider.toUpperCase()})`,
+        source: `معاينة بوابة ${provider.toUpperCase()} (${priceLabel})`,
         amountLabel: `+${amount} ★`,
         isPositive: true,
         timeAgo: 'الآن',
       },
       ...prev,
     ]);
-    showToast(`تم شحن +${amount} ★ إلى رصيدك`);
+    showToast(`تم شحن +${amount} ★ إلى رصيدك (معاينة ${provider.toUpperCase()})`);
   };
 
-  const handleAcquireGift = (giftName: string, starsCost: number) => {
+  const handleAcquireGift = async (giftName: string, starsCost: number, giftId?: string) => {
+    if (isCloudSession && cloudUserId && giftId) {
+      const res = await sendCloudGift({ giftId });
+      if (res.error) {
+        showToast(res.error);
+        return;
+      }
+      if (typeof res.newStarsBalance === 'number') setStarsBalance(res.newStarsBalance);
+      const edition = res.editionLabel || '#001';
+      setOwnedGifts((prev) => [{ name: giftName, edition, stars: starsCost }, ...prev]);
+      setGiftCatalog((prev) =>
+        prev.map((g) =>
+          g.id === giftId && g.remaining !== undefined
+            ? { ...g, remaining: Math.max(0, g.remaining - 1) }
+            : g
+        )
+      );
+      setLedger((prev) => [
+        {
+          id: `l-${Date.now()}`,
+          title: `اقتناء هدية "${giftName}" (${edition})`,
+          source: 'الدفتر المالي السحابي',
+          amountLabel: `-${starsCost} ★`,
+          isPositive: false,
+          timeAgo: 'الآن',
+        },
+        ...prev,
+      ]);
+      showToast(`تمت إضافة "${giftName}" ${edition} إلى مقتنياتك`);
+      return;
+    }
+
     if (starsBalance < starsCost) {
       showToast('رصيد النجوم غير كافٍ');
       return;
@@ -1533,6 +1854,78 @@ export function App() {
     showToast(`تمت إضافة "${giftName}" إلى مقتنيات ملفك الشخصي`);
   };
 
+  const handleSubmitPayout = async (payload: {
+    sourceBucket: 'viewer_usd' | 'creator_usd';
+    amountUsd: number;
+    payoutRail: PayoutRail;
+    payoutDestination: string;
+    kycFullName: string;
+    kycDocumentLast4: string;
+  }) => {
+    if (isCloudSession && cloudUserId) {
+      const res = await submitCloudPayoutRequest(payload);
+      if (res.error || !res.payoutId) {
+        showToast(res.error || 'تعذر تسجيل طلب السحب');
+        return;
+      }
+      if (typeof res.newBalanceUsd === 'number') {
+        if (payload.sourceBucket === 'viewer_usd') setViewerUsd(res.newBalanceUsd);
+        else setCreatorUsd(res.newBalanceUsd);
+      }
+      setPayoutRequests((prev) => [
+        {
+          id: res.payoutId!,
+          sourceBucket: payload.sourceBucket,
+          amountUsd: payload.amountUsd,
+          payoutRail: payload.payoutRail,
+          payoutDestination: payload.payoutDestination,
+          kycStatus: 'pending_review',
+          status: 'pending',
+          createdAt: 'الآن',
+        },
+        ...prev,
+      ]);
+      setLedger((prev) => [
+        {
+          id: `l-${Date.now()}`,
+          title: `طلب سحب $${payload.amountUsd.toFixed(2)} (${payload.payoutRail})`,
+          source: 'مراجعة KYC',
+          amountLabel: `-$${payload.amountUsd.toFixed(2)}`,
+          isPositive: false,
+          timeAgo: 'الآن',
+        },
+        ...prev,
+      ]);
+      showToast('تم إرسال طلب السحب وتوثيق الهوية للمراجعة بنجاح');
+      return;
+    }
+
+    const avail = payload.sourceBucket === 'viewer_usd' ? viewerUsd : creatorUsd;
+    if (avail < payload.amountUsd) {
+      showToast('الرصيد المتاح غير كافٍ');
+      return;
+    }
+    if (payload.sourceBucket === 'viewer_usd') {
+      setViewerUsd((v) => +(v - payload.amountUsd).toFixed(2));
+    } else {
+      setCreatorUsd((v) => +(v - payload.amountUsd).toFixed(2));
+    }
+    setPayoutRequests((prev) => [
+      {
+        id: `pay-${Date.now()}`,
+        sourceBucket: payload.sourceBucket,
+        amountUsd: payload.amountUsd,
+        payoutRail: payload.payoutRail,
+        payoutDestination: payload.payoutDestination,
+        kycStatus: 'pending_review',
+        status: 'pending',
+        createdAt: 'الآن',
+      },
+      ...prev,
+    ]);
+    showToast('تم تسجيل طلب السحب التجريبي (وضع المعاينة)');
+  };
+
   // Notifications Handlers
   const handleMarkAllRead = () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
@@ -1553,9 +1946,85 @@ export function App() {
   };
 
   // Ads Manager Handlers
-  const handleLaunchCampaign = (
+  const handleLaunchCampaign = async (
     payload: Omit<AdCampaign, 'id' | 'spentUsd' | 'humanViews' | 'blockedBots' | 'status' | 'createdAt'>
   ) => {
+    if (isCloudSession && cloudUserId) {
+      const advIdentity = identities.find((i) => i.id === payload.advertiserId);
+      const res = await createCloudCampaign({
+        advertiserType: advIdentity?.kind === 'personal' ? 'profile' : 'page',
+        advertiserId: payload.advertiserId,
+        advertiserName: payload.advertiserName,
+        advertiserHandle: payload.advertiserHandle,
+        advertiserAvatar: payload.advertiserAvatar,
+        title: payload.title,
+        adText: payload.adText,
+        imageUrl: payload.image,
+        brandDomain: payload.brandDomain,
+        ctaLabel: payload.ctaLabel,
+        objective: payload.objective,
+        audienceLocation: payload.audienceLocation,
+        audienceInterest: payload.audienceInterest,
+        placement: payload.placement,
+        budgetUsd: payload.budgetUsd,
+        viewerRewardUsd: payload.viewerRewardUsd,
+      });
+
+      if (res.error || !res.campaignId) {
+        showToast(res.error || 'تعذر إطلاق الحملة الإعلانية على السحابة');
+        return;
+      }
+
+      const newCamp: AdCampaign = {
+        ...payload,
+        id: res.campaignId,
+        spentUsd: 0,
+        humanViews: 0,
+        blockedBots: 0,
+        status: 'active',
+        createdAt: 'الآن',
+        isCloud: true,
+        postId: res.postId,
+      };
+      setCampaigns((prev) => [newCamp, ...prev]);
+
+      const newSponsoredPost: PostItem = {
+        id: res.postId || `post-ad-${Date.now()}`,
+        authorId: payload.advertiserId,
+        authorUserId: cloudUserId,
+        authorName: payload.advertiserName,
+        authorHandle: payload.advertiserHandle,
+        authorAvatar: payload.advertiserAvatar,
+        authorVerified: true,
+        isPage: advIdentity?.kind !== 'personal',
+        pageCategory: payload.audienceInterest,
+        kind: 'ad',
+        moodTags: ['all', 'pages', 'sponsored'],
+        timeAgo: 'الآن',
+        text: payload.adText,
+        image: payload.image,
+        likes: 0,
+        likedByMe: false,
+        savedByMe: false,
+        giftsReceivedStars: 0,
+        comments: [],
+        isCloud: true,
+        campaignId: res.campaignId,
+        adConfig: {
+          ctaLabel: payload.ctaLabel,
+          brandDomain: payload.brandDomain,
+          viewerRewardUsd: payload.viewerRewardUsd,
+          creatorSharePct: payload.placement === 'reels' ? 55 : 50,
+          viewerSharePct: 15,
+          platformSharePct: payload.placement === 'reels' ? 30 : 35,
+          claimedByMe: false,
+        },
+      };
+      setPosts((prev) => [newSponsoredPost, ...prev]);
+      showToast(`تم إطلاق حملة "${payload.title}" على السحابة ونشر الإعلان في الخلاصة!`);
+      return;
+    }
+
     const newCamp: AdCampaign = {
       ...payload,
       id: `camp-${Date.now()}`,
@@ -1614,12 +2083,17 @@ export function App() {
     showToast(`تم إطلاق حملة "${payload.title}" ونشر الإعلان في الخلاصة!`);
   };
 
-  const handleToggleCampaignStatus = (campaignId: string) => {
+  const handleToggleCampaignStatus = async (campaignId: string) => {
+    const target = campaigns.find((c) => c.id === campaignId);
+    if (!target) return;
+    const nextStatus = target.status === 'active' ? 'paused' : 'active';
     setCampaigns((prev) =>
-      prev.map((c) =>
-        c.id === campaignId ? { ...c, status: c.status === 'active' ? 'paused' : 'active' } : c
-      )
+      prev.map((c) => (c.id === campaignId ? { ...c, status: nextStatus } : c))
     );
+    if (isCloudSession && target.isCloud) {
+      const res = await toggleCloudCampaignStatus(campaignId, nextStatus);
+      if (res.error) showToast(res.error);
+    }
   };
 
   // Settings & Page Team Handlers
@@ -2364,9 +2838,16 @@ export function App() {
                 activeIdentity={activeIdentity}
                 starsBalance={starsBalance}
                 viewerUsd={viewerUsd}
-                onToggleCampaignStatus={handleToggleCampaignStatus}
-                onLaunchCampaign={handleLaunchCampaign}
+                onToggleCampaignStatus={(id) => {
+                  void handleToggleCampaignStatus(id);
+                }}
+                onLaunchCampaign={(payload) => {
+                  void handleLaunchCampaign(payload);
+                }}
                 onOpenWallet={() => setActiveTab('wallet')}
+                onUploadCreative={
+                  isCloudSession ? (file) => handleUploadMedia('ad-creatives', file) : undefined
+                }
               />
             )}
 
@@ -2395,9 +2876,20 @@ export function App() {
                 creatorUsd={creatorUsd}
                 starsBalance={starsBalance}
                 ledger={ledger}
-                onConvertViewerToStars={handleConvertViewerToStars}
-                onTopUpStars={handleTopUpStars}
-                onSendSelfShowcaseGift={handleAcquireGift}
+                giftCatalog={giftCatalog}
+                payoutRequests={payoutRequests}
+                paymentOrders={paymentOrders}
+                isCloudSession={isCloudSession}
+                onConvertViewerToStars={() => {
+                  void handleConvertViewerToStars();
+                }}
+                onTopUpStars={(packId, amount, priceLabel, provider) => {
+                  void handleTopUpStars(packId, amount, priceLabel, provider);
+                }}
+                onSendSelfShowcaseGift={(giftName, starsCost, giftId) => {
+                  void handleAcquireGift(giftName, starsCost, giftId);
+                }}
+                onSubmitPayout={handleSubmitPayout}
                 onOpenAdsManager={() => setActiveTab('ads')}
               />
             )}
@@ -2502,7 +2994,7 @@ export function App() {
           <div className="studio-brand-meta">
             <EgygramMark size={24} />
             <strong style={{ fontSize: 14 }}>Egygram</strong>
-            <span className="studio-tag">المرحلة 5 · محادثات WebSockets اللحظية + الجروبات والقنوات + منشورات النجوم</span>
+            <span className="studio-tag">المرحلة 6 · الدفتر المالي + Anti-Bot AdTech + PayPal و Kashier + KYC</span>
           </div>
 
           <div className="studio-controls">
@@ -2588,8 +3080,11 @@ export function App() {
         open={giftModalState.open}
         targetName={giftModalState.targetName}
         starsBalance={starsBalance}
+        giftCatalog={giftCatalog}
         onClose={() => setGiftModalState((s) => ({ ...s, open: false }))}
-        onSendGift={handleSendGift}
+        onSendGift={(giftName, starsCost, giftId) => {
+          void handleSendGift(giftName, starsCost, giftId);
+        }}
       />
 
       <StoryViewerModal story={activeStory} onClose={() => setActiveStory(null)} />
