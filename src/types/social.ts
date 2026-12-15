@@ -126,6 +126,9 @@ export interface ChatMessage {
   unlocked?: boolean;
   lockedPreviewText?: string;
   unlockedContent?: string;
+  isCloud?: boolean;
+  senderId?: string;
+  topicId?: string;
   channelAd?: {
     title: string;
     cta: string;
@@ -143,6 +146,10 @@ export interface ChatThread {
   unread: number;
   topics?: string[];
   messages: ChatMessage[];
+  isCloud?: boolean;
+  ownerId?: string;
+  canPost?: boolean;
+  isMember?: boolean;
 }
 
 export interface GiftItem {

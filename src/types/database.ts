@@ -14,6 +14,43 @@ export type Database = {
   }
   public: {
     Tables: {
+      channel_post_unlocks: {
+        Row: {
+          message_id: string
+          stars_paid: number
+          unlocked_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          message_id: string
+          stars_paid: number
+          unlocked_at?: string
+          user_id: string
+        }
+        Update: {
+          message_id?: string
+          stars_paid?: number
+          unlocked_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "channel_post_unlocks_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "channel_post_unlocks_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       comments: {
         Row: {
           author_id: string
@@ -138,6 +175,172 @@ export type Database = {
             columns: ["account_user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      message_locked_secrets: {
+        Row: {
+          message_id: string
+          secret_body: string
+        }
+        ComputedFields: never
+        Insert: {
+          message_id: string
+          secret_body: string
+        }
+        Update: {
+          message_id?: string
+          secret_body?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "message_locked_secrets_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: true
+            referencedRelation: "messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      message_reactions: {
+        Row: {
+          created_at: string
+          label: string
+          message_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          label: string
+          message_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          label?: string
+          message_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "message_reactions_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "message_reactions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      message_views: {
+        Row: {
+          message_id: string
+          viewed_at: string
+          viewer_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          message_id: string
+          viewed_at?: string
+          viewer_id: string
+        }
+        Update: {
+          message_id?: string
+          viewed_at?: string
+          viewer_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "message_views_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "message_views_viewer_id_fkey"
+            columns: ["viewer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      messages: {
+        Row: {
+          audio_url: string | null
+          body: string
+          created_at: string
+          id: string
+          locked_preview_text: string | null
+          locked_stars_cost: number | null
+          media_url: string | null
+          reactions_json: NonNullable<Json>
+          sender_id: string
+          thread_id: string
+          topic_id: string | null
+          topic_slug: string | null
+          views_count: number
+        }
+        ComputedFields: never
+        Insert: {
+          audio_url?: string | null
+          body: string
+          created_at?: string
+          id?: string
+          locked_preview_text?: string | null
+          locked_stars_cost?: number | null
+          media_url?: string | null
+          reactions_json?: NonNullable<Json>
+          sender_id: string
+          thread_id: string
+          topic_id?: string | null
+          topic_slug?: string | null
+          views_count?: number
+        }
+        Update: {
+          audio_url?: string | null
+          body?: string
+          created_at?: string
+          id?: string
+          locked_preview_text?: string | null
+          locked_stars_cost?: number | null
+          media_url?: string | null
+          reactions_json?: NonNullable<Json>
+          sender_id?: string
+          thread_id?: string
+          topic_id?: string | null
+          topic_slug?: string | null
+          views_count?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "messages_sender_id_fkey"
+            columns: ["sender_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "messages_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "threads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "messages_topic_id_fkey"
+            columns: ["topic_id"]
+            isOneToOne: false
+            referencedRelation: "thread_topics"
             referencedColumns: ["id"]
           },
         ]
@@ -647,6 +850,133 @@ export type Database = {
           },
         ]
       }
+      thread_members: {
+        Row: {
+          joined_at: string
+          last_read_at: string
+          muted: boolean
+          role: string
+          thread_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          joined_at?: string
+          last_read_at?: string
+          muted?: boolean
+          role?: string
+          thread_id: string
+          user_id: string
+        }
+        Update: {
+          joined_at?: string
+          last_read_at?: string
+          muted?: boolean
+          role?: string
+          thread_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "thread_members_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "threads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "thread_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      thread_topics: {
+        Row: {
+          created_at: string
+          id: string
+          slug: string
+          thread_id: string
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          slug: string
+          thread_id: string
+          title: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          slug?: string
+          thread_id?: string
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "thread_topics_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "threads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      threads: {
+        Row: {
+          ad_revenue_enabled: boolean
+          avatar_url: string | null
+          created_at: string
+          description: string
+          id: string
+          kind: string
+          member_count: number
+          owner_id: string
+          title: string
+          updated_at: string
+          verified: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          ad_revenue_enabled?: boolean
+          avatar_url?: string | null
+          created_at?: string
+          description?: string
+          id?: string
+          kind: string
+          member_count?: number
+          owner_id: string
+          title: string
+          updated_at?: string
+          verified?: boolean
+        }
+        Update: {
+          ad_revenue_enabled?: boolean
+          avatar_url?: string | null
+          created_at?: string
+          description?: string
+          id?: string
+          kind?: string
+          member_count?: number
+          owner_id?: string
+          title?: string
+          updated_at?: string
+          verified?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "threads_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       wallet_accounts: {
         Row: {
           advertiser_credit_cents: number
@@ -688,6 +1018,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      can_post_in_thread: {
+        Args: { p_thread_id: string; p_user_id: string }
+        Returns: boolean
+      }
       can_publish_as_page: {
         Args: { p_page_id: string; p_user_id: string }
         Returns: boolean
@@ -737,6 +1071,15 @@ export type Database = {
         Args: { p_page_id: string; p_user_id: string }
         Returns: boolean
       }
+      is_thread_member: {
+        Args: { p_thread_id: string; p_user_id: string }
+        Returns: boolean
+      }
+      start_direct_thread: {
+        Args: { p_target_handle: string }
+        Returns: string
+      }
+      unlock_star_message: { Args: { p_message_id: string }; Returns: Json }
     }
     Enums: {
       [_ in never]: never

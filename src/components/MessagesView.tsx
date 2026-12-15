@@ -12,15 +12,32 @@ import {
   VerifiedBadge,
 } from './Icons';
 
+interface LockedPostDraft {
+  starsCost: number;
+  previewText: string;
+  secretBody: string;
+}
+
 interface MessagesViewProps {
   threads: ChatThread[];
   activeThreadId: string;
   onSelectThread: (id: string) => void;
-  onSendMessage: (threadId: string, text: string, topic?: string) => void;
+  onSendMessage: (
+    threadId: string,
+    text: string,
+    topic?: string,
+    lockedConfig?: LockedPostDraft
+  ) => void;
   onToggleReaction: (threadId: string, msgId: string, label: string) => void;
   onUnlockStarPost: (threadId: string, msgId: string, cost: number) => void;
   onOpenGiftModal: (targetName: string) => void;
   onOpenCreateGroupOrChannel: () => void;
+  isCloudSession?: boolean;
+  onlineCount?: number;
+  typingUser?: string | null;
+  onTyping?: () => void;
+  onStartDirectChat?: (handle: string) => Promise<void> | void;
+  onJoinThread?: (threadId: string) => void;
 }
 
 export const MessagesView: React.FC<MessagesViewProps> = ({
@@ -32,11 +49,22 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
   onUnlockStarPost,
   onOpenGiftModal,
   onOpenCreateGroupOrChannel,
+  isCloudSession = false,
+  onlineCount = 1,
+  typingUser = null,
+  onTyping,
+  onStartDirectChat,
+  onJoinThread,
 }) => {
   const [folder, setFolder] = useState<'all' | ThreadKind>('all');
   const [mobilePane, setMobilePane] = useState<'list' | 'chat'>('list');
   const [selectedTopic, setSelectedTopic] = useState<string>('#الكل');
   const [draft, setDraft] = useState('');
+  const [showDmForm, setShowDmForm] = useState(false);
+  const [dmHandle, setDmHandle] = useState('');
+  const [lockEnabled, setLockEnabled] = useState(false);
+  const [starsCost, setStarsCost] = useState(25);
+  const [secretBody, setSecretBody] = useState('');
 
   const filteredThreads = threads.filter((t) => folder === 'all' || t.kind === folder);
   const activeThread = threads.find((t) => t.id === activeThreadId) || threads[0];
@@ -51,8 +79,27 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
     const clean = draft.trim();
     if (!clean || !activeThread) return;
     const topic = activeThread.kind === 'group' && selectedTopic !== '#الكل' ? selectedTopic : '#عام';
-    onSendMessage(activeThread.id, clean, topic);
+    const lockedConfig =
+      activeThread.kind === 'channel' && lockEnabled && secretBody.trim()
+        ? {
+            starsCost: Math.max(1, starsCost),
+            previewText: 'محتوى حصري للمشتركين بالنجوم',
+            secretBody: secretBody.trim(),
+          }
+        : undefined;
+    onSendMessage(activeThread.id, clean, topic, lockedConfig);
     setDraft('');
+    setSecretBody('');
+    setLockEnabled(false);
+  };
+
+  const handleStartDm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!dmHandle.trim() || !onStartDirectChat) return;
+    await onStartDirectChat(dmHandle.trim());
+    setDmHandle('');
+    setShowDmForm(false);
+    setMobilePane('chat');
   };
 
   const visibleMessages =
@@ -71,17 +118,59 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            gap: 6,
           }}
         >
           <strong style={{ fontSize: 16 }}>الرسائل والقنوات</strong>
-          <button
-            className="btn-secondary"
-            style={{ fontSize: 12, padding: '5px 10px' }}
-            onClick={onOpenCreateGroupOrChannel}
-          >
-            + جروب / قناة
-          </button>
+          <div style={{ display: 'flex', gap: 6 }}>
+            {isCloudSession && onStartDirectChat && (
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ fontSize: 12, padding: '5px 9px' }}
+                onClick={() => setShowDmForm((v) => !v)}
+              >
+                + خاص
+              </button>
+            )}
+            <button
+              className="btn-secondary"
+              style={{ fontSize: 12, padding: '5px 10px' }}
+              onClick={onOpenCreateGroupOrChannel}
+            >
+              + جروب / قناة
+            </button>
+          </div>
         </div>
+
+        {showDmForm && isCloudSession && (
+          <form
+            onSubmit={(e) => {
+              void handleStartDm(e);
+            }}
+            style={{
+              padding: '8px 12px',
+              borderBottom: '1px solid var(--border-subtle)',
+              display: 'flex',
+              gap: 6,
+              background: 'var(--bg-elevated)',
+            }}
+          >
+            <input
+              type="text"
+              className="form-input"
+              dir="ltr"
+              placeholder="@username"
+              value={dmHandle}
+              onChange={(e) => setDmHandle(e.target.value)}
+              style={{ padding: '6px 10px', fontSize: 12 }}
+              required
+            />
+            <button type="submit" className="btn-primary" style={{ padding: '6px 12px', fontSize: 12 }}>
+              بدء
+            </button>
+          </form>
+        )}
 
         {/* Folder Filter Tabs */}
         <div className="folder-tabs">
@@ -196,18 +285,44 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                     </span>
                     {activeThread.verified && <VerifiedBadge size={13} />}
                   </div>
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{activeThread.subtitle}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                    {activeThread.isCloud && isCloudSession ? (
+                      typingUser ? (
+                        <span style={{ color: 'var(--accent-blue)', fontWeight: 600 }}>
+                          {typingUser} يكتب الآن...
+                        </span>
+                      ) : (
+                        <span>
+                          {activeThread.subtitle} · متصل لحظياً ({onlineCount} نشط)
+                        </span>
+                      )
+                    ) : (
+                      activeThread.subtitle
+                    )}
+                  </div>
                 </div>
               </div>
 
-              <button
-                className="btn-gold"
-                style={{ padding: '5px 10px', fontSize: 12 }}
-                onClick={() => onOpenGiftModal(activeThread.title)}
-              >
-                <GiftIcon size={14} />
-                <span>إرسال هدية</span>
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                {activeThread.isCloud && isCloudSession && activeThread.isMember === false && onJoinThread && (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    style={{ padding: '5px 10px', fontSize: 12 }}
+                    onClick={() => onJoinThread(activeThread.id)}
+                  >
+                    {activeThread.kind === 'channel' ? 'اشتراك' : 'انضمام'}
+                  </button>
+                )}
+                <button
+                  className="btn-gold"
+                  style={{ padding: '5px 10px', fontSize: 12 }}
+                  onClick={() => onOpenGiftModal(activeThread.title)}
+                >
+                  <GiftIcon size={14} />
+                  <span>إرسال هدية</span>
+                </button>
+              </div>
             </div>
 
             {/* Telegram-Style Group Topics Bar */}
@@ -389,7 +504,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
             </div>
 
             {/* Composer */}
-            {activeThread.kind === 'channel' ? (
+            {activeThread.kind === 'channel' && !activeThread.canPost ? (
               <div
                 style={{
                   background: 'var(--bg-surface)',
@@ -419,33 +534,79 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                   borderTop: '1px solid var(--border-hairline)',
                   padding: '10px 12px',
                   display: 'flex',
-                  alignItems: 'center',
+                  flexDirection: 'column',
                   gap: 8,
                 }}
               >
-                <input
-                  type="text"
-                  className="form-input"
-                  style={{ padding: '8px 12px', borderRadius: 999 }}
-                  placeholder={
-                    activeThread.kind === 'group'
-                      ? `اكتب رسالة في موضوع ${selectedTopic}...`
-                      : 'اكتب رسالة خاصة...'
-                  }
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleSend();
-                  }}
-                />
-                <button
-                  className="btn-primary"
-                  style={{ borderRadius: 999, padding: '8px 14px' }}
-                  onClick={handleSend}
-                >
-                  <ShareIcon size={16} />
-                  <span>إرسال</span>
-                </button>
+                {activeThread.kind === 'channel' && activeThread.canPost && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                      <button
+                        type="button"
+                        className={`topic-pill ${lockEnabled ? 'is-active' : ''}`}
+                        onClick={() => setLockEnabled((v) => !v)}
+                      >
+                        <LockIcon size={12} /> منشور حصري مقفل بالنجوم (★)
+                      </button>
+                      {lockEnabled && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+                          <span>التكلفة:</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={5000}
+                            className="form-input tabular-nums"
+                            dir="ltr"
+                            value={starsCost}
+                            onChange={(e) => setStarsCost(Math.max(1, Number(e.target.value) || 1))}
+                            style={{ width: 74, padding: '4px 8px', fontSize: 12 }}
+                          />
+                          <span>★</span>
+                        </div>
+                      )}
+                    </div>
+                    {lockEnabled && (
+                      <textarea
+                        rows={2}
+                        className="form-textarea"
+                        placeholder="اكتب المحتوى الحصري الذي يظهر فقط بعد دفع النجوم..."
+                        value={secretBody}
+                        onChange={(e) => setSecretBody(e.target.value)}
+                      />
+                    )}
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <input
+                    type="text"
+                    className="form-input"
+                    style={{ padding: '8px 12px', borderRadius: 999 }}
+                    placeholder={
+                      activeThread.kind === 'channel'
+                        ? 'اكتب منشوراً جديداً في القناة...'
+                        : activeThread.kind === 'group'
+                          ? `اكتب رسالة في موضوع ${selectedTopic}...`
+                          : 'اكتب رسالة خاصة...'
+                    }
+                    value={draft}
+                    onChange={(e) => {
+                      setDraft(e.target.value);
+                      onTyping?.();
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleSend();
+                    }}
+                  />
+                  <button
+                    className="btn-primary"
+                    style={{ borderRadius: 999, padding: '8px 14px' }}
+                    onClick={handleSend}
+                  >
+                    <ShareIcon size={16} />
+                    <span>{activeThread.kind === 'channel' ? 'نشر' : 'إرسال'}</span>
+                  </button>
+                </div>
               </div>
             )}
           </>

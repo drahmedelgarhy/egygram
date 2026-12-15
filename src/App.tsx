@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import pyramidLogo from './assets/brand/pyramid-icon.jpg?inline';
 import { AdsManagerView } from './components/AdsManagerView';
 import { AuthScreen } from './components/AuthScreen';
@@ -58,6 +58,17 @@ import {
   signUpAccount,
   verifyRecoveryOtpAndUpdatePassword,
 } from './services/authService';
+import {
+  createCloudCommunity,
+  fetchCloudThreads,
+  joinCloudThread,
+  recordCloudChannelViews,
+  sendCloudMessage,
+  startDirectChat,
+  subscribeToThreadRealtime,
+  toggleCloudReaction,
+  unlockCloudStarMessage,
+} from './services/chatService';
 import {
   addCloudPageMember,
   createCloudPage,
@@ -182,6 +193,10 @@ export function App() {
   const [feedCursor, setFeedCursor] = useState<FeedCursor | null>(null);
   const [hasMoreCloudPosts, setHasMoreCloudPosts] = useState<boolean>(false);
   const [loadingMorePosts, setLoadingMorePosts] = useState<boolean>(false);
+  const [threadOnlineCount, setThreadOnlineCount] = useState<number>(1);
+  const [threadTypingUser, setThreadTypingUser] = useState<string | null>(null);
+  const sendTypingRef = useRef<() => void>(() => {});
+  const typingTimerRef = useRef<number | null>(null);
   const isCloudSession = isSupabaseConfigured && Boolean(cloudUserId);
   const showStudioTopbar =
     import.meta.env.VITE_SHOW_DEVICE_SIM === 'true' ||
@@ -319,6 +334,95 @@ export function App() {
       active = false;
     };
   }, [cloudUserId]);
+
+  // Phase 5: Load cloud threads (DMs, Topic Groups & Broadcast Channels)
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let active = true;
+
+    void fetchCloudThreads(cloudUserId).then((cloudThreads) => {
+      if (!active || cloudThreads.length === 0) return;
+      const cloudIds = new Set(cloudThreads.map((t) => t.id));
+      setThreads([...cloudThreads, ...INITIAL_THREADS.filter((t) => !cloudIds.has(t.id))]);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [cloudUserId]);
+
+  // Phase 5: Live WebSocket Realtime subscription for active cloud thread
+  const activeThreadObj = threads.find((t) => t.id === activeThreadId);
+  const activeThreadIsCloud = Boolean(activeThreadObj?.isCloud);
+  const activeThreadKind = activeThreadObj?.kind || 'direct';
+  const personalDisplayName =
+    identities.find((i) => i.kind === 'personal')?.name || activeIdentity.name;
+
+  useEffect(() => {
+    if (!isCloudSession || !cloudUserId || activeTab !== 'messages' || !activeThreadIsCloud) {
+      return;
+    }
+
+    let active = true;
+    const sub = subscribeToThreadRealtime({
+      threadId: activeThreadId,
+      threadKind: activeThreadKind,
+      userId: cloudUserId,
+      userName: personalDisplayName,
+      onMessageInsert: (incoming) => {
+        if (!active) return;
+        setThreads((prev) =>
+          prev.map((t) => {
+            if (t.id !== activeThreadId) return t;
+            if (t.messages.some((m) => m.id === incoming.id)) return t;
+            return { ...t, messages: [...t.messages, incoming] };
+          })
+        );
+      },
+      onReactionRefresh: () => {
+        if (!active) return;
+        void fetchCloudThreads(cloudUserId).then((cloudThreads) => {
+          if (!active || cloudThreads.length === 0) return;
+          const cloudIds = new Set(cloudThreads.map((t) => t.id));
+          setThreads([...cloudThreads, ...INITIAL_THREADS.filter((t) => !cloudIds.has(t.id))]);
+        });
+      },
+      onPresenceCount: (count) => {
+        if (!active) return;
+        setThreadOnlineCount(count);
+      },
+      onTypingUser: (name) => {
+        if (!active) return;
+        setThreadTypingUser(name);
+        if (typingTimerRef.current) {
+          window.clearTimeout(typingTimerRef.current);
+        }
+        typingTimerRef.current = window.setTimeout(() => {
+          setThreadTypingUser(null);
+        }, 2500);
+      },
+    });
+
+    sendTypingRef.current = sub.sendTyping;
+
+    return () => {
+      active = false;
+      sendTypingRef.current = () => {};
+      if (typingTimerRef.current) {
+        window.clearTimeout(typingTimerRef.current);
+        typingTimerRef.current = null;
+      }
+      sub.unsubscribe();
+    };
+  }, [
+    isCloudSession,
+    cloudUserId,
+    activeTab,
+    activeThreadId,
+    activeThreadIsCloud,
+    activeThreadKind,
+    personalDisplayName,
+  ]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -937,7 +1041,7 @@ export function App() {
     showToast(`تم إنشاء صفحة "${name}" والتبديل للنشر باسمها`);
   };
 
-  const handleCreateCommunity = ({
+  const handleCreateCommunity = async ({
     kind,
     title,
     subtitle,
@@ -946,6 +1050,27 @@ export function App() {
     title: string;
     subtitle: string;
   }) => {
+    if (isCloudSession && cloudUserId) {
+      const res = await createCloudCommunity({
+        ownerId: cloudUserId,
+        ownerName: personalDisplayName,
+        kind,
+        title,
+        subtitle,
+        avatarUrl: activeIdentity.avatar,
+      });
+      if (res.error || !res.thread) {
+        showToast(res.error || 'تعذر إنشاء المجتمع على السحابة');
+        return;
+      }
+      const created = res.thread;
+      setThreads((prev) => [created, ...prev]);
+      setActiveThreadId(created.id);
+      setActiveTab('messages');
+      showToast(`تم إطلاق ${kind === 'channel' ? 'القناة' : 'المجموعة'} "${title}" على السحابة`);
+      return;
+    }
+
     const newThread: ChatThread = {
       id: `th-${Date.now()}`,
       kind,
@@ -1126,7 +1251,88 @@ export function App() {
   };
 
   // Messages Handlers
-  const handleSendMessage = (threadId: string, text: string, topic?: string) => {
+  const handleSelectThread = (id: string) => {
+    setActiveThreadId(id);
+    setThreadTypingUser(null);
+    setThreads((prev) => prev.map((t) => (t.id === id ? { ...t, unread: 0 } : t)));
+    const picked = threads.find((t) => t.id === id);
+    if (isCloudSession && cloudUserId && picked?.isCloud && picked.kind === 'channel') {
+      const msgIds = picked.messages.filter((m) => m.isCloud).map((m) => m.id);
+      void recordCloudChannelViews(msgIds, cloudUserId);
+    }
+  };
+
+  const handleStartDirectChat = async (handle: string) => {
+    if (!isCloudSession || !cloudUserId) return;
+    const res = await startDirectChat(handle);
+    if (res.error || !res.threadId) {
+      showToast(res.error || 'تعذر بدء المحادثة');
+      return;
+    }
+    const cloudThreads = await fetchCloudThreads(cloudUserId);
+    const cloudIds = new Set(cloudThreads.map((t) => t.id));
+    setThreads([...cloudThreads, ...INITIAL_THREADS.filter((t) => !cloudIds.has(t.id))]);
+    setActiveThreadId(res.threadId);
+    showToast('تم فتح المحادثة المباشرة');
+  };
+
+  const handleJoinThread = async (threadId: string) => {
+    const target = threads.find((t) => t.id === threadId);
+    if (!isCloudSession || !cloudUserId || !target?.isCloud) return;
+    const res = await joinCloudThread(threadId, cloudUserId, target.kind);
+    if (res.error) {
+      showToast(res.error);
+      return;
+    }
+    setThreads((prev) =>
+      prev.map((t) =>
+        t.id === threadId
+          ? {
+              ...t,
+              isMember: true,
+              canPost: t.kind === 'group' ? true : t.canPost,
+            }
+          : t
+      )
+    );
+    showToast(target.kind === 'channel' ? 'تم الاشتراك في القناة' : 'تم الانضمام للمجموعة');
+  };
+
+  const handleSendMessage = async (
+    threadId: string,
+    text: string,
+    topic?: string,
+    lockedConfig?: { starsCost: number; previewText: string; secretBody: string }
+  ) => {
+    const target = threads.find((t) => t.id === threadId);
+
+    if (isCloudSession && cloudUserId && target?.isCloud) {
+      const res = await sendCloudMessage({
+        threadId,
+        senderId: cloudUserId,
+        senderName: personalDisplayName,
+        threadKind: target.kind,
+        text,
+        topicSlug: topic,
+        lockedStarsCost: lockedConfig?.starsCost,
+        lockedPreviewText: lockedConfig?.previewText,
+        lockedSecretBody: lockedConfig?.secretBody,
+      });
+      if (res.error || !res.message) {
+        showToast(res.error || 'تعذر إرسال الرسالة');
+        return;
+      }
+      const savedMsg = res.message;
+      setThreads((prev) =>
+        prev.map((t) => {
+          if (t.id !== threadId) return t;
+          if (t.messages.some((m) => m.id === savedMsg.id)) return t;
+          return { ...t, messages: [...t.messages, savedMsg] };
+        })
+      );
+      return;
+    }
+
     setThreads((prev) =>
       prev.map((t) =>
         t.id === threadId
@@ -1141,6 +1347,10 @@ export function App() {
                   topic,
                   text,
                   time: 'الآن',
+                  lockedStarsCost: lockedConfig?.starsCost,
+                  unlocked: Boolean(lockedConfig),
+                  lockedPreviewText: lockedConfig?.previewText,
+                  unlockedContent: lockedConfig?.secretBody,
                 },
               ],
             }
@@ -1150,6 +1360,12 @@ export function App() {
   };
 
   const handleToggleReaction = (threadId: string, msgId: string, label: string) => {
+    const targetThread = threads.find((t) => t.id === threadId);
+    const targetMsg = targetThread?.messages.find((m) => m.id === msgId);
+    const prevReacted = Boolean(
+      targetMsg?.reactions?.find((r) => r.label === label)?.reacted
+    );
+
     setThreads((prev) =>
       prev.map((t) =>
         t.id === threadId
@@ -1161,7 +1377,7 @@ export function App() {
                       ...m,
                       reactions: m.reactions?.map((r) =>
                         r.label === label
-                          ? { ...r, reacted: !r.reacted, count: r.reacted ? r.count - 1 : r.count + 1 }
+                          ? { ...r, reacted: !prevReacted, count: prevReacted ? Math.max(0, r.count - 1) : r.count + 1 }
                           : r
                       ),
                     }
@@ -1171,9 +1387,63 @@ export function App() {
           : t
       )
     );
+
+    if (isCloudSession && cloudUserId && targetMsg?.isCloud) {
+      void toggleCloudReaction({
+        messageId: msgId,
+        userId: cloudUserId,
+        label,
+        currentlyReacted: prevReacted,
+      }).then((res) => {
+        if (res.error) showToast(res.error);
+      });
+    }
   };
 
-  const handleUnlockStarPost = (threadId: string, msgId: string, cost: number) => {
+  const handleUnlockStarPost = async (threadId: string, msgId: string, cost: number) => {
+    const targetThread = threads.find((t) => t.id === threadId);
+    const targetMsg = targetThread?.messages.find((m) => m.id === msgId);
+
+    if (isCloudSession && cloudUserId && targetMsg?.isCloud) {
+      const res = await unlockCloudStarMessage(msgId);
+      if (!res.unlocked) {
+        showToast(res.error || 'تعذر فتح المحتوى الحصري');
+        return;
+      }
+      if (typeof res.newStarsBalance === 'number') {
+        setStarsBalance(res.newStarsBalance);
+      }
+      setThreads((prev) =>
+        prev.map((t) =>
+          t.id === threadId
+            ? {
+                ...t,
+                messages: t.messages.map((m) =>
+                  m.id === msgId
+                    ? { ...m, unlocked: true, unlockedContent: res.content ?? m.unlockedContent }
+                    : m
+                ),
+              }
+            : t
+        )
+      );
+      if (!res.alreadyUnlocked) {
+        setLedger((prev) => [
+          {
+            id: `l-${Date.now()}`,
+            title: `فتح محتوى حصري في ${targetThread?.title || 'القناة'}`,
+            source: 'دفع ذري بالنجوم (Server)',
+            amountLabel: `-${cost} ★`,
+            isPositive: false,
+            timeAgo: 'الآن',
+          },
+          ...prev,
+        ]);
+      }
+      showToast(`تم فتح المحتوى الحصري مقابل ${cost} نجمة`);
+      return;
+    }
+
     if (starsBalance < cost) {
       showToast('رصيد النجوم غير كافٍ لفتح المحتوى');
       return;
@@ -2055,17 +2325,26 @@ export function App() {
               <MessagesView
                 threads={threads}
                 activeThreadId={activeThreadId}
-                onSelectThread={(id) => {
-                  setActiveThreadId(id);
-                  setThreads((prev) => prev.map((t) => (t.id === id ? { ...t, unread: 0 } : t)));
+                onSelectThread={handleSelectThread}
+                onSendMessage={(threadId, text, topic, lockedConfig) => {
+                  void handleSendMessage(threadId, text, topic, lockedConfig);
                 }}
-                onSendMessage={handleSendMessage}
                 onToggleReaction={handleToggleReaction}
-                onUnlockStarPost={handleUnlockStarPost}
+                onUnlockStarPost={(threadId, msgId, cost) => {
+                  void handleUnlockStarPost(threadId, msgId, cost);
+                }}
                 onOpenGiftModal={(targetName) => setGiftModalState({ open: true, targetName })}
                 onOpenCreateGroupOrChannel={() =>
                   setCreateModalState({ open: true, mode: 'community' })
                 }
+                isCloudSession={isCloudSession}
+                onlineCount={threadOnlineCount}
+                typingUser={threadTypingUser}
+                onTyping={() => sendTypingRef.current()}
+                onStartDirectChat={handleStartDirectChat}
+                onJoinThread={(threadId) => {
+                  void handleJoinThread(threadId);
+                }}
               />
             )}
 
@@ -2223,7 +2502,7 @@ export function App() {
           <div className="studio-brand-meta">
             <EgygramMark size={24} />
             <strong style={{ fontSize: 14 }}>Egygram</strong>
-            <span className="studio-tag">المرحلة 4 · محرك المحتوى الحي + ترتيب الخلاصة + القصص والريلز</span>
+            <span className="studio-tag">المرحلة 5 · محادثات WebSockets اللحظية + الجروبات والقنوات + منشورات النجوم</span>
           </div>
 
           <div className="studio-controls">
