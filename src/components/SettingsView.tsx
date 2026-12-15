@@ -24,6 +24,8 @@ interface SettingsViewProps {
   onUpdateSettings: (patch: Partial<UserSettings>) => void;
   onSignOutToAuth: () => void;
   onResetDemoData: () => void;
+  isCloudSession?: boolean;
+  onUploadAvatar?: (file: File) => Promise<string | null>;
 }
 
 const ROLE_LABELS: Record<PageRole, string> = {
@@ -54,8 +56,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onUpdateSettings,
   onSignOutToAuth,
   onResetDemoData,
+  isCloudSession = false,
+  onUploadAvatar,
 }) => {
   const [tab, setTab] = useState<'identity' | 'roles' | 'privacy'>('identity');
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
   // Form drafts keyed around activeIdentity via editable state
   const [editingId, setEditingId] = useState<string>(activeIdentity.id);
@@ -94,9 +99,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     return '';
   }, [cleanHandle, existingHandles, activeIdentity.handle]);
 
-  const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    if (onUploadAvatar) {
+      setUploadingAvatar(true);
+      const uploadedUrl = await onUploadAvatar(file);
+      setUploadingAvatar(false);
+      if (uploadedUrl) {
+        setDraftAvatar(uploadedUrl);
+      }
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
@@ -209,8 +225,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <label className="btn-secondary" style={{ cursor: 'pointer', fontSize: 12 }}>
                 <UploadIcon size={15} />
-                <span>تغيير الصورة الشخصية (من جهازك)</span>
-                <input type="file" accept="image/*" onChange={handleAvatarUpload} hidden />
+                <span>{uploadingAvatar ? 'جاري رفع الصورة للسحابة...' : 'تغيير الصورة الشخصية (من جهازك)'}</span>
+                <input type="file" accept="image/*" onChange={handleAvatarUpload} hidden disabled={uploadingAvatar} />
               </label>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 {AVATAR_PRESETS.map((p) => (
@@ -276,7 +292,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             />
           </div>
 
-          <button type="submit" className="btn-primary" disabled={Boolean(handleError)}>
+          <button type="submit" className="btn-primary" disabled={Boolean(handleError) || uploadingAvatar}>
             <CheckCircleIcon size={16} />
             <span>حفظ التعديلات على المنصة</span>
           </button>
@@ -418,9 +434,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {tab === 'privacy' && (
         <div className="metric-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ fontSize: 15, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
-            <ShieldCheckIcon size={18} />
-            <span>خيارات الخصوصية وحماية الحساب</span>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+            <div style={{ fontSize: 15, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <ShieldCheckIcon size={18} />
+              <span>خيارات الخصوصية وحماية الحساب</span>
+            </div>
+            <span
+              style={{
+                fontSize: 11,
+                fontWeight: 700,
+                padding: '4px 10px',
+                borderRadius: 999,
+                background: 'var(--bg-elevated)',
+                color: isCloudSession ? 'var(--accent-green)' : 'var(--text-secondary)',
+              }}
+            >
+              {isCloudSession ? 'متصل بسحابة Egygram (Supabase)' : 'وضع المعاينة المحلية'}
+            </span>
           </div>
 
           {[

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import pyramidLogo from './assets/brand/pyramid-icon.jpg?inline';
 import { AdsManagerView } from './components/AdsManagerView';
 import { AuthScreen } from './components/AuthScreen';
@@ -49,6 +49,26 @@ import {
   INITIAL_STORIES,
   INITIAL_THREADS,
 } from './data/mockData';
+import { isSupabaseConfigured, supabase } from './lib/supabase';
+import {
+  checkHandleAvailableRemote,
+  requestPasswordReset,
+  signInAccount,
+  signOutAccount,
+  signUpAccount,
+  verifyRecoveryOtpAndUpdatePassword,
+} from './services/authService';
+import {
+  addCloudPageMember,
+  createCloudPage,
+  fetchCloudWorkspace,
+  removeCloudPageMember,
+  updateCloudIdentity,
+  updateCloudPageMemberRole,
+  updateCloudSettings,
+} from './services/identityService';
+import { uploadToCloudStorage } from './services/storageService';
+import type { StorageBucket } from './services/storageService';
 import type {
   AdCampaign,
   AppTab,
@@ -140,10 +160,17 @@ export function App() {
     saved.userSettings || DEFAULT_SETTINGS
   );
 
+  const [cloudUserId, setCloudUserId] = useState<string | null>(null);
+  const isCloudSession = isSupabaseConfigured && Boolean(cloudUserId);
+  const showStudioTopbar =
+    import.meta.env.VITE_SHOW_DEVICE_SIM === 'true' ||
+    (typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('studio') === '1');
+
   const [viewerUsd, setViewerUsd] = useState<number>(
     typeof saved.viewerUsd === 'number' ? saved.viewerUsd : 14.8
   );
-  const creatorUsd = 182.4;
+  const [creatorUsd, setCreatorUsd] = useState<number>(182.4);
   const [starsBalance, setStarsBalance] = useState<number>(
     typeof saved.starsBalance === 'number' ? saved.starsBalance : 640
   );
@@ -169,6 +196,54 @@ export function App() {
   const unreadNotificationsCount = notifications.filter((n) => !n.read).length;
   const existingHandles = identities.map((i) => i.handle);
 
+  const hydrateCloudUser = useCallback(async (userId: string) => {
+    const workspace = await fetchCloudWorkspace(userId);
+    if (!workspace) return;
+
+    setCloudUserId(userId);
+    setIdentities(workspace.identities);
+    setActiveIdentityId(workspace.identities[0].id);
+    setPageMembers(workspace.pageMembers);
+    setUserSettings(workspace.userSettings);
+    setViewerUsd(workspace.viewerUsd);
+    setCreatorUsd(workspace.creatorUsd);
+    setStarsBalance(workspace.starsBalance);
+    if (workspace.ledger.length > 0) {
+      setLedger(workspace.ledger);
+    }
+    setIsAuthenticated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!supabase) return;
+
+    let active = true;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      const uid = data.session?.user?.id;
+      if (uid) {
+        void hydrateCloudUser(uid);
+      }
+    });
+
+    const { data: subscription } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
+      if (event === 'SIGNED_OUT') {
+        setCloudUserId(null);
+        return;
+      }
+      const uid = session?.user?.id;
+      if (uid && (event === 'SIGNED_IN' || event === 'USER_UPDATED')) {
+        void hydrateCloudUser(uid);
+      }
+    });
+
+    return () => {
+      active = false;
+      subscription.subscription.unsubscribe();
+    };
+  }, [hydrateCloudUser]);
+
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
@@ -182,28 +257,37 @@ export function App() {
 
   useEffect(() => {
     try {
-      const payload: PersistedState = {
-        theme,
-        identities: identities.map((idn) => ({
-          ...idn,
-          avatar: idn.avatar.startsWith('data:') && idn.avatar.length > 150_000 ? MEDIA.avatarAhmed : idn.avatar,
-        })),
-        activeIdentityId,
-        viewerUsd,
-        starsBalance,
-        notifications,
-        campaigns: campaigns.map((c) => ({
-          ...c,
-          image: c.image && c.image.startsWith('data:') && c.image.length > 150_000 ? MEDIA.postDesk : c.image,
-        })),
-        pageMembers,
-        userSettings,
-      };
+      const payload: PersistedState = isCloudSession
+        ? { theme }
+        : {
+            theme,
+            identities: identities.map((idn) => ({
+              ...idn,
+              avatar:
+                idn.avatar.startsWith('data:') && idn.avatar.length > 150_000
+                  ? MEDIA.avatarAhmed
+                  : idn.avatar,
+            })),
+            activeIdentityId,
+            viewerUsd,
+            starsBalance,
+            notifications,
+            campaigns: campaigns.map((c) => ({
+              ...c,
+              image:
+                c.image && c.image.startsWith('data:') && c.image.length > 150_000
+                  ? MEDIA.postDesk
+                  : c.image,
+            })),
+            pageMembers,
+            userSettings,
+          };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
       // Ignore storage quota errors in restricted browsing contexts
     }
   }, [
+    isCloudSession,
     theme,
     identities,
     activeIdentityId,
@@ -225,6 +309,69 @@ export function App() {
   const toggleTheme = () => setTheme((t) => (t === 'light' ? 'dark' : 'light'));
 
   // Auth Gate Handlers
+  const handleLoginCloud = async (email: string, password: string) => {
+    const res = await signInAccount(email, password);
+    if (res.error) return { error: res.error };
+    if (res.userId) {
+      await hydrateCloudUser(res.userId);
+      setActiveTab('feed');
+      showToast('تم تسجيل الدخول إلى حسابك السحابي بنجاح');
+    }
+    return {};
+  };
+
+  const handleRegisterCloud = async (payload: {
+    name: string;
+    handle: string;
+    email: string;
+    password: string;
+    bio: string;
+    goal: string;
+  }) => {
+    const res = await signUpAccount({
+      email: payload.email,
+      password: payload.password,
+      fullName: payload.name,
+      handle: payload.handle,
+      bio: payload.bio,
+    });
+    if (res.error) return { error: res.error };
+
+    if (!res.needsEmailConfirmation && res.userId) {
+      await hydrateCloudUser(res.userId);
+      setActiveTab('feed');
+      showToast(`تم تسجيل حسابك @${payload.handle} ومنحك +50 ★ هدية`);
+    }
+    return { needsEmailConfirmation: res.needsEmailConfirmation };
+  };
+
+  const handleSignOutToAuth = async () => {
+    if (isCloudSession) {
+      await signOutAccount();
+      setCloudUserId(null);
+      setIdentities(INITIAL_IDENTITIES);
+      setActiveIdentityId(INITIAL_IDENTITIES[0].id);
+      setPageMembers(INITIAL_PAGE_MEMBERS);
+      setUserSettings(DEFAULT_SETTINGS);
+      setViewerUsd(14.8);
+      setCreatorUsd(182.4);
+      setStarsBalance(640);
+      setLedger(INITIAL_LEDGER);
+    }
+    setIsAuthenticated(false);
+  };
+
+  const handleUploadMedia = async (bucket: StorageBucket, file: File): Promise<string | null> => {
+    if (!isCloudSession || !cloudUserId) return null;
+    const res = await uploadToCloudStorage(bucket, file, cloudUserId);
+    if (res.error || !res.url) {
+      showToast(res.error || 'تعذر رفع الملف إلى التخزين السحابي');
+      return null;
+    }
+    showToast('تم رفع الملف إلى التخزين السحابي بنجاح');
+    return res.url;
+  };
+
   const handleLoginExisting = (handleOrEmail: string) => {
     const clean = handleOrEmail.toLowerCase().replace(/^@/, '');
     const matched =
@@ -474,7 +621,7 @@ export function App() {
     showToast(`تم نشر قصتك الجديدة لمدة 24 ساعة`);
   };
 
-  const handleCreatePage = ({
+  const handleCreatePage = async ({
     name,
     handle,
     category,
@@ -485,6 +632,31 @@ export function App() {
     category: string;
     bio: string;
   }) => {
+    if (isCloudSession && cloudUserId) {
+      const ownerIdentity = identities.find((i) => i.kind === 'personal') || activeIdentity;
+      const res = await createCloudPage(
+        cloudUserId,
+        ownerIdentity.name,
+        ownerIdentity.handle,
+        ownerIdentity.avatar,
+        { name, handle, category, bio }
+      );
+      if (res.error || !res.identity) {
+        showToast(res.error || 'تعذر إنشاء الصفحة على السيرفر');
+        return;
+      }
+      const createdPage = res.identity;
+      const ownerMember = res.ownerMember;
+      setIdentities((prev) => [...prev, createdPage]);
+      if (ownerMember) {
+        setPageMembers((prev) => [...prev, ownerMember]);
+      }
+      setActiveIdentityId(createdPage.id);
+      setActiveTab('profile');
+      showToast(`تم إنشاء صفحة "${createdPage.name}" على السحابة والتبديل إليها`);
+      return;
+    }
+
     const newPage: Identity = {
       id: `page-${Date.now()}`,
       kind: 'page',
@@ -831,12 +1003,37 @@ export function App() {
   };
 
   // Settings & Page Team Handlers
-  const handleUpdateIdentity = (id: string, patch: Partial<Identity>) => {
+  const handleUpdateIdentity = async (id: string, patch: Partial<Identity>) => {
+    const target = identities.find((item) => item.id === id);
+    if (isCloudSession && target) {
+      const res = await updateCloudIdentity(target, patch);
+      if (res.error) {
+        showToast(res.error);
+        return;
+      }
+    }
     setIdentities((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
     showToast('تم حفظ تحديثات الملف الشخصي / الصفحة بنجاح');
   };
 
-  const handleAddPageMember = (pageId: string, name: string, handle: string, role: PageRole) => {
+  const handleAddPageMember = async (
+    pageId: string,
+    name: string,
+    handle: string,
+    role: PageRole
+  ) => {
+    if (isCloudSession) {
+      const res = await addCloudPageMember(pageId, handle, role);
+      if (res.error || !res.member) {
+        showToast(res.error || 'تعذر إضافة المشرف للصفحة');
+        return;
+      }
+      const createdMember = res.member;
+      setPageMembers((prev) => [...prev, createdMember]);
+      showToast(`تمت إضافة ${createdMember.name} إلى فريق إدارة الصفحة`);
+      return;
+    }
+
     setPageMembers((prev) => [
       ...prev,
       {
@@ -852,18 +1049,38 @@ export function App() {
     showToast(`تمت إضافة ${name} إلى فريق إدارة الصفحة`);
   };
 
-  const handleUpdatePageMemberRole = (memberId: string, role: PageRole) => {
+  const handleUpdatePageMemberRole = async (memberId: string, role: PageRole) => {
+    if (isCloudSession) {
+      const res = await updateCloudPageMemberRole(memberId, role);
+      if (res.error) {
+        showToast(res.error);
+        return;
+      }
+    }
     setPageMembers((prev) => prev.map((m) => (m.id === memberId ? { ...m, role } : m)));
     showToast('تم تحديث صلاحية عضو الفريق');
   };
 
-  const handleRemovePageMember = (memberId: string) => {
+  const handleRemovePageMember = async (memberId: string) => {
+    if (isCloudSession) {
+      const res = await removeCloudPageMember(memberId);
+      if (res.error) {
+        showToast(res.error);
+        return;
+      }
+    }
     setPageMembers((prev) => prev.filter((m) => m.id !== memberId));
     showToast('تمت إزالة العضو من فريق الصفحة');
   };
 
-  const handleUpdateSettings = (patch: Partial<UserSettings>) => {
+  const handleUpdateSettings = async (patch: Partial<UserSettings>) => {
     setUserSettings((prev) => ({ ...prev, ...patch }));
+    if (isCloudSession && cloudUserId) {
+      const res = await updateCloudSettings(cloudUserId, patch);
+      if (res.error) {
+        showToast(res.error);
+      }
+    }
   };
 
   const handleResetDemoData = () => {
@@ -930,6 +1147,12 @@ export function App() {
           theme={theme}
           onToggleTheme={toggleTheme}
           existingHandles={existingHandles}
+          isCloudEnabled={isSupabaseConfigured}
+          onCheckHandleRemote={checkHandleAvailableRemote}
+          onLoginCloud={handleLoginCloud}
+          onRegisterCloud={handleRegisterCloud}
+          onForgotCloud={requestPasswordReset}
+          onConfirmOtpCloud={verifyRecoveryOtpAndUpdatePassword}
           onLoginExisting={handleLoginExisting}
           onRegisterUser={handleRegisterUser}
           onCancelPreview={() => setIsAuthenticated(true)}
@@ -1198,6 +1421,26 @@ export function App() {
 
             <button className="icon-btn" onClick={() => setActiveTab('messages')} aria-label="الرسائل" title="الرسائل">
               <MessagesIcon size={20} />
+            </button>
+
+            <button
+              className="icon-btn"
+              onClick={toggleTheme}
+              aria-label={theme === 'light' ? 'الوضع الليلي' : 'الوضع النهاري'}
+              title={theme === 'light' ? 'الوضع الليلي' : 'الوضع النهاري'}
+            >
+              {theme === 'light' ? <MoonIcon size={19} /> : <SunIcon size={19} />}
+            </button>
+
+            <button
+              className="icon-btn"
+              onClick={() => {
+                void handleSignOutToAuth();
+              }}
+              aria-label="بوابة الدخول والحسابات"
+              title="بوابة الدخول والحسابات"
+            >
+              <LogOutIcon size={19} />
             </button>
 
             <button className="identity-btn" style={{ padding: 2 }} onClick={() => setActiveTab('profile')}>
@@ -1553,8 +1796,14 @@ export function App() {
                 onRemovePageMember={handleRemovePageMember}
                 settings={userSettings}
                 onUpdateSettings={handleUpdateSettings}
-                onSignOutToAuth={() => setIsAuthenticated(false)}
+                onSignOutToAuth={() => {
+                  void handleSignOutToAuth();
+                }}
                 onResetDemoData={handleResetDemoData}
+                isCloudSession={isCloudSession}
+                onUploadAvatar={
+                  isCloudSession ? (file) => handleUploadMedia('avatars', file) : undefined
+                }
               />
             )}
           </main>
@@ -1628,48 +1877,55 @@ export function App() {
 
   return (
     <>
-      {/* Discreet Top Preview Studio Bar (Desktop + Mobile Simulator + Theme + Auth Gate + Brand Sheet) */}
-      <div className="studio-topbar">
-        <div className="studio-brand-meta">
-          <EgygramMark size={24} />
-          <strong style={{ fontSize: 14 }}>Egygram</strong>
-          <span className="studio-tag">المرحلة 2 · بوابة الحسابات + الإشعارات + الريلز + مدير الإعلانات</span>
-        </div>
-
-        <div className="studio-controls">
-          <div className="studio-segmented studio-device-toggle" role="group" aria-label="تبديل حجم الشاشة">
-            <button
-              className={`studio-seg-btn ${deviceMode === 'desktop' ? 'is-active' : ''}`}
-              onClick={() => setDeviceMode('desktop')}
-            >
-              <DesktopIcon size={15} />
-              <span>كمبيوتر (Desktop)</span>
-            </button>
-            <button
-              className={`studio-seg-btn ${deviceMode === 'mobile' ? 'is-active' : ''}`}
-              onClick={() => setDeviceMode('mobile')}
-            >
-              <PhoneIcon size={15} />
-              <span>هاتف (390px)</span>
-            </button>
+      {/* Discreet Top Preview Studio Bar (Hidden in production unless ?studio=1 or VITE_SHOW_DEVICE_SIM=true) */}
+      {showStudioTopbar && (
+        <div className="studio-topbar">
+          <div className="studio-brand-meta">
+            <EgygramMark size={24} />
+            <strong style={{ fontSize: 14 }}>Egygram</strong>
+            <span className="studio-tag">المرحلة 3 · Supabase PostgreSQL + Auth + RLS + Cloud Storage</span>
           </div>
 
-          <button className="studio-action-btn" onClick={toggleTheme}>
-            {theme === 'light' ? <MoonIcon size={15} /> : <SunIcon size={15} />}
-            <span>{theme === 'light' ? 'الوضع الليلي' : 'الوضع النهاري'}</span>
-          </button>
+          <div className="studio-controls">
+            <div className="studio-segmented studio-device-toggle" role="group" aria-label="تبديل حجم الشاشة">
+              <button
+                className={`studio-seg-btn ${deviceMode === 'desktop' ? 'is-active' : ''}`}
+                onClick={() => setDeviceMode('desktop')}
+              >
+                <DesktopIcon size={15} />
+                <span>كمبيوتر (Desktop)</span>
+              </button>
+              <button
+                className={`studio-seg-btn ${deviceMode === 'mobile' ? 'is-active' : ''}`}
+                onClick={() => setDeviceMode('mobile')}
+              >
+                <PhoneIcon size={15} />
+                <span>هاتف (390px)</span>
+              </button>
+            </div>
 
-          <button className="studio-action-btn" onClick={() => setIsAuthenticated(false)}>
-            <LogOutIcon size={15} />
-            <span>بوابة الدخول والتسجيل</span>
-          </button>
+            <button className="studio-action-btn" onClick={toggleTheme}>
+              {theme === 'light' ? <MoonIcon size={15} /> : <SunIcon size={15} />}
+              <span>{theme === 'light' ? 'الوضع الليلي' : 'الوضع النهاري'}</span>
+            </button>
 
-          <button className="studio-action-btn" onClick={() => setBrandModalOpen(true)}>
-            <PaletteIcon size={15} />
-            <span>الهوية المعتمدة</span>
-          </button>
+            <button
+              className="studio-action-btn"
+              onClick={() => {
+                void handleSignOutToAuth();
+              }}
+            >
+              <LogOutIcon size={15} />
+              <span>بوابة الدخول والتسجيل</span>
+            </button>
+
+            <button className="studio-action-btn" onClick={() => setBrandModalOpen(true)}>
+              <PaletteIcon size={15} />
+              <span>الهوية المعتمدة</span>
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Main Responsive Stage */}
       <div className={`app-viewport ${deviceMode === 'mobile' ? 'is-mobile-stage' : ''}`}>
@@ -1704,6 +1960,9 @@ export function App() {
         onPublishStory={handlePublishStory}
         onCreatePage={handleCreatePage}
         onCreateCommunity={handleCreateCommunity}
+        onUploadMedia={
+          isCloudSession ? (bucket, file) => handleUploadMedia(bucket, file) : undefined
+        }
       />
 
       <GiftModal

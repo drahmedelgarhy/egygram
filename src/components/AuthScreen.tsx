@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { EgygramLockup } from './BrandLogo';
 import {
   CheckCircleIcon,
@@ -15,6 +15,19 @@ interface AuthScreenProps {
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
   existingHandles: string[];
+  isCloudEnabled?: boolean;
+  onCheckHandleRemote?: (handle: string) => Promise<boolean | null>;
+  onLoginCloud?: (email: string, password: string) => Promise<{ error?: string }>;
+  onRegisterCloud?: (payload: {
+    name: string;
+    handle: string;
+    email: string;
+    password: string;
+    bio: string;
+    goal: string;
+  }) => Promise<{ error?: string; needsEmailConfirmation?: boolean }>;
+  onForgotCloud?: (email: string) => Promise<{ error?: string }>;
+  onConfirmOtpCloud?: (email: string, code: string, newPassword: string) => Promise<{ error?: string }>;
   onLoginExisting: (handleOrEmail: string) => void;
   onRegisterUser: (payload: { name: string; handle: string; bio: string; goal: string }) => void;
   onCancelPreview?: () => void;
@@ -26,6 +39,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   theme,
   onToggleTheme,
   existingHandles,
+  isCloudEnabled = false,
+  onCheckHandleRemote,
+  onLoginCloud,
+  onRegisterCloud,
+  onForgotCloud,
+  onConfirmOtpCloud,
   onLoginExisting,
   onRegisterUser,
   onCancelPreview,
@@ -33,8 +52,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [subView, setSubView] = useState<AuthSubView>('login');
 
   // Login form state
-  const [loginIdentifier, setLoginIdentifier] = useState('ahmed.elmasry');
-  const [loginPassword, setLoginPassword] = useState('••••••••••••');
+  const [loginIdentifier, setLoginIdentifier] = useState(() =>
+    isCloudEnabled ? '' : 'ahmed.elmasry'
+  );
+  const [loginPassword, setLoginPassword] = useState(() =>
+    isCloudEnabled ? '' : '••••••••••••'
+  );
   const [showLoginPass, setShowLoginPass] = useState(false);
 
   // Signup form state
@@ -50,8 +73,39 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [otpCode, setOtpCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [authNotice, setAuthNotice] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [remoteHandleState, setRemoteHandleState] = useState<{
+    handle: string;
+    status: 'idle' | 'checking' | 'available' | 'taken';
+  }>({ handle: '', status: 'idle' });
 
   const normalizedHandle = handleDraft.trim().toLowerCase().replace(/^@/, '');
+
+  useEffect(() => {
+    if (!isCloudEnabled || !onCheckHandleRemote) return;
+    if (!/^[a-z0-9._]{3,24}$/.test(normalizedHandle)) return;
+
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setRemoteHandleState({ handle: normalizedHandle, status: 'checking' });
+      const available = await onCheckHandleRemote(normalizedHandle);
+      if (cancelled) return;
+      if (available === true) {
+        setRemoteHandleState({ handle: normalizedHandle, status: 'available' });
+      } else if (available === false) {
+        setRemoteHandleState({ handle: normalizedHandle, status: 'taken' });
+      } else {
+        setRemoteHandleState({ handle: normalizedHandle, status: 'idle' });
+      }
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [isCloudEnabled, onCheckHandleRemote, normalizedHandle]);
+
   const handleStatus = useMemo(() => {
     if (!normalizedHandle) return { valid: false, message: '' };
     if (!/^[a-z0-9._]{3,24}$/.test(normalizedHandle)) {
@@ -60,6 +114,31 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         message: 'استخدم 3 إلى 24 حرفاً إنجليزياً أو أرقاماً أو (. / _) بدون مسافات.',
       };
     }
+
+    if (isCloudEnabled) {
+      if (remoteHandleState.handle === normalizedHandle) {
+        if (remoteHandleState.status === 'checking') {
+          return { valid: false, message: 'جاري التحقق من توفر المعرّف على السيرفر...' };
+        }
+        if (remoteHandleState.status === 'taken') {
+          return {
+            valid: false,
+            message: `المعرّف @${normalizedHandle} محجوز مسبقاً، جرّب إضافة رقم أو اسم فريد.`,
+          };
+        }
+        if (remoteHandleState.status === 'available') {
+          return {
+            valid: true,
+            message: `المعرّف @${normalizedHandle} متاح للحجز الآن`,
+          };
+        }
+      }
+      return {
+        valid: true,
+        message: `صيغة المعرّف @${normalizedHandle} صالحة`,
+      };
+    }
+
     if (existingHandles.map((h) => h.toLowerCase()).includes(normalizedHandle)) {
       return {
         valid: false,
@@ -70,7 +149,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       valid: true,
       message: `المعرّف @${normalizedHandle} متاح للحجز الآن`,
     };
-  }, [normalizedHandle, existingHandles]);
+  }, [normalizedHandle, existingHandles, isCloudEnabled, remoteHandleState]);
 
   const passwordStrength = useMemo(() => {
     if (!signupPassword) return { score: 0, label: '', color: 'var(--border-hairline)' };
@@ -84,18 +163,62 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     return { score: 3, label: 'قوية جداً', color: 'var(--accent-green)' };
   }, [signupPassword]);
 
-  const handleLoginSubmit = (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!loginIdentifier.trim()) return;
+    setAuthError('');
+    setAuthNotice('');
+
+    if (isCloudEnabled && onLoginCloud) {
+      setIsSubmitting(true);
+      const res = await onLoginCloud(loginIdentifier.trim(), loginPassword);
+      setIsSubmitting(false);
+      if (res.error) {
+        setAuthError(res.error);
+      }
+      return;
+    }
+
     onLoginExisting(loginIdentifier.trim());
   };
 
-  const handleSignupSubmit = (e: React.FormEvent) => {
+  const handleSignupSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setAuthError('');
+    setAuthNotice('');
+
     if (!fullName.trim() || !handleStatus.valid || signupPassword.length < 6) {
-      setAuthNotice('يرجى التأكد من الاسم، وتوفّر @username صالح، وكلمة مرور من 6 أحرف على الأقل.');
+      setAuthError('يرجى التأكد من الاسم، وتوفّر @username صالح، وكلمة مرور من 6 أحرف على الأقل.');
       return;
     }
+
+    if (isCloudEnabled && onRegisterCloud) {
+      if (!signupEmail.trim().includes('@')) {
+        setAuthError('يرجى إدخال بريد إلكتروني صحيح.');
+        return;
+      }
+      setIsSubmitting(true);
+      const res = await onRegisterCloud({
+        name: fullName.trim(),
+        handle: normalizedHandle,
+        email: signupEmail.trim(),
+        password: signupPassword,
+        bio: `عضو جديد على منصة Egygram · ${userGoal}`,
+        goal: userGoal,
+      });
+      setIsSubmitting(false);
+      if (res.error) {
+        setAuthError(res.error);
+        return;
+      }
+      if (res.needsEmailConfirmation) {
+        setAuthNotice('تم إنشاء الحساب ومنحك +50 ★! يرجى فتح بريدك الإلكتروني وتأكيد الرابط ثم تسجيل الدخول.');
+        setSubView('login');
+        setLoginIdentifier(signupEmail.trim());
+      }
+      return;
+    }
+
     onRegisterUser({
       name: fullName.trim(),
       handle: normalizedHandle,
@@ -104,19 +227,52 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     });
   };
 
-  const handleForgotSubmit = (e: React.FormEvent) => {
+  const handleForgotSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!recoveryEmail.trim()) return;
+    setAuthError('');
+    setAuthNotice('');
+
+    if (isCloudEnabled && onForgotCloud) {
+      setIsSubmitting(true);
+      const res = await onForgotCloud(recoveryEmail.trim());
+      setIsSubmitting(false);
+      if (res.error) {
+        setAuthError(res.error);
+        return;
+      }
+      setAuthNotice('تم إرسال رابط ورمز استعادة كلمة المرور إلى بريدك الإلكتروني.');
+      setSubView('otp');
+      return;
+    }
+
     setAuthNotice('تم إرسال رمز تحقق تجريبي مكون من 6 أرقام (استخدم: 123456 للمعاينة).');
     setSubView('otp');
   };
 
-  const handleOtpSubmit = (e: React.FormEvent) => {
+  const handleOtpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (otpCode.trim().length < 4 || newPassword.trim().length < 6) {
-      setAuthNotice('أدخل رمز التحقق (مثال: 123456) وكلمة مرور جديدة من 6 أحرف على الأقل.');
+    setAuthError('');
+    setAuthNotice('');
+
+    if (otpCode.trim().length < 6 || newPassword.trim().length < 6) {
+      setAuthError('أدخل رمز التحقق المكون من 6 أرقام وكلمة مرور جديدة من 6 أحرف على الأقل.');
       return;
     }
+
+    if (isCloudEnabled && onConfirmOtpCloud) {
+      setIsSubmitting(true);
+      const res = await onConfirmOtpCloud(recoveryEmail.trim(), otpCode.trim(), newPassword);
+      setIsSubmitting(false);
+      if (res.error) {
+        setAuthError(res.error);
+        return;
+      }
+      setAuthNotice('تم تحديث كلمة المرور بنجاح! يمكنك تسجيل الدخول الآن.');
+      setSubView('login');
+      return;
+    }
+
     setAuthNotice('تم تحديث كلمة المرور بنجاح! يمكنك تسجيل الدخول الآن.');
     setSubView('login');
   };
@@ -188,6 +344,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 className={`auth-tab-btn ${subView === 'login' ? 'is-active' : ''}`}
                 onClick={() => {
                   setAuthNotice('');
+                  setAuthError('');
                   setSubView('login');
                 }}
               >
@@ -199,11 +356,28 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 className={`auth-tab-btn ${subView === 'signup' ? 'is-active' : ''}`}
                 onClick={() => {
                   setAuthNotice('');
+                  setAuthError('');
                   setSubView('signup');
                 }}
               >
-                حساب جديد وحجز @username
+                حساب جديد وحجز <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>@username</span>
               </button>
+            </div>
+          )}
+
+          {authError && (
+            <div
+              style={{
+                background: 'rgba(237, 73, 86, 0.1)',
+                color: 'var(--accent-red)',
+                borderRadius: 10,
+                padding: '10px 12px',
+                fontSize: 13,
+                fontWeight: 600,
+                marginBottom: 14,
+              }}
+            >
+              {authError}
             </div>
           )}
 
@@ -226,12 +400,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           {subView === 'login' && (
             <form onSubmit={handleLoginSubmit}>
               <div className="form-field">
-                <label>البريد الإلكتروني أو اسم المستخدم</label>
+                <label>{isCloudEnabled ? 'البريد الإلكتروني' : 'البريد الإلكتروني أو اسم المستخدم'}</label>
                 <input
-                  type="text"
+                  type={isCloudEnabled ? 'email' : 'text'}
                   className="form-input"
                   dir="ltr"
-                  placeholder="ahmed.elmasry"
+                  placeholder={isCloudEnabled ? 'name@example.com' : 'ahmed.elmasry'}
                   value={loginIdentifier}
                   onChange={(e) => setLoginIdentifier(e.target.value)}
                   required
@@ -246,6 +420,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     style={{ fontSize: 12, fontWeight: 600, color: 'var(--accent-blue)' }}
                     onClick={() => {
                       setAuthNotice('');
+                      setAuthError('');
                       setSubView('forgot');
                     }}
                   >
@@ -256,6 +431,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   <input
                     type={showLoginPass ? 'text' : 'password'}
                     className="form-input"
+                    placeholder={isCloudEnabled ? '••••••••' : undefined}
                     value={loginPassword}
                     onChange={(e) => setLoginPassword(e.target.value)}
                     required
@@ -284,8 +460,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 </div>
               </div>
 
-              <button type="submit" className="btn-primary" style={{ width: '100%', padding: '11px 16px' }}>
-                تسجيل الدخول إلى Egygram
+              <button
+                type="submit"
+                className="btn-primary"
+                style={{ width: '100%', padding: '11px 16px' }}
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? 'جاري تسجيل الدخول...' : 'تسجيل الدخول إلى Egygram'}
               </button>
 
               <div className="auth-divider">أو للمعاينة السريعة</div>
@@ -296,7 +477,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 style={{ width: '100%', padding: '10px 14px' }}
                 onClick={() => onLoginExisting('ahmed.elmasry')}
               >
-                الدخول السريع بحساب أحمد المصري (<span dir="ltr" style={{ unicodeBidi: 'isolate' }}>@ahmed.elmasry</span>)
+                الدخول بوضع المعاينة (<span dir="ltr" style={{ unicodeBidi: 'isolate' }}>@ahmed.elmasry</span>)
               </button>
             </form>
           )}
@@ -435,8 +616,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 </select>
               </div>
 
-              <button type="submit" className="btn-primary" style={{ width: '100%', padding: '11px 16px' }}>
-                إنشاء الحساب واستلام +50 ★ هدية
+              <button
+                type="submit"
+                className="btn-primary"
+                style={{ width: '100%', padding: '11px 16px' }}
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? 'جاري إنشاء الحساب...' : 'إنشاء الحساب واستلام +50 ★ هدية'}
               </button>
             </form>
           )}
@@ -445,12 +631,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             <form onSubmit={handleForgotSubmit}>
               <h2 style={{ fontSize: 18, fontWeight: 700, margin: '0 0 6px' }}>استعادة الحساب</h2>
               <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 16px' }}>
-                أدخل بريدك الإلكتروني أو معرّفك لإرسال رمز التحقق المكوّن من 6 أرقام.
+                {isCloudEnabled
+                  ? 'أدخل بريدك الإلكتروني لإرسال رابط ورمز التحقق لإعادة تعيين كلمة المرور.'
+                  : 'أدخل بريدك الإلكتروني أو معرّفك لإرسال رمز التحقق المكوّن من 6 أرقام.'}
               </p>
               <div className="form-field">
-                <label>البريد الإلكتروني أو @username</label>
+                <label>{isCloudEnabled ? 'البريد الإلكتروني' : 'البريد الإلكتروني أو @username'}</label>
                 <input
-                  type="text"
+                  type={isCloudEnabled ? 'email' : 'text'}
                   className="form-input"
                   dir="ltr"
                   placeholder="name@example.com"
@@ -460,8 +648,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 />
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
-                <button type="submit" className="btn-primary" style={{ flex: 1 }}>
-                  إرسال رمز التحقق
+                <button type="submit" className="btn-primary" style={{ flex: 1 }} disabled={isSubmitting}>
+                  {isSubmitting ? 'جاري الإرسال...' : 'إرسال رمز التحقق'}
                 </button>
                 <button type="button" className="btn-secondary" onClick={() => setSubView('login')}>
                   رجوع
@@ -474,7 +662,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             <form onSubmit={handleOtpSubmit}>
               <h2 style={{ fontSize: 18, fontWeight: 700, margin: '0 0 6px' }}>تأكيد رمز التحقق (OTP)</h2>
               <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 16px' }}>
-                أدخل رمز التحقق المرسل (تجريبي: <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>123456</span>) مع كلمة المرور الجديدة.
+                {isCloudEnabled ? (
+                  'أدخل الرمز المرسل إلى بريدك الإلكتروني مع كلمة المرور الجديدة.'
+                ) : (
+                  <>
+                    أدخل رمز التحقق المرسل (تجريبي: <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>123456</span>) مع كلمة المرور الجديدة.
+                  </>
+                )}
               </p>
               <div className="form-field">
                 <label>رمز التحقق (6 أرقام)</label>
@@ -502,8 +696,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 />
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
-                <button type="submit" className="btn-primary" style={{ flex: 1 }}>
-                  تأكيد وحفظ كلمة المرور
+                <button type="submit" className="btn-primary" style={{ flex: 1 }} disabled={isSubmitting}>
+                  {isSubmitting ? 'جاري الحفظ...' : 'تأكيد وحفظ كلمة المرور'}
                 </button>
                 <button type="button" className="btn-secondary" onClick={() => setSubView('login')}>
                   إلغاء

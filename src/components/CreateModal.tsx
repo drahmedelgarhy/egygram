@@ -15,6 +15,7 @@ interface CreateModalProps {
   onPublishStory: (payload: { caption: string; media: string }) => void;
   onCreatePage: (payload: { name: string; handle: string; category: string; bio: string }) => void;
   onCreateCommunity: (payload: { kind: 'group' | 'channel'; title: string; subtitle: string }) => void;
+  onUploadMedia?: (bucket: 'posts' | 'stories' | 'reels', file: File) => Promise<string | null>;
 }
 
 const PHOTO_PRESETS = [
@@ -34,8 +35,10 @@ export const CreateModal: React.FC<CreateModalProps> = ({
   onPublishStory,
   onCreatePage,
   onCreateCommunity,
+  onUploadMedia,
 }) => {
   const [mode, setMode] = useState<CreateMode>(initialMode);
+  const [isUploading, setIsUploading] = useState(false);
 
   // Post state
   const [postText, setPostText] = useState('');
@@ -72,9 +75,41 @@ export const CreateModal: React.FC<CreateModalProps> = ({
     reader.readAsDataURL(file);
   };
 
-  const handleReelMediaUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleUploadOrLocal = async (
+    bucket: 'posts' | 'stories',
+    file: File,
+    onDone: (url: string) => void
+  ) => {
+    if (onUploadMedia) {
+      setIsUploading(true);
+      const url = await onUploadMedia(bucket, file);
+      setIsUploading(false);
+      if (url) {
+        onDone(url);
+      }
+      return;
+    }
+    readImageFile(file, onDone);
+  };
+
+  const handleReelMediaUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    if (onUploadMedia) {
+      setIsUploading(true);
+      const url = await onUploadMedia('reels', file);
+      setIsUploading(false);
+      if (!url) return;
+      if (file.type.startsWith('video/')) {
+        setReelVideoUrl(url);
+      } else {
+        setReelVideoUrl(undefined);
+        setReelImage(url);
+      }
+      return;
+    }
+
     if (file.type.startsWith('video/')) {
       setReelVideoUrl(URL.createObjectURL(file));
     } else {
@@ -216,14 +251,15 @@ export const CreateModal: React.FC<CreateModalProps> = ({
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                   <label className="btn-secondary" style={{ cursor: 'pointer', fontSize: 12 }}>
                     <UploadIcon size={15} />
-                    <span>رفع صورة من الجهاز</span>
+                    <span>{isUploading ? 'جاري الرفع للسحابة...' : 'رفع صورة من الجهاز'}</span>
                     <input
                       type="file"
                       accept="image/*"
                       hidden
+                      disabled={isUploading}
                       onChange={(e) => {
                         const f = e.target.files?.[0];
-                        if (f) readImageFile(f, setPostImage);
+                        if (f) void handleUploadOrLocal('posts', f, setPostImage);
                       }}
                     />
                   </label>
@@ -248,7 +284,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
                   />
                 )}
               </div>
-              <button type="submit" className="btn-primary" style={{ width: '100%' }}>
+              <button type="submit" className="btn-primary" style={{ width: '100%' }} disabled={isUploading}>
                 نشر الآن في الفيد
               </button>
             </form>
@@ -282,8 +318,8 @@ export const CreateModal: React.FC<CreateModalProps> = ({
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <label className="btn-secondary" style={{ cursor: 'pointer', fontSize: 12 }}>
                     <UploadIcon size={15} />
-                    <span>رفع فيديو / صورة من جهازك</span>
-                    <input type="file" accept="video/*,image/*" hidden onChange={handleReelMediaUpload} />
+                    <span>{isUploading ? 'جاري الرفع للسحابة...' : 'رفع فيديو / صورة من جهازك'}</span>
+                    <input type="file" accept="video/*,image/*" hidden disabled={isUploading} onChange={handleReelMediaUpload} />
                   </label>
                   <select
                     className="form-input"
@@ -305,7 +341,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
                   </div>
                 )}
               </div>
-              <button type="submit" className="btn-primary" style={{ width: '100%' }}>
+              <button type="submit" className="btn-primary" style={{ width: '100%' }} disabled={isUploading}>
                 نشر الريلز وتفعيل عائد المبدعين (55%)
               </button>
             </form>
@@ -328,14 +364,15 @@ export const CreateModal: React.FC<CreateModalProps> = ({
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <label className="btn-secondary" style={{ cursor: 'pointer', fontSize: 12 }}>
                     <UploadIcon size={15} />
-                    <span>رفع صورة للقصة</span>
+                    <span>{isUploading ? 'جاري الرفع للسحابة...' : 'رفع صورة للقصة'}</span>
                     <input
                       type="file"
                       accept="image/*"
                       hidden
+                      disabled={isUploading}
                       onChange={(e) => {
                         const f = e.target.files?.[0];
-                        if (f) readImageFile(f, setStoryMedia);
+                        if (f) void handleUploadOrLocal('stories', f, setStoryMedia);
                       }}
                     />
                   </label>
@@ -357,7 +394,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
                   style={{ marginTop: 8, borderRadius: 10, maxHeight: 160, objectFit: 'cover', width: '100%' }}
                 />
               </div>
-              <button type="submit" className="btn-primary" style={{ width: '100%' }}>
+              <button type="submit" className="btn-primary" style={{ width: '100%' }} disabled={isUploading}>
                 نشر القصة الآن
               </button>
             </form>
