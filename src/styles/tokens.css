@@ -5,9 +5,15 @@
 
 :root,
 [data-theme="light"] {
-  /* High-Legibility Arabic & Global Typography Stack (IBM Plex Sans Arabic + Inter) */
-  --font-fb: 'IBM Plex Sans Arabic', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  /* Native Meta / Threads Arabic & Global Typography Stack */
+  --font-fb: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, 'Noto Sans Arabic', Roboto, Helvetica, Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Semantic Weight System: Regular (400) Default -> Bold (700) Selected/Emphasis */
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
 
   /* Typography Scale (Facebook Exact Proportions) */
   --text-xs: 12px;
