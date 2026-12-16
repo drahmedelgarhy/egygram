@@ -1,0 +1,19 @@
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "auth": {
+    "providers": {
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "Egygram",
+        "supportEmail": "ahmed.elgarhy10@gmail.com",
+        "authorizedRedirectUris": [
+          "https://egygram-78eab.firebaseapp.com/__/auth/handler",
+          "https://drahmedelgarhy.github.io",
+          "http://localhost"
+        ]
+      }
+    }
+  }
+}

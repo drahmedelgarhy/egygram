@@ -53,12 +53,26 @@ import {
   INITIAL_STORIES,
   INITIAL_THREADS,
 } from './data/mockData';
+import type { ConfirmationResult } from 'firebase/auth';
+import { isFirebaseConfigured } from './lib/firebase';
 import { sanitizeExternalUrl } from './lib/security';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import {
+  fetchPublicPlatformSettings,
   submitContentReport,
   submitVerificationRequest,
 } from './services/adminService';
+import {
+  bridgeFirebaseTokenToSupabase,
+  confirmPhoneOtpFirebase,
+  createPhoneRecaptcha,
+  resetPasswordFirebase,
+  sendPhoneOtpFirebase,
+  signInWithEmailFirebase,
+  signInWithGoogleFirebase,
+  signOutFirebase,
+  signUpWithEmailFirebase,
+} from './services/firebaseAuthService';
 import {
   checkHandleAvailableRemote,
   requestPasswordReset,
@@ -135,6 +149,7 @@ import type {
   PaymentProvider,
   PayoutRail,
   PayoutRequestItem,
+  PlatformSettingsConfig,
   PostComment,
   PostItem,
   ReelItem,
@@ -263,6 +278,17 @@ export function App() {
   const [localReports, setLocalReports] = useState<ContentReportItem[]>([]);
   const [localVerifications, setLocalVerifications] = useState<VerificationRequestItem[]>([]);
   const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [platformSettings, setPlatformSettings] = useState<PlatformSettingsConfig>({
+    creatorSharePct: 50,
+    viewerSharePct: 15,
+    platformSharePct: 35,
+    starsConversionBonusPct: 20,
+    minPayoutCents: 1000,
+    maintenanceMode: false,
+    broadcastBanner: '',
+  });
+  const phoneConfirmationRef = useRef<ConfirmationResult | null>(null);
+  const returnToAdminRef = useRef<boolean>(false);
 
   const [brandModalOpen, setBrandModalOpen] = useState<boolean>(false);
   const [createModalState, setCreateModalState] = useState<{ open: boolean; mode: CreateMode }>({
@@ -644,15 +670,101 @@ export function App() {
 
   const toggleTheme = () => setTheme((t) => (t === 'light' ? 'dark' : 'light'));
 
-  // Auth Gate Handlers
+  // Auth Gate Handlers (Dual-Engine: Firebase Auth + Firestore -> Supabase Bridge)
+  const finishAuthenticatedLanding = (msg: string) => {
+    const stayOnAdmin =
+      returnToAdminRef.current ||
+      (typeof window !== 'undefined' &&
+        (window.location.hash === '#/admin' ||
+          new URLSearchParams(window.location.search).get('view') === 'admin'));
+    returnToAdminRef.current = false;
+    setActiveTab(stayOnAdmin ? 'admin' : 'feed');
+    showToast(msg);
+  };
+
   const handleLoginCloud = async (email: string, password: string) => {
+    if (isFirebaseConfigured) {
+      const fbRes = await signInWithEmailFirebase(email, password);
+      if (fbRes.user) {
+        const bridged = await bridgeFirebaseTokenToSupabase(fbRes.user);
+        if (bridged.error) return { error: bridged.error };
+        if (bridged.userId) {
+          await hydrateCloudUser(bridged.userId);
+          finishAuthenticatedLanding(
+            bridged.isFounderAdmin
+              ? 'مرحباً بك يا مؤسس إيجي غرام! تم تفعيل صلاحية Super Admin.'
+              : 'تم تسجيل الدخول عبر Firebase وربط حسابك السحابي بنجاح'
+          );
+          return {};
+        }
+      }
+    }
+
     const res = await signInAccount(email, password);
     if (res.error) return { error: res.error };
     if (res.userId) {
       await hydrateCloudUser(res.userId);
-      setActiveTab('feed');
-      showToast('تم تسجيل الدخول إلى حسابك السحابي بنجاح');
+      finishAuthenticatedLanding('تم تسجيل الدخول إلى حسابك السحابي بنجاح');
     }
+    return {};
+  };
+
+  const handleLoginGoogle = async (): Promise<{ error?: string }> => {
+    const res = await signInWithGoogleFirebase();
+    if (res.error || !res.user) {
+      return { error: res.error || 'تعذر تسجيل الدخول بحساب Google.' };
+    }
+    const bridged = await bridgeFirebaseTokenToSupabase(res.user, {
+      fullName: res.user.displayName || undefined,
+    });
+    if (bridged.error || !bridged.userId) {
+      return { error: bridged.error || 'تعذر ربط حساب Google بقاعدة البيانات.' };
+    }
+    await hydrateCloudUser(bridged.userId);
+    finishAuthenticatedLanding(
+      bridged.isFounderAdmin
+        ? 'مرحباً بك! تم تسجيل الدخول بحساب Google وتفعيل صلاحية Super Admin تلقائياً.'
+        : 'تم تسجيل الدخول بحساب Google بنجاح!'
+    );
+    return {};
+  };
+
+  const handleSendPhoneOtp = async (
+    phoneNumber: string,
+    recaptchaContainerId: string
+  ): Promise<{ error?: string }> => {
+    const verifier = createPhoneRecaptcha(recaptchaContainerId);
+    if (!verifier) {
+      return { error: 'Firebase Auth غير مهيأ للتحقق بالهاتف.' };
+    }
+    const res = await sendPhoneOtpFirebase(phoneNumber, verifier);
+    if (res.error || !res.confirmation) {
+      return { error: res.error || 'تعذر إرسال رمز التحقق SMS.' };
+    }
+    phoneConfirmationRef.current = res.confirmation;
+    return {};
+  };
+
+  const handleConfirmPhoneOtp = async (
+    code: string,
+    fullName?: string
+  ): Promise<{ error?: string }> => {
+    const confirmation = phoneConfirmationRef.current;
+    if (!confirmation) {
+      return { error: 'يرجى طلب رمز SMS أولاً.' };
+    }
+    const res = await confirmPhoneOtpFirebase(confirmation, code);
+    if (res.error || !res.user) {
+      return { error: res.error || 'رمز التحقق غير صحيح.' };
+    }
+    const bridged = await bridgeFirebaseTokenToSupabase(res.user, {
+      fullName: fullName || undefined,
+    });
+    if (bridged.error || !bridged.userId) {
+      return { error: bridged.error || 'تعذر ربط رقم الهاتف بقاعدة البيانات.' };
+    }
+    await hydrateCloudUser(bridged.userId);
+    finishAuthenticatedLanding('تم التحقق من رقم هاتفك والدخول بنجاح!');
     return {};
   };
 
@@ -664,6 +776,28 @@ export function App() {
     bio: string;
     goal: string;
   }) => {
+    if (isFirebaseConfigured) {
+      const fbRes = await signUpWithEmailFirebase({
+        email: payload.email,
+        password: payload.password,
+        fullName: payload.name,
+      });
+      if (fbRes.error || !fbRes.user) {
+        return { error: fbRes.error || 'تعذر إنشاء الحساب في Firebase.' };
+      }
+      const bridged = await bridgeFirebaseTokenToSupabase(fbRes.user, {
+        fullName: payload.name,
+        handle: payload.handle,
+        bio: payload.bio,
+      });
+      if (bridged.error || !bridged.userId) {
+        return { error: bridged.error || 'تم التسجيل في Firebase لكن تعذر ربط الملف الشخصي.' };
+      }
+      await hydrateCloudUser(bridged.userId);
+      finishAuthenticatedLanding(`تم تسجيل حسابك @${payload.handle} ومنحك +50 ★ هدية`);
+      return { needsEmailConfirmation: false };
+    }
+
     const res = await signUpAccount({
       email: payload.email,
       password: payload.password,
@@ -675,13 +809,21 @@ export function App() {
 
     if (!res.needsEmailConfirmation && res.userId) {
       await hydrateCloudUser(res.userId);
-      setActiveTab('feed');
-      showToast(`تم تسجيل حسابك @${payload.handle} ومنحك +50 ★ هدية`);
+      finishAuthenticatedLanding(`تم تسجيل حسابك @${payload.handle} ومنحك +50 ★ هدية`);
     }
     return { needsEmailConfirmation: res.needsEmailConfirmation };
   };
 
+  const handleForgotCloud = async (email: string) => {
+    if (isFirebaseConfigured) {
+      const fbRes = await resetPasswordFirebase(email);
+      if (!fbRes.error) return {};
+    }
+    return requestPasswordReset(email);
+  };
+
   const handleSignOutToAuth = async () => {
+    await signOutFirebase();
     if (isCloudSession) {
       await signOutAccount();
       setCloudUserId(null);
@@ -1964,6 +2106,11 @@ export function App() {
       setDeferredInstallPrompt(e as BeforeInstallPromptEvent);
     };
     window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    if (isSupabaseConfigured) {
+      void fetchPublicPlatformSettings().then((cfg) => {
+        if (cfg) setPlatformSettings(cfg);
+      });
+    }
     return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall);
   }, []);
 
@@ -2371,10 +2518,14 @@ export function App() {
           onToggleTheme={toggleTheme}
           existingHandles={existingHandles}
           isCloudEnabled={isSupabaseConfigured}
+          isFirebaseEnabled={isFirebaseConfigured}
           onCheckHandleRemote={checkHandleAvailableRemote}
           onLoginCloud={handleLoginCloud}
+          onLoginGoogle={handleLoginGoogle}
+          onSendPhoneOtp={handleSendPhoneOtp}
+          onConfirmPhoneOtp={handleConfirmPhoneOtp}
           onRegisterCloud={handleRegisterCloud}
-          onForgotCloud={requestPasswordReset}
+          onForgotCloud={handleForgotCloud}
           onConfirmOtpCloud={verifyRecoveryOtpAndUpdatePassword}
           onLoginExisting={handleLoginExisting}
           onRegisterUser={handleRegisterUser}
@@ -2394,6 +2545,59 @@ export function App() {
     activeTab === 'wallet' ||
     activeTab === 'settings' ||
     activeTab === 'admin';
+
+  const adminWorkspace = (
+    <div className="admin-full-shell">
+      <AdminDashboardView
+        isCloudSession={isCloudSession}
+        isFirebaseEnabled={isFirebaseConfigured}
+        activeIdentity={activeIdentity}
+        personalRole={identities[0]?.platformRole || 'user'}
+        localCampaigns={campaigns}
+        localReports={localReports}
+        localVerifications={localVerifications}
+        localPayouts={payoutRequests}
+        localPaymentOrders={paymentOrders}
+        localGiftCatalog={giftCatalog}
+        platformSettings={platformSettings}
+        onUpdatePlatformSettingsLocal={setPlatformSettings}
+        onLocalToggleCampaign={handleToggleCampaignStatus}
+        onLocalReviewReport={(repId, decision) => {
+          setLocalReports((prev) =>
+            prev.map((r) => (r.id === repId ? { ...r, status: decision } : r))
+          );
+          showToast('تم تحديث حالة البلاغ');
+        }}
+        onLocalReviewVerification={(verId, decision) => {
+          setLocalVerifications((prev) =>
+            prev.map((v) => (v.id === verId ? { ...v, status: decision } : v))
+          );
+          if (decision === 'approved') {
+            const req = localVerifications.find((v) => v.id === verId);
+            if (req) {
+              setIdentities((prev) =>
+                prev.map((idItem) =>
+                  idItem.id === req.targetId ? { ...idItem, verified: true } : idItem
+                )
+              );
+            }
+          }
+          showToast(decision === 'approved' ? 'تم منح التوثيق الأزرق' : 'تم رفض الطلب');
+        }}
+        onPromotedToSuperAdmin={() => {
+          if (cloudUserId) {
+            void hydrateCloudUser(cloudUserId);
+          }
+        }}
+        onOpenAuth={() => {
+          returnToAdminRef.current = true;
+          setIsAuthenticated(false);
+        }}
+        onBackToApp={() => setActiveTab('feed')}
+        onNotify={showToast}
+      />
+    </div>
+  );
 
   const appShell = (
     <div className="app-shell">
@@ -2753,6 +2957,11 @@ export function App() {
 
         {/* Scrollable Content Region */}
         <div className="mobile-scroll-body">
+          {platformSettings.broadcastBanner && (
+            <div className="global-broadcast-strip">
+              <span>{platformSettings.broadcastBanner}</span>
+            </div>
+          )}
           <main className={`content-grid ${isWideView ? 'is-wide' : ''}`}>
             {activeTab === 'feed' && (
               <>
@@ -3068,47 +3277,6 @@ export function App() {
                 onOpenAdminPanel={() => setActiveTab('admin')}
               />
             )}
-
-            {activeTab === 'admin' && (
-              <AdminDashboardView
-                isCloudSession={isCloudSession}
-                activeIdentity={activeIdentity}
-                personalRole={identities[0]?.platformRole || 'user'}
-                localCampaigns={campaigns}
-                localReports={localReports}
-                localVerifications={localVerifications}
-                localPayouts={payoutRequests}
-                onLocalToggleCampaign={handleToggleCampaignStatus}
-                onLocalReviewReport={(repId, decision) => {
-                  setLocalReports((prev) =>
-                    prev.map((r) => (r.id === repId ? { ...r, status: decision } : r))
-                  );
-                  showToast('تم تحديث حالة البلاغ');
-                }}
-                onLocalReviewVerification={(verId, decision) => {
-                  setLocalVerifications((prev) =>
-                    prev.map((v) => (v.id === verId ? { ...v, status: decision } : v))
-                  );
-                  if (decision === 'approved') {
-                    const req = localVerifications.find((v) => v.id === verId);
-                    if (req) {
-                      setIdentities((prev) =>
-                        prev.map((idItem) =>
-                          idItem.id === req.targetId ? { ...idItem, verified: true } : idItem
-                        )
-                      );
-                    }
-                  }
-                  showToast(decision === 'approved' ? 'تم منح التوثيق الأزرق' : 'تم رفض الطلب');
-                }}
-                onPromotedToSuperAdmin={() => {
-                  if (cloudUserId) {
-                    void hydrateCloudUser(cloudUserId);
-                  }
-                }}
-                onNotify={showToast}
-              />
-            )}
           </main>
         </div>
 
@@ -3186,7 +3354,7 @@ export function App() {
           <div className="studio-brand-meta">
             <EgygramMark size={24} />
             <strong style={{ fontSize: 14 }}>Egygram</strong>
-            <span className="studio-tag">المرحلة 7 · لوحة الإدارة /admin + PWA + التدقيق الأمني الشامل</span>
+            <span className="studio-tag">المرحلة 7 · لوحة الإدارة Meta Ops v2 + Firebase Auth & Firestore + Supabase</span>
           </div>
 
           <div className="studio-controls">
@@ -3231,8 +3399,10 @@ export function App() {
       )}
 
       {/* Main Responsive Stage */}
-      <div className={`app-viewport ${deviceMode === 'mobile' ? 'is-mobile-stage' : ''}`}>
-        {deviceMode === 'mobile' ? (
+      <div className={`app-viewport ${deviceMode === 'mobile' && activeTab !== 'admin' ? 'is-mobile-stage' : ''}`}>
+        {activeTab === 'admin' ? (
+          adminWorkspace
+        ) : deviceMode === 'mobile' ? (
           <div className="mobile-chassis">
             <div className="mobile-status-notch">
               <span className="tabular-nums">9:41</span>

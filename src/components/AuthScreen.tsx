@@ -4,8 +4,10 @@ import {
   CheckCircleIcon,
   ChevronRightIcon,
   EyeIcon,
+  GoogleIcon,
   LockIcon,
   MoonIcon,
+  PhoneIcon,
   ShieldCheckIcon,
   StarIcon,
   SunIcon,
@@ -16,8 +18,12 @@ interface AuthScreenProps {
   onToggleTheme: () => void;
   existingHandles: string[];
   isCloudEnabled?: boolean;
+  isFirebaseEnabled?: boolean;
   onCheckHandleRemote?: (handle: string) => Promise<boolean | null>;
   onLoginCloud?: (email: string, password: string) => Promise<{ error?: string }>;
+  onLoginGoogle?: () => Promise<{ error?: string }>;
+  onSendPhoneOtp?: (phone: string, recaptchaContainerId: string) => Promise<{ error?: string }>;
+  onConfirmPhoneOtp?: (code: string, fullName?: string) => Promise<{ error?: string }>;
   onRegisterCloud?: (payload: {
     name: string;
     handle: string;
@@ -33,15 +39,19 @@ interface AuthScreenProps {
   onCancelPreview?: () => void;
 }
 
-type AuthSubView = 'login' | 'signup' | 'forgot' | 'otp';
+type AuthSubView = 'login' | 'signup' | 'forgot' | 'otp' | 'phone';
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({
   theme,
   onToggleTheme,
   existingHandles,
   isCloudEnabled = false,
+  isFirebaseEnabled = false,
   onCheckHandleRemote,
   onLoginCloud,
+  onLoginGoogle,
+  onSendPhoneOtp,
+  onConfirmPhoneOtp,
   onRegisterCloud,
   onForgotCloud,
   onConfirmOtpCloud,
@@ -75,6 +85,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [authNotice, setAuthNotice] = useState('');
   const [authError, setAuthError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Firebase Phone Auth state
+  const [phoneInput, setPhoneInput] = useState('+20');
+  const [phoneDisplayName, setPhoneDisplayName] = useState('');
+  const [phoneOtpCode, setPhoneOtpCode] = useState('');
+  const [phoneOtpSent, setPhoneOtpSent] = useState(false);
   const [remoteHandleState, setRemoteHandleState] = useState<{
     handle: string;
     status: 'idle' | 'checking' | 'available' | 'taken';
@@ -469,6 +485,50 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 {isSubmitting ? 'جاري تسجيل الدخول...' : 'تسجيل الدخول إلى Egygram'}
               </button>
 
+              {isFirebaseEnabled && (
+                <>
+                  <div className="auth-divider">أو الدخول الفوري عبر Firebase</div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {onLoginGoogle && (
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ width: '100%', padding: '10px 14px', justifyContent: 'center' }}
+                        disabled={isSubmitting}
+                        onClick={async () => {
+                          setAuthError('');
+                          setAuthNotice('');
+                          setIsSubmitting(true);
+                          const res = await onLoginGoogle();
+                          setIsSubmitting(false);
+                          if (res.error) setAuthError(res.error);
+                        }}
+                      >
+                        <GoogleIcon size={18} />
+                        <span>المتابعة بحساب Google</span>
+                      </button>
+                    )}
+                    {onSendPhoneOtp && (
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ width: '100%', padding: '10px 14px', justifyContent: 'center' }}
+                        disabled={isSubmitting}
+                        onClick={() => {
+                          setAuthError('');
+                          setAuthNotice('');
+                          setPhoneOtpSent(false);
+                          setSubView('phone');
+                        }}
+                      >
+                        <PhoneIcon size={16} />
+                        <span>الدخول برقم الهاتف (SMS)</span>
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+
               <div className="auth-divider">أو للمعاينة السريعة</div>
 
               <button
@@ -624,6 +684,29 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               >
                 {isSubmitting ? 'جاري إنشاء الحساب...' : 'إنشاء الحساب واستلام +50 ★ هدية'}
               </button>
+
+              {isFirebaseEnabled && onLoginGoogle && (
+                <>
+                  <div className="auth-divider">أو التسجيل السريع</div>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ width: '100%', padding: '10px 14px', justifyContent: 'center' }}
+                    disabled={isSubmitting}
+                    onClick={async () => {
+                      setAuthError('');
+                      setAuthNotice('');
+                      setIsSubmitting(true);
+                      const res = await onLoginGoogle();
+                      setIsSubmitting(false);
+                      if (res.error) setAuthError(res.error);
+                    }}
+                  >
+                    <GoogleIcon size={18} />
+                    <span>التسجيل بحساب Google</span>
+                  </button>
+                </>
+              )}
             </form>
           )}
 
@@ -701,6 +784,113 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 </button>
                 <button type="button" className="btn-secondary" onClick={() => setSubView('login')}>
                   إلغاء
+                </button>
+              </div>
+            </form>
+          )}
+
+          {subView === 'phone' && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setAuthError('');
+                setAuthNotice('');
+                if (!phoneOtpSent) {
+                  if (!onSendPhoneOtp || phoneInput.trim().length < 8) {
+                    setAuthError('أدخل رقم هاتف دولي صحيح مثل +201012345678');
+                    return;
+                  }
+                  setIsSubmitting(true);
+                  const res = await onSendPhoneOtp(phoneInput.trim(), 'firebase-recaptcha-container');
+                  setIsSubmitting(false);
+                  if (res.error) {
+                    setAuthError(res.error);
+                    return;
+                  }
+                  setPhoneOtpSent(true);
+                  setAuthNotice('تم إرسال رمز التحقق SMS إلى هاتفك.');
+                  return;
+                }
+
+                if (!onConfirmPhoneOtp || phoneOtpCode.trim().length < 4) {
+                  setAuthError('أدخل رمز التحقق المرسل في رسالة SMS.');
+                  return;
+                }
+                setIsSubmitting(true);
+                const verifyRes = await onConfirmPhoneOtp(phoneOtpCode.trim(), phoneDisplayName.trim() || undefined);
+                setIsSubmitting(false);
+                if (verifyRes.error) {
+                  setAuthError(verifyRes.error);
+                }
+              }}
+            >
+              <h2 style={{ fontSize: 18, fontWeight: 700, margin: '0 0 6px' }}>الدخول برقم الهاتف (Firebase SMS)</h2>
+              <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 14px' }}>
+                سجّل الدخول برقم هاتفك الدولي ليتم التحقق عبر Firebase ثم ربط حسابك فوراً بقاعدة البيانات.
+              </p>
+
+              <div className="form-field">
+                <label>الاسم (اختياري لأول تسجيل)</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="مثال: أحمد الجارحي"
+                  value={phoneDisplayName}
+                  onChange={(e) => setPhoneDisplayName(e.target.value)}
+                  disabled={phoneOtpSent}
+                />
+              </div>
+
+              <div className="form-field">
+                <label>رقم الهاتف بالصيغة الدولية</label>
+                <input
+                  type="tel"
+                  className="form-input"
+                  dir="ltr"
+                  placeholder="+201012345678"
+                  value={phoneInput}
+                  onChange={(e) => setPhoneInput(e.target.value)}
+                  disabled={phoneOtpSent}
+                  required
+                />
+              </div>
+
+              {phoneOtpSent && (
+                <div className="form-field">
+                  <label>رمز التحقق SMS (6 أرقام)</label>
+                  <input
+                    type="text"
+                    className="form-input tabular-nums"
+                    dir="ltr"
+                    maxLength={6}
+                    placeholder="123456"
+                    value={phoneOtpCode}
+                    onChange={(e) => setPhoneOtpCode(e.target.value)}
+                    required
+                  />
+                </div>
+              )}
+
+              <div id="firebase-recaptcha-container" />
+
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="submit" className="btn-primary" style={{ flex: 1 }} disabled={isSubmitting}>
+                  {isSubmitting
+                    ? 'جاري المعالجة...'
+                    : phoneOtpSent
+                      ? 'تأكيد الرمز والدخول'
+                      : 'إرسال رمز SMS'}
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => {
+                    setPhoneOtpSent(false);
+                    setPhoneOtpCode('');
+                    setSubView('login');
+                  }}
+                >
+                  رجوع
                 </button>
               </div>
             </form>

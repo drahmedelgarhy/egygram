@@ -917,6 +917,43 @@ export type Database = {
           },
         ]
       }
+      platform_settings: {
+        Row: {
+          broadcast_banner: string
+          creator_share_pct: number
+          id: string
+          maintenance_mode: boolean
+          min_payout_cents: number
+          platform_share_pct: number
+          stars_conversion_bonus_pct: number
+          updated_at: string
+          viewer_share_pct: number
+        }
+        ComputedFields: never
+        Insert: {
+          broadcast_banner?: string
+          creator_share_pct?: number
+          id?: string
+          maintenance_mode?: boolean
+          min_payout_cents?: number
+          platform_share_pct?: number
+          stars_conversion_bonus_pct?: number
+          updated_at?: string
+          viewer_share_pct?: number
+        }
+        Update: {
+          broadcast_banner?: string
+          creator_share_pct?: number
+          id?: string
+          maintenance_mode?: boolean
+          min_payout_cents?: number
+          platform_share_pct?: number
+          stars_conversion_bonus_pct?: number
+          updated_at?: string
+          viewer_share_pct?: number
+        }
+        Relationships: []
+      }
       platform_treasury: {
         Row: {
           id: string
@@ -1598,6 +1635,14 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      admin_manage_user: {
+        Args: { p_action: string; p_user_id: string; p_value?: string }
+        Returns: Json
+      }
+      admin_moderate_post: {
+        Args: { p_note?: string; p_post_id: string; p_removed: boolean }
+        Returns: Json
+      }
       admin_review_campaign: {
         Args: { p_campaign_id: string; p_decision: string; p_note?: string }
         Returns: Json
@@ -1624,6 +1669,27 @@ export type Database = {
           p_target_id: string
           p_target_type: string
           p_verified: boolean
+        }
+        Returns: Json
+      }
+      admin_update_platform_settings: {
+        Args: {
+          p_broadcast_banner: string
+          p_creator_share_pct: number
+          p_maintenance_mode: boolean
+          p_min_payout_cents: number
+          p_stars_bonus_pct: number
+        }
+        Returns: Json
+      }
+      admin_upsert_gift: {
+        Args: {
+          p_id: string
+          p_name: string
+          p_remaining_stock?: number
+          p_stars_cost: number
+          p_tier: string
+          p_total_edition?: number
         }
         Returns: Json
       }

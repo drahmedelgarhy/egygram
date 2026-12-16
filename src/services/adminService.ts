@@ -4,7 +4,9 @@ import { supabase } from '../lib/supabase';
 import type {
   AdminSnapshot,
   ContentReportItem,
+  PaymentProvider,
   PayoutRail,
+  PlatformSettingsConfig,
   ReportReason,
 } from '../types/social';
 
@@ -106,6 +108,67 @@ interface RawSnapshotPayload {
     is_suspended: boolean;
     followers_count: number;
     posts_count: number;
+    created_at?: string;
+  }[];
+  pages?: {
+    id: string;
+    owner_handle?: string | null;
+    name: string;
+    handle: string;
+    category?: string | null;
+    avatar_url?: string | null;
+    verified: boolean;
+    followers_count: number;
+    posts_count: number;
+    created_at: string;
+  }[];
+  payment_orders?: {
+    id: string;
+    user_handle?: string | null;
+    provider: string;
+    purpose: string;
+    amount_cents: number;
+    currency: string;
+    stars_amount: number;
+    status: string;
+    created_at: string;
+  }[];
+  gift_catalog?: {
+    id: string;
+    name: string;
+    stars_cost: number;
+    tier: string;
+    total_edition?: number | null;
+    remaining_stock?: number | null;
+    accent_color?: string | null;
+  }[];
+  recent_posts?: {
+    id: string;
+    author_name?: string | null;
+    author_handle?: string | null;
+    kind: string;
+    body_preview?: string | null;
+    media_preview?: string | null;
+    likes_count: number;
+    comments_count: number;
+    is_removed: boolean;
+    created_at: string;
+  }[];
+  platform_settings?: {
+    creator_share_pct?: number;
+    viewer_share_pct?: number;
+    platform_share_pct?: number;
+    stars_conversion_bonus_pct?: number;
+    min_payout_cents?: number;
+    maintenance_mode?: boolean;
+    broadcast_banner?: string | null;
+  };
+  daily_metrics?: {
+    day_label: string;
+    users_count: number;
+    posts_count: number;
+    views_count: number;
+    reward_cents: number;
   }[];
 }
 
@@ -114,6 +177,26 @@ export async function bootstrapSuperAdmin(): Promise<{ ok?: boolean; error?: str
   const { error } = await supabase.rpc('bootstrap_first_super_admin');
   if (error) return { error: error.message };
   return { ok: true };
+}
+
+export async function fetchPublicPlatformSettings(): Promise<PlatformSettingsConfig | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase
+    .from('platform_settings')
+    .select('*')
+    .eq('id', 'global')
+    .maybeSingle();
+
+  if (error || !data) return null;
+  return {
+    creatorSharePct: data.creator_share_pct,
+    viewerSharePct: data.viewer_share_pct,
+    platformSharePct: data.platform_share_pct,
+    starsConversionBonusPct: data.stars_conversion_bonus_pct,
+    minPayoutCents: data.min_payout_cents,
+    maintenanceMode: data.maintenance_mode,
+    broadcastBanner: data.broadcast_banner || '',
+  };
 }
 
 export async function fetchAdminSnapshot(): Promise<{
@@ -213,6 +296,67 @@ export async function fetchAdminSnapshot(): Promise<{
       isSuspended: Boolean(u.is_suspended),
       followersCount: u.followers_count,
       postsCount: u.posts_count,
+      createdAt: u.created_at ? formatTimeAgo(u.created_at) : undefined,
+    })),
+    pages: (raw.pages || []).map((pg) => ({
+      id: pg.id,
+      ownerHandle: pg.owner_handle || 'user',
+      name: pg.name,
+      handle: pg.handle,
+      category: pg.category || 'نشاط رسمي',
+      avatar: pg.avatar_url || MEDIA.postDesk,
+      verified: pg.verified,
+      followersCount: pg.followers_count,
+      postsCount: pg.posts_count,
+      createdAt: formatTimeAgo(pg.created_at),
+    })),
+    paymentOrders: (raw.payment_orders || []).map((o) => ({
+      id: o.id,
+      userHandle: o.user_handle || 'user',
+      provider: o.provider as PaymentProvider,
+      purpose: o.purpose as 'stars_topup' | 'ad_credit',
+      amountCents: o.amount_cents,
+      currency: o.currency as 'USD' | 'EGP',
+      starsAmount: o.stars_amount,
+      status: o.status as 'pending' | 'paid' | 'failed' | 'cancelled' | 'refunded',
+      createdAt: formatTimeAgo(o.created_at),
+    })),
+    giftCatalog: (raw.gift_catalog || []).map((g) => ({
+      id: g.id,
+      name: g.name,
+      starsCost: g.stars_cost,
+      tier: g.tier as 'classic' | 'limited' | 'premium',
+      totalEdition: g.total_edition ?? null,
+      remainingStock: g.remaining_stock ?? null,
+      accentColor: g.accent_color || '#E5A00D',
+    })),
+    recentPosts: (raw.recent_posts || []).map((rp) => ({
+      id: rp.id,
+      authorName: rp.author_name || 'مستخدم',
+      authorHandle: rp.author_handle || 'user',
+      kind: rp.kind,
+      bodyPreview: rp.body_preview || '',
+      mediaPreview: rp.media_preview || '',
+      likesCount: rp.likes_count,
+      commentsCount: rp.comments_count,
+      isRemoved: Boolean(rp.is_removed),
+      createdAt: formatTimeAgo(rp.created_at),
+    })),
+    platformSettings: {
+      creatorSharePct: Number(raw.platform_settings?.creator_share_pct ?? 50),
+      viewerSharePct: Number(raw.platform_settings?.viewer_share_pct ?? 15),
+      platformSharePct: Number(raw.platform_settings?.platform_share_pct ?? 35),
+      starsConversionBonusPct: Number(raw.platform_settings?.stars_conversion_bonus_pct ?? 20),
+      minPayoutCents: Number(raw.platform_settings?.min_payout_cents ?? 1000),
+      maintenanceMode: Boolean(raw.platform_settings?.maintenance_mode),
+      broadcastBanner: raw.platform_settings?.broadcast_banner || '',
+    },
+    dailyMetrics: (raw.daily_metrics || []).map((dm) => ({
+      dayLabel: dm.day_label,
+      usersCount: Number(dm.users_count || 0),
+      postsCount: Number(dm.posts_count || 0),
+      viewsCount: Number(dm.views_count || 0),
+      rewardCents: Number(dm.reward_cents || 0),
     })),
   };
 
@@ -291,6 +435,72 @@ export async function toggleVerifiedAdmin(
     p_target_type: targetType,
     p_target_id: targetId,
     p_verified: verified,
+  });
+  if (error) return { error: error.message };
+  return { ok: true };
+}
+
+export async function manageUserAdmin(
+  userId: string,
+  action: 'toggle_suspend' | 'toggle_verified' | 'set_role',
+  value = ''
+): Promise<{ ok?: boolean; error?: string }> {
+  if (!supabase) return { error: 'الاتصال السحابي غير مفعّل.' };
+  const { error } = await supabase.rpc('admin_manage_user', {
+    p_user_id: userId,
+    p_action: action,
+    p_value: value,
+  });
+  if (error) return { error: error.message };
+  return { ok: true };
+}
+
+export async function moderatePostAdmin(
+  postId: string,
+  removed: boolean,
+  note = ''
+): Promise<{ ok?: boolean; error?: string }> {
+  if (!supabase) return { error: 'الاتصال السحابي غير مفعّل.' };
+  const { error } = await supabase.rpc('admin_moderate_post', {
+    p_post_id: postId,
+    p_removed: removed,
+    p_note: sanitizeTextInput(note, 300),
+  });
+  if (error) return { error: error.message };
+  return { ok: true };
+}
+
+export async function updatePlatformSettingsAdmin(
+  cfg: PlatformSettingsConfig
+): Promise<{ ok?: boolean; error?: string }> {
+  if (!supabase) return { error: 'الاتصال السحابي غير مفعّل.' };
+  const { error } = await supabase.rpc('admin_update_platform_settings', {
+    p_creator_share_pct: cfg.creatorSharePct,
+    p_stars_bonus_pct: cfg.starsConversionBonusPct,
+    p_min_payout_cents: cfg.minPayoutCents,
+    p_maintenance_mode: cfg.maintenanceMode,
+    p_broadcast_banner: sanitizeTextInput(cfg.broadcastBanner, 220),
+  });
+  if (error) return { error: error.message };
+  return { ok: true };
+}
+
+export async function upsertGiftAdmin(payload: {
+  id: string;
+  name: string;
+  starsCost: number;
+  tier: 'classic' | 'limited' | 'premium';
+  totalEdition: number | null;
+  remainingStock: number | null;
+}): Promise<{ ok?: boolean; error?: string }> {
+  if (!supabase) return { error: 'الاتصال السحابي غير مفعّل.' };
+  const { error } = await supabase.rpc('admin_upsert_gift', {
+    p_id: payload.id,
+    p_name: sanitizeTextInput(payload.name, 80),
+    p_stars_cost: payload.starsCost,
+    p_tier: payload.tier,
+    p_total_edition: payload.totalEdition ?? undefined,
+    p_remaining_stock: payload.remainingStock ?? undefined,
   });
   if (error) return { error: error.message };
   return { ok: true };

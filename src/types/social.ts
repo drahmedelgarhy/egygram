@@ -353,6 +353,73 @@ export interface AdminUserRow {
   isSuspended: boolean;
   followersCount: number;
   postsCount: number;
+  createdAt?: string;
+}
+
+export interface AdminPageRow {
+  id: string;
+  ownerHandle: string;
+  name: string;
+  handle: string;
+  category: string;
+  avatar: string;
+  verified: boolean;
+  followersCount: number;
+  postsCount: number;
+  createdAt: string;
+}
+
+export interface AdminPaymentOrderRow {
+  id: string;
+  userHandle: string;
+  provider: PaymentProvider;
+  purpose: 'stars_topup' | 'ad_credit';
+  amountCents: number;
+  currency: 'USD' | 'EGP';
+  starsAmount: number;
+  status: 'pending' | 'paid' | 'failed' | 'cancelled' | 'refunded';
+  createdAt: string;
+}
+
+export interface AdminPostRow {
+  id: string;
+  authorName: string;
+  authorHandle: string;
+  kind: string;
+  bodyPreview: string;
+  mediaPreview: string;
+  likesCount: number;
+  commentsCount: number;
+  isRemoved: boolean;
+  createdAt: string;
+}
+
+export interface AdminDailyMetric {
+  dayLabel: string;
+  usersCount: number;
+  postsCount: number;
+  viewsCount: number;
+  rewardCents: number;
+}
+
+export interface PlatformSettingsConfig {
+  creatorSharePct: number;
+  viewerSharePct: number;
+  platformSharePct: number;
+  starsConversionBonusPct: number;
+  minPayoutCents: number;
+  maintenanceMode: boolean;
+  broadcastBanner: string;
+}
+
+export interface AdminGiftCatalogRow {
+  id: string;
+  name: string;
+  starsCost: number;
+  tier: 'classic' | 'limited' | 'premium';
+  totalEdition: number | null;
+  remainingStock: number | null;
+  accentColor: string;
 }
 
 export interface AdminSnapshot {
@@ -377,4 +444,10 @@ export interface AdminSnapshot {
   verifications: VerificationRequestItem[];
   auditLogs: AdminAuditLogItem[];
   recentUsers: AdminUserRow[];
+  pages: AdminPageRow[];
+  paymentOrders: AdminPaymentOrderRow[];
+  giftCatalog: AdminGiftCatalogRow[];
+  recentPosts: AdminPostRow[];
+  platformSettings: PlatformSettingsConfig;
+  dailyMetrics: AdminDailyMetric[];
 }

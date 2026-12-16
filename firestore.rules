@@ -1,0 +1,370 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {uid} (Firebase Auth UID)
+    // Fields:
+    //   - uid: string (optional, must match {uid}; immutable on update)
+    //   - displayName: string (required, 1..80 chars)
+    //   - handle: string (required, 3..30 chars, ^[a-zA-Z0-9._-]{3,30}$)
+    //   - bio: string (optional, 0..300 chars)
+    //   - email: string (optional, valid email, <= 254 chars)
+    //   - avatarUrl: string (optional, empty or http(s) URL, <= 500 chars)
+    //   - photoURL: string (optional, empty or http(s) URL, <= 500 chars)
+    //   - platformRole: string (optional, 'user' | 'moderator' | 'super_admin';
+    //       client create allows only 'user' or omitted; only super_admin can change)
+    //   - verified: bool (optional; client create allows only false or omitted;
+    //       only super_admin can change)
+    //   - isSuspended: bool (optional; client create allows only false or omitted;
+    //       only super_admin can change)
+    //   - followersCount: int (optional, >= 0; create 0 or omitted; only super_admin can change)
+    //   - followingCount: int (optional, >= 0; create 0 or omitted; only super_admin can change)
+    //   - postsCount: int (optional, >= 0; create 0 or omitted; only super_admin can change)
+    //   - settings: map (optional, keys in ['privateAccount', 'twoFactorAuth',
+    //       'adRewardsEnabled', 'onlineStatusVisible', 'autoSubtitles'], all bool)
+    //   - createdAt: timestamp (optional; immutable on update)
+    //   - updatedAt: timestamp (optional)
+    //
+    // Collection: admin_config
+    // Document ID: platform (singleton configuration document)
+    // Fields:
+    //   - maintenanceMode: bool (optional)
+    //   - adRewardsEnabled: bool (optional)
+    //   - registrationsOpen: bool (optional)
+    //   - creatorSharePct: int (optional, 50..55)
+    //   - viewerSharePct: int (optional, 10..20)
+    //   - platformSharePct: int (optional, 30..35)
+    //   - starsConversionBonusPct: int (optional, 0..50)
+    //   - minPayoutUsd: number (optional, 1..1000)
+    //   - announcementBanner: string (optional, 0..300 chars)
+    //   - updatedBy: string (optional, must equal request.auth.uid)
+    //   - createdAt: timestamp (optional; immutable on update)
+    //   - updatedAt: timestamp (optional)
+    //
+    // Collection: admin_audit_logs
+    // Document ID: {logId} (append-only immutable audit log entry)
+    // Fields:
+    //   - actorUid: string (required, must equal request.auth.uid)
+    //   - actorHandle: string (optional, 1..30 chars)
+    //   - action: string (required, 1..80 chars)
+    //   - targetType: string (required, 1..40 chars)
+    //   - targetId: string (required, 1..128 chars)
+    //   - note: string (optional, 0..500 chars)
+    //   - metadata: map (optional, bounded allowed keys & scalar values)
+    //   - createdAt: timestamp (required, recent within 5 minutes of request.time)
+    //
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if authenticated user owns the document path UID
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    // Check if authenticated user owns the document based on its uid field
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.uid;
+    }
+
+    // Check if caller is an active (non-suspended) platform moderator or super_admin
+    function isPlatformAdmin() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.platformRole in ['super_admin', 'moderator'] &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isSuspended', false) == false;
+    }
+
+    // Check if caller is a super_admin
+    function isSuperAdmin() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.platformRole == 'super_admin';
+    }
+
+    // Verify uid field matches caller on create (if present)
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    // Verify uid field is not modified on update (if present)
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        !('uid' in resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    // Validate required fields exist
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate document contains only allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate immutable fields have not changed
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate string length bounds
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+        request.resource.data[field].size() >= minLen &&
+        request.resource.data[field].size() <= maxLen;
+    }
+
+    // Validate optional string field (if present)
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is string &&
+          request.resource.data[field].size() >= minLen &&
+          request.resource.data[field].size() <= maxLen);
+    }
+
+    // Validate HTTP/HTTPS URL format
+    function isValidUrl(url) {
+      return url is string &&
+        (url.matches('^https://.*') || url.matches('^http://.*'));
+    }
+
+    // Validate email format
+    function isValidEmail(email) {
+      return email is string &&
+        email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    // Validate list type and max length
+    function isValidList(list, maxSize) {
+      return list is list && list.size() <= maxSize;
+    }
+
+    // Validate map contains only allowed keys
+    function isValidMap(mapData, allowedKeys) {
+      return mapData is map && mapData.keys().hasOnly(allowedKeys);
+    }
+
+    // Validate timestamp is recent (within last 5 minutes, not in the future)
+    function isRecent(time) {
+      return time is timestamp &&
+        time > request.time - duration.value(5, 'm') &&
+        time <= request.time;
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUserSettings(settings) {
+      return isValidMap(settings, [
+          'privateAccount',
+          'twoFactorAuth',
+          'adRewardsEnabled',
+          'onlineStatusVisible',
+          'autoSubtitles'
+        ]) &&
+        (!('privateAccount' in settings) || settings.privateAccount is bool) &&
+        (!('twoFactorAuth' in settings) || settings.twoFactorAuth is bool) &&
+        (!('adRewardsEnabled' in settings) || settings.adRewardsEnabled is bool) &&
+        (!('onlineStatusVisible' in settings) || settings.onlineStatusVisible is bool) &&
+        (!('autoSubtitles' in settings) || settings.autoSubtitles is bool);
+    }
+
+    function isValidUser(data, uid) {
+      return hasOnlyAllowedFields([
+          'uid',
+          'displayName',
+          'handle',
+          'bio',
+          'email',
+          'avatarUrl',
+          'photoURL',
+          'platformRole',
+          'verified',
+          'isSuspended',
+          'followersCount',
+          'followingCount',
+          'postsCount',
+          'settings',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        hasRequiredFields(['displayName', 'handle']) &&
+        (!('uid' in data) || (data.uid is string && data.uid == uid)) &&
+        validStringLength('displayName', 1, 80) &&
+        validStringLength('handle', 3, 30) &&
+        data.handle.matches('^[a-zA-Z0-9._-]{3,30}$') &&
+        isValidOptionalString('bio', 0, 300) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 254 && isValidEmail(data.email))) &&
+        (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 500 && (data.avatarUrl == '' || isValidUrl(data.avatarUrl)))) &&
+        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500 && (data.photoURL == '' || isValidUrl(data.photoURL)))) &&
+        (!('platformRole' in data) || (data.platformRole is string && data.platformRole in ['user', 'moderator', 'super_admin'])) &&
+        (!('verified' in data) || data.verified is bool) &&
+        (!('isSuspended' in data) || data.isSuspended is bool) &&
+        (!('followersCount' in data) || (data.followersCount is int && data.followersCount >= 0)) &&
+        (!('followingCount' in data) || (data.followingCount is int && data.followingCount >= 0)) &&
+        (!('postsCount' in data) || (data.postsCount is int && data.postsCount >= 0)) &&
+        (!('settings' in data) || isValidUserSettings(data.settings)) &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidPlatformConfig(data) {
+      return data.keys().size() >= 1 &&
+        hasOnlyAllowedFields([
+          'maintenanceMode',
+          'adRewardsEnabled',
+          'registrationsOpen',
+          'creatorSharePct',
+          'viewerSharePct',
+          'platformSharePct',
+          'starsConversionBonusPct',
+          'minPayoutUsd',
+          'announcementBanner',
+          'updatedBy',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        (!('maintenanceMode' in data) || data.maintenanceMode is bool) &&
+        (!('adRewardsEnabled' in data) || data.adRewardsEnabled is bool) &&
+        (!('registrationsOpen' in data) || data.registrationsOpen is bool) &&
+        (!('creatorSharePct' in data) || (data.creatorSharePct is int && data.creatorSharePct >= 50 && data.creatorSharePct <= 55)) &&
+        (!('viewerSharePct' in data) || (data.viewerSharePct is int && data.viewerSharePct >= 10 && data.viewerSharePct <= 20)) &&
+        (!('platformSharePct' in data) || (data.platformSharePct is int && data.platformSharePct >= 30 && data.platformSharePct <= 35)) &&
+        (!('starsConversionBonusPct' in data) || (data.starsConversionBonusPct is int && data.starsConversionBonusPct >= 0 && data.starsConversionBonusPct <= 50)) &&
+        (!('minPayoutUsd' in data) || (data.minPayoutUsd is number && data.minPayoutUsd >= 1 && data.minPayoutUsd <= 1000)) &&
+        isValidOptionalString('announcementBanner', 0, 300) &&
+        (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy == request.auth.uid && data.updatedBy.size() <= 128)) &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidAuditMetadata(meta) {
+      return isValidMap(meta, [
+          'decision',
+          'note',
+          'previousStatus',
+          'newStatus',
+          'previousRole',
+          'newRole',
+          'amountUsd'
+        ]) &&
+        (!('decision' in meta) || (meta.decision is string && meta.decision.size() <= 60)) &&
+        (!('note' in meta) || (meta.note is string && meta.note.size() <= 300)) &&
+        (!('previousStatus' in meta) || (meta.previousStatus is string && meta.previousStatus.size() <= 40)) &&
+        (!('newStatus' in meta) || (meta.newStatus is string && meta.newStatus.size() <= 40)) &&
+        (!('previousRole' in meta) || (meta.previousRole is string && meta.previousRole in ['user', 'moderator', 'super_admin'])) &&
+        (!('newRole' in meta) || (meta.newRole is string && meta.newRole in ['user', 'moderator', 'super_admin'])) &&
+        (!('amountUsd' in meta) || (meta.amountUsd is number && meta.amountUsd >= 0 && meta.amountUsd <= 1000000));
+    }
+
+    function isValidAuditLog(data) {
+      return hasOnlyAllowedFields([
+          'actorUid',
+          'actorHandle',
+          'action',
+          'targetType',
+          'targetId',
+          'note',
+          'metadata',
+          'createdAt'
+        ]) &&
+        hasRequiredFields(['actorUid', 'action', 'targetType', 'targetId', 'createdAt']) &&
+        data.actorUid is string &&
+        data.actorUid == request.auth.uid &&
+        data.actorUid.size() >= 1 &&
+        data.actorUid.size() <= 128 &&
+        isValidOptionalString('actorHandle', 1, 30) &&
+        validStringLength('action', 1, 80) &&
+        validStringLength('targetType', 1, 40) &&
+        validStringLength('targetId', 1, 128) &&
+        isValidOptionalString('note', 0, 500) &&
+        (!('metadata' in data) || isValidAuditMetadata(data.metadata)) &&
+        isRecent(data.createdAt);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // User Profiles & RBAC Identity
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isPlatformAdmin();
+
+      allow create: if isOwner(uid) &&
+        uidUnchanged() &&
+        isValidUser(request.resource.data, uid) &&
+        (!('platformRole' in request.resource.data) || request.resource.data.platformRole == 'user') &&
+        (!('verified' in request.resource.data) || request.resource.data.verified == false) &&
+        (!('isSuspended' in request.resource.data) || request.resource.data.isSuspended == false) &&
+        (!('followersCount' in request.resource.data) || request.resource.data.followersCount == 0) &&
+        (!('followingCount' in request.resource.data) || request.resource.data.followingCount == 0) &&
+        (!('postsCount' in request.resource.data) || request.resource.data.postsCount == 0);
+
+      allow update: if isValidUser(request.resource.data, uid) &&
+        uidNotModified() &&
+        (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt) &&
+        (
+          isSuperAdmin() ||
+          (
+            isOwner(uid) &&
+            areImmutableFieldsUnchanged([
+              'platformRole',
+              'verified',
+              'isSuspended',
+              'followersCount',
+              'followingCount',
+              'postsCount'
+            ])
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // Singleton Platform Configuration
+    match /admin_config/platform {
+      allow read: if isAuthenticated();
+
+      allow create: if isSuperAdmin() &&
+        isValidPlatformConfig(request.resource.data);
+
+      allow update: if isSuperAdmin() &&
+        isValidPlatformConfig(request.resource.data) &&
+        (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt);
+
+      allow delete: if false;
+    }
+
+    // Append-Only Immutable Admin Audit Logs
+    match /admin_audit_logs/{logId} {
+      allow read: if isPlatformAdmin();
+
+      allow create: if isPlatformAdmin() &&
+        isValidAuditLog(request.resource.data);
+
+      allow update, delete: if false;
+    }
+
+    // ===============================================================
+    // Explicit Default Deny
+    // ===============================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
