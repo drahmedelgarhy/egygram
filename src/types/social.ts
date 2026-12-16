@@ -23,6 +23,70 @@ export interface SocialLinks {
   whatsapp?: string;
 }
 
+export const SAVED_COLLECTIONS = [
+  'العناصر المحفوظة',
+  'تصميم وإلهام',
+  'سفر ومطاعم',
+  'مشاريع وأفكار',
+] as const;
+
+export interface PostPollOption {
+  label: string;
+  votes: number;
+}
+
+export interface PostPoll {
+  id: string;
+  question: string;
+  options: PostPollOption[];
+  votedIndex?: number;
+  endsAtLabel?: string;
+}
+
+export interface QuotedPostPreview {
+  id: string;
+  authorName: string;
+  authorHandle: string;
+  authorAvatar: string;
+  authorVerified: boolean;
+  text: string;
+  image?: string;
+  timeAgo: string;
+}
+
+export interface StatusNoteItem {
+  id: string;
+  userId: string;
+  authorName: string;
+  authorHandle: string;
+  authorAvatar: string;
+  noteText: string;
+  moodTag?: string;
+  timeAgo: string;
+  isMe?: boolean;
+}
+
+export interface PageShopItem {
+  id: string;
+  pageId: string;
+  title: string;
+  description: string;
+  priceLabel: string;
+  imageUrl?: string;
+  category: string;
+}
+
+export interface WeeklyChallengeItem {
+  id: string;
+  title: string;
+  hashtag: string;
+  description: string;
+  prizeGiftId: string;
+  prizeLabel: string;
+  entriesCount: number;
+  endsLabel: string;
+}
+
 export interface Identity {
   id: string;
   kind: 'personal' | 'page';
@@ -37,6 +101,8 @@ export interface Identity {
   bio: string;
   socialLinks?: SocialLinks;
   pinnedGiftId?: string;
+  streakDays?: number;
+  badges?: string[];
   followersCount: number;
   followingCount: number;
   postsCount: number;
@@ -82,9 +148,15 @@ export interface PostItem {
   timeAgo: string;
   text: string;
   image?: string;
+  images?: string[];
   likes: number;
   likedByMe: boolean;
   savedByMe: boolean;
+  savedCollection?: string;
+  repostsCount?: number;
+  repostedByMe?: boolean;
+  quotedPost?: QuotedPostPreview;
+  poll?: PostPoll;
   giftsReceivedStars: number;
   comments: PostComment[];
   isCloud?: boolean;

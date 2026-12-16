@@ -1,15 +1,24 @@
 import React, { useState } from 'react';
 import { MEDIA } from '../data/media';
-import type { Identity, PostItem, ReelItem, SocialLinks } from '../types/social';
+import {
+  SAVED_COLLECTIONS,
+  type Identity,
+  type PageShopItem,
+  type PostItem,
+  type ReelItem,
+  type SocialLinks,
+} from '../types/social';
 import { Gift3DArtwork, Star3D } from './Gift3DVisual';
 import {
   BookmarkIcon,
   ChartBarIcon,
+  FlameIcon,
   GlobeIcon,
   GridIcon,
   PageFlagIcon,
   ReelsIcon,
   SettingsIcon,
+  ShopBagIcon,
   TextPostIcon,
   VerifiedBadge,
 } from './Icons';
@@ -25,6 +34,15 @@ interface ProfileViewProps {
   reels?: ReelItem[];
   ownedGifts: { name: string; edition: string; stars: number }[];
   starsBalance?: number;
+  shopItems?: PageShopItem[];
+  onAddShopItem?: (payload: {
+    pageId: string;
+    title: string;
+    description: string;
+    priceLabel: string;
+    category: string;
+  }) => void;
+  onInquireShopItem?: (item: PageShopItem, page: Identity) => void;
   onOpenGiftModal: (targetName: string) => void;
 }
 
@@ -58,13 +76,27 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   reels = [],
   ownedGifts,
   starsBalance = 0,
+  shopItems = [],
+  onAddShopItem,
+  onInquireShopItem,
   onOpenGiftModal,
 }) => {
-  const [tab, setTab] = useState<'media' | 'reels' | 'saved' | 'text' | 'gifts'>('media');
+  const [tab, setTab] = useState<'media' | 'reels' | 'saved' | 'text' | 'gifts' | 'shop'>('media');
+  const [savedFilter, setSavedFilter] = useState<string>('الكل');
+  const [shopFormOpen, setShopFormOpen] = useState(false);
+  const [shopTitle, setShopTitle] = useState('');
+  const [shopPrice, setShopPrice] = useState('');
+  const [shopCategory, setShopCategory] = useState('منتجات وخدمات');
+  const [shopDesc, setShopDesc] = useState('');
 
   const mediaPosts = posts.filter((p) => p.image);
-  const savedPosts = posts.filter((p) => p.savedByMe);
+  const savedPosts = posts.filter(
+    (p) =>
+      p.savedByMe &&
+      (savedFilter === 'الكل' || (p.savedCollection || 'العناصر المحفوظة') === savedFilter)
+  );
   const textPosts = posts.filter((p) => p.kind === 'text');
+  const activeShopItems = shopItems.filter((item) => item.pageId === activeIdentity.id);
   const coverImage = activeIdentity.coverUrl || MEDIA.postNile;
 
   const activeSocialEntries = SOCIAL_META.map((item) => {
@@ -187,6 +219,24 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             )}
 
             <p className="profile-bio-text">{activeIdentity.bio}</p>
+
+            {/* Streaks & Earned Badges Pills */}
+            {((activeIdentity.streakDays ?? 0) > 0 || (activeIdentity.badges && activeIdentity.badges.length > 0)) && (
+              <div className="streak-badges-row">
+                {(activeIdentity.streakDays ?? 0) > 0 && (
+                  <span className="streak-badge-pill is-flame tabular-nums">
+                    <FlameIcon size={14} />
+                    <span>سلسلة {activeIdentity.streakDays} يوم متواصل</span>
+                  </span>
+                )}
+                {(activeIdentity.badges || []).map((b) => (
+                  <span key={b} className="streak-badge-pill">
+                    <VerifiedBadge size={12} />
+                    <span>{b}</span>
+                  </span>
+                ))}
+              </div>
+            )}
 
             {/* Verified Social Links Hub */}
             {activeSocialEntries.length > 0 && (
@@ -362,6 +412,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <Star3D size={16} />
           <span>الهدايا 3D</span>
         </button>
+        {activeIdentity.kind === 'page' && (
+          <button
+            type="button"
+            className={`profile-tab-btn ${tab === 'shop' ? 'is-active' : ''}`}
+            onClick={() => setTab('shop')}
+          >
+            <ShopBagIcon size={16} />
+            <span>المتجر ({activeShopItems.length})</span>
+          </button>
+        )}
       </div>
 
       {/* Tab Content */}
@@ -407,22 +467,37 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       )}
 
       {tab === 'saved' && (
-        savedPosts.length > 0 ? (
-          <div className="ig-photo-grid">
-            {savedPosts.map((p) => (
-              <div key={p.id} className="ig-grid-tile">
-                <img src={p.image || p.authorAvatar} alt={p.authorName} />
-                <div className="ig-grid-overlay">
-                  {p.text.slice(0, 48)}
-                </div>
-              </div>
+        <div style={{ marginTop: 12 }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+            {['الكل', ...SAVED_COLLECTIONS].map((col) => (
+              <button
+                key={col}
+                type="button"
+                className={`mood-chip ${savedFilter === col ? 'is-active' : ''}`}
+                style={{ padding: '4px 11px', fontSize: 12 }}
+                onClick={() => setSavedFilter(col)}
+              >
+                {col}
+              </button>
             ))}
           </div>
-        ) : (
-          <div className="metric-card" style={{ marginTop: 12, textAlign: 'center', color: 'var(--text-secondary)' }}>
-            لم تحفظ أي منشورات بعد — اضغط أيقونة الحفظ على أي منشور في الخلاصة.
-          </div>
-        )
+          {savedPosts.length > 0 ? (
+            <div className="ig-photo-grid">
+              {savedPosts.map((p) => (
+                <div key={p.id} className="ig-grid-tile">
+                  <img src={p.image || p.authorAvatar} alt={p.authorName} />
+                  <div className="ig-grid-overlay">
+                    {p.text.slice(0, 48)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="metric-card" style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>
+              لا توجد عناصر محفوظة في هذا المجلد بعد — اضغط أيقونة الحفظ على أي منشور في الخلاصة.
+            </div>
+          )}
+        </div>
       )}
 
       {tab === 'text' && (
@@ -458,6 +533,130 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
             </div>
           ))}
+        </div>
+      )}
+      {tab === 'shop' && activeIdentity.kind === 'page' && (
+        <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+            <strong style={{ fontSize: 15 }}>متجر وخدمات {activeIdentity.name}</strong>
+            {onAddShopItem && (
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ fontSize: 12, padding: '6px 12px' }}
+                onClick={() => setShopFormOpen((o) => !o)}
+              >
+                {shopFormOpen ? 'إلغاء' : '+ إضافة منتج أو خدمة'}
+              </button>
+            )}
+          </div>
+
+          {shopFormOpen && onAddShopItem && (
+            <form
+              className="metric-card"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!shopTitle.trim() || !shopPrice.trim()) return;
+                onAddShopItem({
+                  pageId: activeIdentity.id,
+                  title: shopTitle.trim(),
+                  priceLabel: shopPrice.trim(),
+                  category: shopCategory.trim() || 'منتجات وخدمات',
+                  description: shopDesc.trim(),
+                });
+                setShopTitle('');
+                setShopPrice('');
+                setShopDesc('');
+                setShopFormOpen(false);
+              }}
+            >
+              <div className="form-grid-2">
+                <div className="form-field">
+                  <label>اسم المنتج / الخدمة</label>
+                  <input
+                    className="form-input"
+                    value={shopTitle}
+                    onChange={(e) => setShopTitle(e.target.value)}
+                    placeholder="مثال: باقة تصميم تطبيق كامل"
+                    required
+                  />
+                </div>
+                <div className="form-field">
+                  <label>السعر</label>
+                  <input
+                    className="form-input"
+                    dir="ltr"
+                    value={shopPrice}
+                    onChange={(e) => setShopPrice(e.target.value)}
+                    placeholder="$199 · 950 ج.م"
+                    required
+                  />
+                </div>
+              </div>
+              <div className="form-grid-2">
+                <div className="form-field">
+                  <label>التصنيف</label>
+                  <input
+                    className="form-input"
+                    value={shopCategory}
+                    onChange={(e) => setShopCategory(e.target.value)}
+                  />
+                </div>
+                <div className="form-field">
+                  <label>وصف مختصر</label>
+                  <input
+                    className="form-input"
+                    value={shopDesc}
+                    onChange={(e) => setShopDesc(e.target.value)}
+                    placeholder="التفاصيل أو مدة التسليم"
+                  />
+                </div>
+              </div>
+              <button type="submit" className="btn-primary">
+                حفظ وعرض في متجر الصفحة
+              </button>
+            </form>
+          )}
+
+          {activeShopItems.length > 0 ? (
+            <div className="page-shop-grid">
+              {activeShopItems.map((item) => (
+                <div key={item.id} className="page-shop-card">
+                  {item.imageUrl && (
+                    <img src={item.imageUrl} alt={item.title} className="page-shop-img" />
+                  )}
+                  <div className="page-shop-body">
+                    <span className="pill-badge" style={{ alignSelf: 'flex-start', fontSize: 10.5 }}>
+                      {item.category}
+                    </span>
+                    <strong style={{ fontSize: 14 }}>{item.title}</strong>
+                    {item.description && (
+                      <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', margin: 0, lineHeight: 1.45 }}>
+                        {item.description}
+                      </p>
+                    )}
+                    <div className="page-shop-foot">
+                      <span className="tabular-nums" dir="ltr" style={{ fontWeight: 700, fontSize: 13.5 }}>
+                        {item.priceLabel}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        style={{ padding: '6px 12px', fontSize: 12 }}
+                        onClick={() => onInquireShopItem?.(item, activeIdentity)}
+                      >
+                        اطلب عبر الرسائل
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="metric-card" style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>
+              لا توجد منتجات مضافة في هذه الصفحة بعد — أضف منتجك أو خدمتك الآن لتبدأ بتلقي الطلبات من الدردشة.
+            </div>
+          )}
         </div>
       )}
     </div>

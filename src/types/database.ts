@@ -852,6 +852,51 @@ export type Database = {
           },
         ]
       }
+      page_shop_items: {
+        Row: {
+          category: string
+          created_at: string
+          description: string
+          id: string
+          image_url: string
+          is_active: boolean
+          page_id: string
+          price_label: string
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          category?: string
+          created_at?: string
+          description?: string
+          id?: string
+          image_url?: string
+          is_active?: boolean
+          page_id: string
+          price_label: string
+          title: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          description?: string
+          id?: string
+          image_url?: string
+          is_active?: boolean
+          page_id?: string
+          price_label?: string
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "page_shop_items_page_id_fkey"
+            columns: ["page_id"]
+            isOneToOne: false
+            referencedRelation: "pages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pages: {
         Row: {
           avatar_url: string | null
@@ -1177,7 +1222,80 @@ export type Database = {
           },
         ]
       }
-      post_saves: {
+      post_poll_votes: {
+        Row: {
+          created_at: string
+          option_index: number
+          poll_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          option_index: number
+          poll_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          option_index?: number
+          poll_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "post_poll_votes_poll_id_fkey"
+            columns: ["poll_id"]
+            isOneToOne: false
+            referencedRelation: "post_polls"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "post_poll_votes_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      post_polls: {
+        Row: {
+          created_at: string
+          ends_at: string
+          id: string
+          options: NonNullable<Json>
+          post_id: string
+          question: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          ends_at?: string
+          id?: string
+          options?: NonNullable<Json>
+          post_id: string
+          question: string
+        }
+        Update: {
+          created_at?: string
+          ends_at?: string
+          id?: string
+          options?: NonNullable<Json>
+          post_id?: string
+          question?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "post_polls_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      post_reposts: {
         Row: {
           created_at: string
           post_id: string
@@ -1190,6 +1308,43 @@ export type Database = {
           user_id: string
         }
         Update: {
+          created_at?: string
+          post_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "post_reposts_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "posts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "post_reposts_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      post_saves: {
+        Row: {
+          collection_name: string
+          created_at: string
+          post_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          collection_name?: string
+          created_at?: string
+          post_id: string
+          user_id: string
+        }
+        Update: {
+          collection_name?: string
           created_at?: string
           post_id?: string
           user_id?: string
@@ -1227,6 +1382,8 @@ export type Database = {
           likes_count: number
           location: string | null
           media_urls: string[]
+          quoted_post_id: string | null
+          reposts_count: number
           updated_at: string
         }
         ComputedFields: never
@@ -1245,6 +1402,8 @@ export type Database = {
           likes_count?: number
           location?: string | null
           media_urls?: string[]
+          quoted_post_id?: string | null
+          reposts_count?: number
           updated_at?: string
         }
         Update: {
@@ -1262,6 +1421,8 @@ export type Database = {
           likes_count?: number
           location?: string | null
           media_urls?: string[]
+          quoted_post_id?: string | null
+          reposts_count?: number
           updated_at?: string
         }
         Relationships: [
@@ -1272,6 +1433,13 @@ export type Database = {
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "posts_quoted_post_id_fkey"
+            columns: ["quoted_post_id"]
+            isOneToOne: false
+            referencedRelation: "posts"
+            referencedColumns: ["id"]
+          },
         ]
       }
       profiles: {
@@ -1279,6 +1447,7 @@ export type Database = {
           ad_rewards_enabled: boolean
           auto_subtitles: boolean
           avatar_url: string | null
+          badges: string[]
           bio: string
           cover_url: string
           created_at: string
@@ -1289,6 +1458,7 @@ export type Database = {
           headline: string
           id: string
           is_suspended: boolean
+          last_active_date: string | null
           location: string
           online_status_visible: boolean
           pinned_gift_id: string
@@ -1296,6 +1466,7 @@ export type Database = {
           posts_count: number
           private_account: boolean
           social_links: NonNullable<Json>
+          streak_days: number
           two_factor_enabled: boolean
           updated_at: string
           verified: boolean
@@ -1305,6 +1476,7 @@ export type Database = {
           ad_rewards_enabled?: boolean
           auto_subtitles?: boolean
           avatar_url?: string | null
+          badges?: string[]
           bio?: string
           cover_url?: string
           created_at?: string
@@ -1315,6 +1487,7 @@ export type Database = {
           headline?: string
           id: string
           is_suspended?: boolean
+          last_active_date?: string | null
           location?: string
           online_status_visible?: boolean
           pinned_gift_id?: string
@@ -1322,6 +1495,7 @@ export type Database = {
           posts_count?: number
           private_account?: boolean
           social_links?: NonNullable<Json>
+          streak_days?: number
           two_factor_enabled?: boolean
           updated_at?: string
           verified?: boolean
@@ -1330,6 +1504,7 @@ export type Database = {
           ad_rewards_enabled?: boolean
           auto_subtitles?: boolean
           avatar_url?: string | null
+          badges?: string[]
           bio?: string
           cover_url?: string
           created_at?: string
@@ -1340,6 +1515,7 @@ export type Database = {
           headline?: string
           id?: string
           is_suspended?: boolean
+          last_active_date?: string | null
           location?: string
           online_status_visible?: boolean
           pinned_gift_id?: string
@@ -1347,6 +1523,7 @@ export type Database = {
           posts_count?: number
           private_account?: boolean
           social_links?: NonNullable<Json>
+          streak_days?: number
           two_factor_enabled?: boolean
           updated_at?: string
           verified?: boolean
@@ -1490,6 +1667,42 @@ export type Database = {
           {
             foreignKeyName: "reels_author_user_id_fkey"
             columns: ["author_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      status_notes: {
+        Row: {
+          created_at: string
+          expires_at: string
+          id: string
+          mood_tag: string
+          note_text: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          expires_at?: string
+          id?: string
+          mood_tag?: string
+          note_text: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string
+          id?: string
+          mood_tag?: string
+          note_text?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "status_notes_user_id_fkey"
+            columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -1811,6 +2024,46 @@ export type Database = {
           },
         ]
       }
+      weekly_challenges: {
+        Row: {
+          created_at: string
+          description: string
+          ends_at: string
+          entries_count: number
+          hashtag: string
+          id: string
+          is_active: boolean
+          prize_gift_id: string
+          prize_label: string
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          description: string
+          ends_at?: string
+          entries_count?: number
+          hashtag: string
+          id: string
+          is_active?: boolean
+          prize_gift_id?: string
+          prize_label: string
+          title: string
+        }
+        Update: {
+          created_at?: string
+          description?: string
+          ends_at?: string
+          entries_count?: number
+          hashtag?: string
+          id?: string
+          is_active?: boolean
+          prize_gift_id?: string
+          prize_label?: string
+          title?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -2018,6 +2271,7 @@ export type Database = {
         Args: { p_thread_id: string; p_user_id: string }
         Returns: boolean
       }
+      record_daily_checkin: { Args: Record<PropertyKey, never>; Returns: Json }
       record_verified_ad_view: {
         Args: {
           p_attention_signals?: Json
@@ -2061,6 +2315,10 @@ export type Database = {
         Returns: Json
       }
       unlock_star_message: { Args: { p_message_id: string }; Returns: Json }
+      vote_in_poll: {
+        Args: { p_option_index: number; p_poll_id: string }
+        Returns: Json
+      }
     }
     Enums: {
       [_ in never]: never

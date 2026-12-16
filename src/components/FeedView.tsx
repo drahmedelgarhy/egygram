@@ -1,14 +1,26 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { AttentionProof } from '../services/financeService';
-import type { FeedMood, PostItem, ReportReason, StoryItem } from '../types/social';
+import {
+  SAVED_COLLECTIONS,
+  type FeedMood,
+  type PostItem,
+  type ReportReason,
+  type StoryItem,
+} from '../types/social';
 import { Gift3DArtwork, Star3D } from './Gift3DVisual';
 import {
+  BookOpenIcon,
   BookmarkIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CloseIcon,
   CommentIcon,
   FlagIcon,
   HeartIcon,
   MoreDotsIcon,
   PageFlagIcon,
+  PollIcon,
+  RepostIcon,
   ShareIcon,
   VerifiedBadge,
 } from './Icons';
@@ -20,13 +32,16 @@ interface FeedViewProps {
   onMoodChange: (m: FeedMood) => void;
   onOpenStory: (story: StoryItem) => void;
   onToggleLike: (postId: string) => void;
-  onToggleSave: (postId: string) => void;
+  onToggleSave: (postId: string, collectionName?: string) => void;
   onAddComment: (postId: string, text: string, parentCommentId?: string) => void;
   onClaimAdReward: (postId: string, attentionProof?: AttentionProof) => void;
   onSubmitAdLead?: (
     post: PostItem,
     payload: { leadName: string; leadPhone: string; leadEmail: string; leadNote: string }
   ) => Promise<boolean> | void;
+  onVotePoll?: (postId: string, optionIndex: number) => void;
+  onToggleRepost?: (postId: string) => void;
+  onQuotePost?: (post: PostItem, quoteText: string) => void;
   onOpenGiftModal: (targetName: string, postId?: string) => void;
   onReportPost?: (post: PostItem, reason: ReportReason, details: string) => void;
   hasMorePosts?: boolean;
@@ -265,6 +280,9 @@ export const FeedView: React.FC<FeedViewProps> = ({
   onAddComment,
   onClaimAdReward,
   onSubmitAdLead,
+  onVotePoll,
+  onToggleRepost,
+  onQuotePost,
   onOpenGiftModal,
   onReportPost,
   hasMorePosts = false,
@@ -275,6 +293,11 @@ export const FeedView: React.FC<FeedViewProps> = ({
   const [replyTarget, setReplyTarget] = useState<
     Record<string, { id: string; author: string } | undefined>
   >({});
+  const [carouselIdx, setCarouselIdx] = useState<Record<string, number>>({});
+  const [repostMenuPostId, setRepostMenuPostId] = useState<string | null>(null);
+  const [quoteDrafts, setQuoteDrafts] = useState<Record<string, string>>({});
+  const [collectionMenuPostId, setCollectionMenuPostId] = useState<string | null>(null);
+  const [readModePost, setReadModePost] = useState<PostItem | null>(null);
   const [reportMenuPostId, setReportMenuPostId] = useState<string | null>(null);
   const [reportReason, setReportReason] = useState<ReportReason>('spam');
   const [reportDetails, setReportDetails] = useState('');
@@ -439,12 +462,149 @@ export const FeedView: React.FC<FeedViewProps> = ({
             <div className="post-text-card-featured">{post.text}</div>
           )}
 
-          {/* Photo / Ad Media */}
-          {post.image && (
-            <div className="post-media-wrap">
-              <img src={post.image} alt={post.authorName} className="post-media-img" />
+          {/* Read Mode trigger for long posts */}
+          {post.text.length >= 140 && (
+            <div style={{ padding: '0 14px 8px', display: 'flex', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className="read-mode-pill-btn"
+                onClick={() => setReadModePost(post)}
+              >
+                <BookOpenIcon size={13} />
+                <span>وضع القراءة المريح</span>
+              </button>
             </div>
           )}
+
+          {/* Quoted Post Card (Threads Quote Style) */}
+          {post.quotedPost && (
+            <div className="quoted-post-card">
+              <div className="quoted-post-head">
+                <img
+                  src={post.quotedPost.authorAvatar}
+                  alt={post.quotedPost.authorName}
+                  className="avatar-circle"
+                  width={20}
+                  height={20}
+                  style={{ width: 20, height: 20 }}
+                />
+                <strong>{post.quotedPost.authorName}</strong>
+                {post.quotedPost.authorVerified && <VerifiedBadge size={12} />}
+                <span dir="ltr" style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                  @{post.quotedPost.authorHandle}
+                </span>
+                <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>· {post.quotedPost.timeAgo}</span>
+              </div>
+              <div className="quoted-post-body">{post.quotedPost.text}</div>
+            </div>
+          )}
+
+          {/* Multi-Photo Carousel OR Single Media */}
+          {(() => {
+            const mediaList =
+              post.images && post.images.length > 0
+                ? post.images
+                : post.image
+                  ? [post.image]
+                  : [];
+            if (mediaList.length === 0) return null;
+            const curSlide = Math.min(carouselIdx[post.id] || 0, mediaList.length - 1);
+            return (
+              <div className="post-media-wrap post-carousel-wrap">
+                <img
+                  src={mediaList[curSlide]}
+                  alt={post.authorName}
+                  className="post-media-img"
+                />
+                {mediaList.length > 1 && (
+                  <>
+                    <span className="post-carousel-counter tabular-nums" dir="ltr">
+                      {curSlide + 1} / {mediaList.length}
+                    </span>
+                    {curSlide > 0 && (
+                      <button
+                        type="button"
+                        className="post-carousel-nav is-prev"
+                        aria-label="الصورة السابقة"
+                        onClick={() =>
+                          setCarouselIdx((prev) => ({ ...prev, [post.id]: curSlide - 1 }))
+                        }
+                      >
+                        <ChevronRightIcon size={16} />
+                      </button>
+                    )}
+                    {curSlide < mediaList.length - 1 && (
+                      <button
+                        type="button"
+                        className="post-carousel-nav is-next"
+                        aria-label="الصورة التالية"
+                        onClick={() =>
+                          setCarouselIdx((prev) => ({ ...prev, [post.id]: curSlide + 1 }))
+                        }
+                      >
+                        <ChevronLeftIcon size={16} />
+                      </button>
+                    )}
+                    <div className="post-carousel-dots">
+                      {mediaList.map((_, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          aria-label={`شريحة ${idx + 1}`}
+                          className={`post-carousel-dot ${idx === curSlide ? 'is-active' : ''}`}
+                          onClick={() =>
+                            setCarouselIdx((prev) => ({ ...prev, [post.id]: idx }))
+                          }
+                        />
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* Interactive Poll Card */}
+          {post.poll && (() => {
+            const totalVotes = post.poll.options.reduce((acc, o) => acc + o.votes, 0);
+            const hasVoted = typeof post.poll.votedIndex === 'number';
+            return (
+              <div className="poll-card-box">
+                <div className="poll-card-question">
+                  <PollIcon size={15} />
+                  <span>{post.poll.question}</span>
+                </div>
+                <div className="poll-options-list">
+                  {post.poll.options.map((opt, optIdx) => {
+                    const pct =
+                      totalVotes > 0 ? Math.round((opt.votes / totalVotes) * 100) : 0;
+                    const picked = post.poll?.votedIndex === optIdx;
+                    return (
+                      <button
+                        key={optIdx}
+                        type="button"
+                        className={`poll-option-btn ${picked ? 'is-voted' : ''}`}
+                        onClick={() => onVotePoll?.(post.id, optIdx)}
+                      >
+                        <span
+                          className="poll-option-fill"
+                          style={{ width: hasVoted ? `${pct}%` : '0%' }}
+                        />
+                        <span className="poll-option-label">{opt.label}</span>
+                        {hasVoted && (
+                          <span className="poll-option-pct tabular-nums">{pct}%</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="poll-card-meta tabular-nums">
+                  <span>{totalVotes.toLocaleString('en-US')} صوت</span>
+                  {post.poll.endsAtLabel && <span>· {post.poll.endsAtLabel}</span>}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Native Ad CTA + Anti-Bot Proof-of-Attention + Instant Lead Form */}
           {post.kind === 'ad' && post.adConfig && (
@@ -481,6 +641,69 @@ export const FeedView: React.FC<FeedViewProps> = ({
                 </span>
               </button>
 
+              <div style={{ position: 'relative' }}>
+                <button
+                  type="button"
+                  className={`post-action-btn ${post.repostedByMe ? 'is-liked' : ''}`}
+                  style={post.repostedByMe ? { color: 'var(--accent-green)' } : undefined}
+                  aria-label="إعادة نشر أو اقتباس"
+                  onClick={() =>
+                    setRepostMenuPostId((cur) => (cur === post.id ? null : post.id))
+                  }
+                >
+                  <RepostIcon size={20} active={post.repostedByMe} />
+                  {(post.repostsCount ?? 0) > 0 && (
+                    <span className="tabular-nums">{(post.repostsCount ?? 0).toLocaleString('en-US')}</span>
+                  )}
+                </button>
+
+                {repostMenuPostId === post.id && (
+                  <div className="repost-popover">
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      style={{ width: '100%', justifyContent: 'flex-start', fontSize: 12.5 }}
+                      onClick={() => {
+                        onToggleRepost?.(post.id);
+                        setRepostMenuPostId(null);
+                      }}
+                    >
+                      <RepostIcon size={15} active={post.repostedByMe} />
+                      <span>{post.repostedByMe ? 'إلغاء إعادة النشر' : 'إعادة نشر سريعة (Repost)'}</span>
+                    </button>
+                    {onQuotePost && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
+                        <input
+                          type="text"
+                          className="form-input"
+                          style={{ padding: '6px 9px', fontSize: 12 }}
+                          placeholder="أضف تعليقك للاقتباس (Quote)..."
+                          value={quoteDrafts[post.id] || ''}
+                          onChange={(e) =>
+                            setQuoteDrafts((prev) => ({ ...prev, [post.id]: e.target.value }))
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          style={{ padding: '5px 10px', fontSize: 12 }}
+                          disabled={!(quoteDrafts[post.id] || '').trim()}
+                          onClick={() => {
+                            const txt = (quoteDrafts[post.id] || '').trim();
+                            if (!txt) return;
+                            onQuotePost(post, txt);
+                            setQuoteDrafts((prev) => ({ ...prev, [post.id]: '' }));
+                            setRepostMenuPostId(null);
+                          }}
+                        >
+                          نشر مع اقتباس
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
               <button className="post-action-btn" aria-label="مشاركة">
                 <ShareIcon size={20} />
               </button>
@@ -500,13 +723,40 @@ export const FeedView: React.FC<FeedViewProps> = ({
               </button>
             </div>
 
-            <button
-              className="post-action-btn"
-              onClick={() => onToggleSave(post.id)}
-              aria-label="حفظ"
-            >
-              <BookmarkIcon size={21} active={post.savedByMe} />
-            </button>
+            <div style={{ position: 'relative' }}>
+              <button
+                className="post-action-btn"
+                onClick={() => {
+                  onToggleSave(post.id);
+                  setCollectionMenuPostId((cur) => (cur === post.id ? null : post.id));
+                }}
+                aria-label="حفظ في المجلدات"
+                title={post.savedCollection ? `محفوظ في: ${post.savedCollection}` : 'حفظ في المجلدات'}
+              >
+                <BookmarkIcon size={21} active={post.savedByMe} />
+              </button>
+
+              {collectionMenuPostId === post.id && (
+                <div className="save-collections-popover">
+                  <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                    حفظ في مجلد:
+                  </div>
+                  {SAVED_COLLECTIONS.map((col) => (
+                    <button
+                      key={col}
+                      type="button"
+                      className={`save-col-item ${post.savedCollection === col ? 'is-selected' : ''}`}
+                      onClick={() => {
+                        onToggleSave(post.id, col);
+                        setCollectionMenuPostId(null);
+                      }}
+                    >
+                      {col}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Caption & Comments */}
@@ -631,6 +881,53 @@ export const FeedView: React.FC<FeedViewProps> = ({
           >
             {loadingMorePosts ? 'جاري تحميل المزيد...' : 'عرض المزيد من المنشورات'}
           </button>
+        </div>
+      )}
+
+      {/* Distraction-Free Read Mode Modal */}
+      {readModePost && (
+        <div
+          className="modal-backdrop"
+          onClick={() => setReadModePost(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="وضع القراءة المريح"
+        >
+          <div className="modal-card read-mode-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <img
+                  src={readModePost.authorAvatar}
+                  alt={readModePost.authorName}
+                  className="avatar-circle"
+                  width={36}
+                  height={36}
+                />
+                <div>
+                  <strong style={{ fontSize: 15, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    {readModePost.authorName}
+                    {readModePost.authorVerified && <VerifiedBadge size={14} />}
+                  </strong>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                    وضع القراءة المريح · {readModePost.timeAgo}
+                  </div>
+                </div>
+              </div>
+              <button type="button" className="icon-btn" onClick={() => setReadModePost(null)}>
+                <CloseIcon size={18} />
+              </button>
+            </div>
+            <div className="modal-body read-mode-body">
+              <p className="read-mode-text">{readModePost.text}</p>
+              {readModePost.image && (
+                <img
+                  src={readModePost.image}
+                  alt={readModePost.authorName}
+                  style={{ width: '100%', borderRadius: 12, marginTop: 14, maxHeight: 380, objectFit: 'cover' }}
+                />
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>

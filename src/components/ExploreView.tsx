@@ -1,6 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { TRENDING_HASHTAGS } from '../data/mockData';
-import type { ChatThread, DiscoverPerson, Identity, PostItem, ReelItem } from '../types/social';
+import type {
+  ChatThread,
+  DiscoverPerson,
+  Identity,
+  PostItem,
+  ReelItem,
+  WeeklyChallengeItem,
+} from '../types/social';
+import { Gift3DArtwork } from './Gift3DVisual';
 import {
   EyeIcon,
   HashtagIcon,
@@ -8,6 +16,7 @@ import {
   PageFlagIcon,
   ReelsIcon,
   SearchIcon,
+  TrophyIcon,
   UsersIcon,
   VerifiedBadge,
 } from './Icons';
@@ -20,6 +29,8 @@ interface ExploreViewProps {
   identities: Identity[];
   threads: ChatThread[];
   people: DiscoverPerson[];
+  challenges?: WeeklyChallengeItem[];
+  onJoinChallenge?: (hashtag: string) => void;
   onToggleFollowPerson: (personId: string) => void;
   onOpenThread: (threadId: string) => void;
   onOpenProfileIdentity: (identityId: string) => void;
@@ -38,6 +49,8 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
   identities,
   threads,
   people,
+  challenges = [],
+  onJoinChallenge,
   onToggleFollowPerson,
   onOpenThread,
   onOpenProfileIdentity,
@@ -124,6 +137,49 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
           ))}
         </div>
       </div>
+
+      {/* Weekly Community Challenges */}
+      {challenges.length > 0 && filter === 'الكل' && (
+        <div className="rail-card">
+          <div className="rail-header">
+            <span className="rail-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <TrophyIcon size={16} />
+              <span>التحديات الأسبوعية للمجتمع (Weekly Challenges)</span>
+            </span>
+          </div>
+          <div className="challenges-grid">
+            {challenges.map((ch) => (
+              <div key={ch.id} className="challenge-card">
+                <Gift3DArtwork giftId={ch.prizeGiftId} size={56} animated />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <strong style={{ fontSize: 14 }}>{ch.title}</strong>
+                    <span className="pill-badge" style={{ color: 'var(--accent-blue)' }}>{ch.hashtag}</span>
+                  </div>
+                  <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', margin: '4px 0 8px', lineHeight: 1.45 }}>
+                    {ch.description}
+                  </p>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                    <span style={{ fontSize: 12, color: 'var(--accent-gold)', fontWeight: 700 }} className="tabular-nums">
+                      الجائزة: {ch.prizeLabel} · {ch.entriesCount} مشاركة · {ch.endsLabel}
+                    </span>
+                    {onJoinChallenge && (
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        style={{ padding: '5px 12px', fontSize: 12 }}
+                        onClick={() => onJoinChallenge(ch.hashtag)}
+                      >
+                        شارك الآن
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Trending Hashtags */}
       {showSection('هاشتاجات') && filteredHashtags.length > 0 && (

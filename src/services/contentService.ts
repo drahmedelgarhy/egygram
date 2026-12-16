@@ -6,6 +6,8 @@ import type {
   Identity,
   PostComment,
   PostItem,
+  PostPoll,
+  QuotedPostPreview,
   ReelItem,
   StoryItem,
 } from '../types/social';
@@ -180,6 +182,99 @@ export async function fetchRankedPostsPage(params: {
     }
   }
 
+  // Hydrate v4 retention fields (Polls, Reposts, Quoted Posts, Saved Collections)
+  const postMetaMap = new Map<string, { repostsCount: number; quotedPostId: string | null }>();
+  const pollMap = new Map<string, PostPoll>();
+  const myRepostedSet = new Set<string>();
+  const mySaveCollectionMap = new Map<string, string>();
+  const quotedMap = new Map<string, QuotedPostPreview>();
+
+  if (postIds.length > 0) {
+    const [{ data: metaRows }, { data: pollRows }, { data: authState }] = await Promise.all([
+      supabase.from('posts').select('id, reposts_count, quoted_post_id').in('id', postIds),
+      supabase.from('post_polls').select('id, post_id, question, options').in('post_id', postIds),
+      supabase.auth.getUser(),
+    ]);
+
+    for (const m of metaRows || []) {
+      postMetaMap.set(m.id, { repostsCount: m.reposts_count ?? 0, quotedPostId: m.quoted_post_id });
+    }
+
+    const pollIds: string[] = [];
+    for (const pl of pollRows || []) {
+      pollIds.push(pl.id);
+      const rawOpts = Array.isArray(pl.options)
+        ? (pl.options as { label?: string; votes?: number }[])
+        : [];
+      pollMap.set(pl.post_id, {
+        id: pl.id,
+        question: pl.question,
+        options: rawOpts.map((o) => ({
+          label: String(o.label || ''),
+          votes: Number(o.votes || 0),
+        })),
+        endsAtLabel: 'تصويت نشط',
+      });
+    }
+
+    const uid = authState.user?.id;
+    if (uid) {
+      const [{ data: repRows }, { data: saveRows }, voteRes] = await Promise.all([
+        supabase.from('post_reposts').select('post_id').eq('user_id', uid).in('post_id', postIds),
+        supabase.from('post_saves').select('post_id, collection_name').eq('user_id', uid).in('post_id', postIds),
+        pollIds.length > 0
+          ? supabase.from('post_poll_votes').select('poll_id, option_index').eq('user_id', uid).in('poll_id', pollIds)
+          : Promise.resolve({ data: [] as { poll_id: string; option_index: number }[] }),
+      ]);
+
+      for (const r of repRows || []) myRepostedSet.add(r.post_id);
+      for (const s of saveRows || []) mySaveCollectionMap.set(s.post_id, s.collection_name);
+      for (const vt of voteRes.data || []) {
+        for (const pObj of pollMap.values()) {
+          if (pObj.id === vt.poll_id) pObj.votedIndex = vt.option_index;
+        }
+      }
+    }
+
+    const quotedIds = Array.from(
+      new Set(
+        (metaRows || [])
+          .map((m) => m.quoted_post_id)
+          .filter((qid): qid is string => Boolean(qid))
+      )
+    );
+    if (quotedIds.length > 0) {
+      const { data: qPosts } = await supabase
+        .from('posts')
+        .select('id, author_type, author_id, author_user_id, body, media_urls, created_at')
+        .in('id', quotedIds);
+
+      const qProfIds = Array.from(new Set((qPosts || []).map((q) => q.author_user_id)));
+      const qProfMap = new Map<string, { full_name: string; handle: string; avatar_url: string | null; verified: boolean }>();
+      if (qProfIds.length > 0) {
+        const { data: profs } = await supabase
+          .from('profiles')
+          .select('id, full_name, handle, avatar_url, verified')
+          .in('id', qProfIds);
+        for (const pr of profs || []) qProfMap.set(pr.id, pr);
+      }
+
+      for (const qp of qPosts || []) {
+        const pr = qProfMap.get(qp.author_user_id);
+        quotedMap.set(qp.id, {
+          id: qp.id,
+          authorName: pr?.full_name || 'عضو إيجي غرام',
+          authorHandle: pr?.handle || 'member',
+          authorAvatar: pr?.avatar_url || MEDIA.avatarAhmed,
+          authorVerified: Boolean(pr?.verified),
+          text: qp.body,
+          image: qp.media_urls?.[0] || undefined,
+          timeAgo: formatTimeAgo(qp.created_at),
+        });
+      }
+    }
+  }
+
   const posts: PostItem[] = pageRows.map((row) => {
     const moodTags: FeedMood[] = ['all'];
     if (row.kind === 'text') moodTags.push('text');
@@ -189,6 +284,7 @@ export async function fetchRankedPostsPage(params: {
 
     const fallbackAvatar = row.author_type === 'page' ? MEDIA.postDesk : MEDIA.avatarAhmed;
     const campCfg = row.campaign_id ? campaignMap.get(row.campaign_id) : undefined;
+    const meta = postMetaMap.get(row.id);
 
     return {
       id: row.id,
@@ -206,9 +302,15 @@ export async function fetchRankedPostsPage(params: {
       timeAgo: formatTimeAgo(row.created_at),
       text: row.body,
       image: row.media_urls[0] || undefined,
+      images: row.media_urls.length > 0 ? row.media_urls : undefined,
       likes: row.likes_count,
       likedByMe: row.liked_by_me,
       savedByMe: row.saved_by_me,
+      savedCollection: mySaveCollectionMap.get(row.id),
+      repostsCount: meta?.repostsCount ?? 0,
+      repostedByMe: myRepostedSet.has(row.id),
+      quotedPost: meta?.quotedPostId ? quotedMap.get(meta.quotedPostId) : undefined,
+      poll: pollMap.get(row.id),
       giftsReceivedStars: row.gifts_stars_total,
       comments: commentsByPost.get(row.id) || [],
       isCloud: true,
@@ -235,13 +337,20 @@ export async function createCloudPost(payload: {
   userId: string;
   text: string;
   image?: string;
+  mediaUrls?: string[];
+  quotedPostId?: string;
   location?: string;
 }): Promise<{ post?: PostItem; error?: string }> {
   if (!supabase) return { error: 'الربط السحابي غير مفعّل.' };
 
   const authorType = payload.activeIdentity.kind === 'page' ? 'page' : 'profile';
-  const mediaUrls = payload.image ? [payload.image] : [];
-  const kind = payload.image ? 'photo' : 'text';
+  const mediaUrls =
+    payload.mediaUrls && payload.mediaUrls.length > 0
+      ? payload.mediaUrls
+      : payload.image
+        ? [payload.image]
+        : [];
+  const kind = mediaUrls.length > 0 ? 'photo' : 'text';
 
   const { data, error } = await supabase
     .from('posts')
@@ -252,6 +361,7 @@ export async function createCloudPost(payload: {
       kind,
       body: payload.text.trim(),
       media_urls: mediaUrls,
+      quoted_post_id: payload.quotedPostId || null,
       location: payload.location || null,
     })
     .select('*')
@@ -281,9 +391,12 @@ export async function createCloudPost(payload: {
       timeAgo: 'الآن',
       text: data.body,
       image: data.media_urls[0] || undefined,
+      images: data.media_urls.length > 0 ? data.media_urls : undefined,
       likes: data.likes_count,
       likedByMe: false,
       savedByMe: false,
+      repostsCount: 0,
+      repostedByMe: false,
       giftsReceivedStars: data.gifts_stars_total,
       comments: [],
       isCloud: true,

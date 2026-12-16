@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import type { ChatThread, ThreadKind } from '../types/social';
+import type { ChatThread, StatusNoteItem, ThreadKind } from '../types/social';
 import {
   ChevronRightIcon,
   EyeIcon,
@@ -38,6 +38,8 @@ interface MessagesViewProps {
   onTyping?: () => void;
   onStartDirectChat?: (handle: string) => Promise<void> | void;
   onJoinThread?: (threadId: string) => void;
+  statusNotes?: StatusNoteItem[];
+  onPublishStatusNote?: (noteText: string) => void;
 }
 
 export const MessagesView: React.FC<MessagesViewProps> = ({
@@ -55,6 +57,8 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
   onTyping,
   onStartDirectChat,
   onJoinThread,
+  statusNotes = [],
+  onPublishStatusNote,
 }) => {
   const [folder, setFolder] = useState<'all' | ThreadKind>('all');
   const [mobilePane, setMobilePane] = useState<'list' | 'chat'>('list');
@@ -62,6 +66,8 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
   const [draft, setDraft] = useState('');
   const [showDmForm, setShowDmForm] = useState(false);
   const [dmHandle, setDmHandle] = useState('');
+  const [noteComposerOpen, setNoteComposerOpen] = useState(false);
+  const [noteDraft, setNoteDraft] = useState('');
   const [lockEnabled, setLockEnabled] = useState(false);
   const [starsCost, setStarsCost] = useState(25);
   const [secretBody, setSecretBody] = useState('');
@@ -171,6 +177,68 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
             </button>
           </form>
         )}
+
+        {/* 24h Status Notes Tray (Instagram Notes style) */}
+        <div className="notes-tray-wrap" aria-label="الملاحظات السريعة 24 ساعة">
+          <div className="notes-tray-header">
+            <span>ملاحظات الأصدقاء (24 ساعة)</span>
+            {onPublishStatusNote && (
+              <button
+                type="button"
+                className="notes-add-btn"
+                onClick={() => setNoteComposerOpen((o) => !o)}
+              >
+                {noteComposerOpen ? 'إغلاق' : '+ ملاحظتك'}
+              </button>
+            )}
+          </div>
+
+          {noteComposerOpen && onPublishStatusNote && (
+            <form
+              className="notes-composer-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!noteDraft.trim()) return;
+                onPublishStatusNote(noteDraft.trim());
+                setNoteDraft('');
+                setNoteComposerOpen(false);
+              }}
+            >
+              <input
+                type="text"
+                maxLength={80}
+                className="form-input"
+                style={{ padding: '5px 9px', fontSize: 12 }}
+                placeholder="بماذا تفكر الآن؟ (80 حرفاً)"
+                value={noteDraft}
+                onChange={(e) => setNoteDraft(e.target.value)}
+                required
+              />
+              <button type="submit" className="btn-primary" style={{ padding: '5px 10px', fontSize: 12 }}>
+                نشر
+              </button>
+            </form>
+          )}
+
+          {statusNotes.length > 0 && (
+            <div className="notes-tray-scroll">
+              {statusNotes.map((n) => (
+                <div key={n.id} className="status-note-card" title={`${n.authorName}: ${n.noteText}`}>
+                  <div className="status-note-bubble">{n.noteText}</div>
+                  <img
+                    src={n.authorAvatar}
+                    alt={n.authorName}
+                    className="avatar-circle"
+                    width={36}
+                    height={36}
+                    style={{ width: 36, height: 36 }}
+                  />
+                  <span className="status-note-name">{n.authorName.split(' ')[0]}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
 
         {/* Folder Filter Tabs */}
         <div className="folder-tabs">

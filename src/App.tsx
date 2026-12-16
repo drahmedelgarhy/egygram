@@ -45,12 +45,15 @@ import {
   DISCOVER_PEOPLE,
   GIFT_CATALOG,
   INITIAL_CAMPAIGNS,
+  INITIAL_CHALLENGES,
   INITIAL_IDENTITIES,
   INITIAL_LEDGER,
   INITIAL_NOTIFICATIONS,
   INITIAL_PAGE_MEMBERS,
   INITIAL_POSTS,
   INITIAL_REELS,
+  INITIAL_SHOP_ITEMS,
+  INITIAL_STATUS_NOTES,
   INITIAL_STORIES,
   INITIAL_THREADS,
 } from './data/mockData';
@@ -135,6 +138,18 @@ import {
 import type { AttentionProof } from './services/financeService';
 import { uploadToCloudStorage } from './services/storageService';
 import type { StorageBucket } from './services/storageService';
+import {
+  createCloudPageShopItem,
+  createCloudPoll,
+  fetchActiveChallenges,
+  fetchActiveStatusNotes,
+  fetchCloudPageShopItems,
+  recordCloudDailyCheckin,
+  toggleCloudRepost,
+  updateCloudSaveCollection,
+  upsertCloudStatusNote,
+  voteCloudPoll,
+} from './services/retentionService';
 import type {
   AdCampaign,
   AdLeadItem,
@@ -149,6 +164,7 @@ import type {
   NotificationItem,
   PageMember,
   PageRole,
+  PageShopItem,
   PaymentOrderItem,
   PaymentProvider,
   PayoutRail,
@@ -158,9 +174,11 @@ import type {
   PostItem,
   ReelItem,
   ReportReason,
+  StatusNoteItem,
   StoryItem,
   UserSettings,
   VerificationRequestItem,
+  WeeklyChallengeItem,
 } from './types/social';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -168,7 +186,7 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
-const STORAGE_KEY = 'egygram_v3_launch_state_v1';
+const STORAGE_KEY = 'egygram_v4_super_state_v1';
 
 function formatMicroCash(usd: number): string {
   if (usd <= 0) return '0.00';
@@ -284,6 +302,9 @@ export function App() {
   ]);
   const [giftCatalog, setGiftCatalog] = useState<GiftItem[]>(GIFT_CATALOG);
   const [adLeads, setAdLeads] = useState<AdLeadItem[]>([]);
+  const [statusNotes, setStatusNotes] = useState<StatusNoteItem[]>(INITIAL_STATUS_NOTES);
+  const [shopItems, setShopItems] = useState<PageShopItem[]>(INITIAL_SHOP_ITEMS);
+  const [challenges, setChallenges] = useState<WeeklyChallengeItem[]>(INITIAL_CHALLENGES);
   const [payoutRequests, setPayoutRequests] = useState<PayoutRequestItem[]>([]);
   const [paymentOrders, setPaymentOrders] = useState<PaymentOrderItem[]>([]);
   const [localReports, setLocalReports] = useState<ContentReportItem[]>([]);
@@ -302,7 +323,11 @@ export function App() {
   const returnToAdminRef = useRef<boolean>(false);
 
   const [brandModalOpen, setBrandModalOpen] = useState<boolean>(false);
-  const [createModalState, setCreateModalState] = useState<{ open: boolean; mode: CreateMode }>({
+  const [createModalState, setCreateModalState] = useState<{
+    open: boolean;
+    mode: CreateMode;
+    initialText?: string;
+  }>({
     open: false,
     mode: 'post',
   });
@@ -332,6 +357,21 @@ export function App() {
     if (workspace.ledger.length > 0) {
       setLedger(workspace.ledger);
     }
+    void recordCloudDailyCheckin().then((checkin) => {
+      if (checkin.streakDays || checkin.badges) {
+        setIdentities((prev) =>
+          prev.map((idn) =>
+            idn.kind === 'personal'
+              ? {
+                  ...idn,
+                  streakDays: checkin.streakDays ?? idn.streakDays,
+                  badges: checkin.badges ?? idn.badges,
+                }
+              : idn
+          )
+        );
+      }
+    });
     setIsAuthenticated(true);
   }, []);
 
@@ -439,7 +479,27 @@ export function App() {
         void fetchMyAdLeads().then((leadsList) => {
           if (active) setAdLeads(leadsList);
         });
+        void fetchActiveStatusNotes(cloudUserId).then((notesList) => {
+          if (active && notesList.length > 0) {
+            setStatusNotes([
+              ...notesList,
+              ...INITIAL_STATUS_NOTES.filter(
+                (demoN) => !notesList.some((cN) => cN.authorHandle === demoN.authorHandle)
+              ),
+            ]);
+          }
+        });
       }
+      void fetchCloudPageShopItems().then((shopList) => {
+        if (active && shopList.length > 0) {
+          setShopItems([...shopList, ...INITIAL_SHOP_ITEMS]);
+        }
+      });
+      void fetchActiveChallenges().then((chList) => {
+        if (active && chList.length > 0) {
+          setChallenges(chList);
+        }
+      });
     });
 
     return () => {
@@ -512,7 +572,27 @@ export function App() {
         void fetchMyAdLeads().then((leadsList) => {
           if (active) setAdLeads(leadsList);
         });
+        void fetchActiveStatusNotes(cloudUserId).then((notesList) => {
+          if (active && notesList.length > 0) {
+            setStatusNotes([
+              ...notesList,
+              ...INITIAL_STATUS_NOTES.filter(
+                (demoN) => !notesList.some((cN) => cN.authorHandle === demoN.authorHandle)
+              ),
+            ]);
+          }
+        });
       }
+      void fetchCloudPageShopItems().then((shopList) => {
+        if (active && shopList.length > 0) {
+          setShopItems([...shopList, ...INITIAL_SHOP_ITEMS]);
+        }
+      });
+      void fetchActiveChallenges().then((chList) => {
+        if (active && chList.length > 0) {
+          setChallenges(chList);
+        }
+      });
     });
 
     return () => {
@@ -992,25 +1072,284 @@ export function App() {
     }
   };
 
-  const handleToggleSavePost = (postId: string) => {
+  const handleToggleSavePost = (postId: string, collectionName?: string) => {
     const target = posts.find((p) => p.id === postId);
     if (!target) return;
     const prevSaved = target.savedByMe;
+    const nextSaved = collectionName ? true : !prevSaved;
+    const nextCol = collectionName || target.savedCollection || 'العناصر المحفوظة';
 
     setPosts((prev) =>
-      prev.map((p) => (p.id === postId ? { ...p, savedByMe: !prevSaved } : p))
+      prev.map((p) =>
+        p.id === postId ? { ...p, savedByMe: nextSaved, savedCollection: nextCol } : p
+      )
+    );
+    if (collectionName) {
+      showToast(`تم الحفظ في مجلد "${nextCol}"`);
+    }
+
+    if (isCloudSession && cloudUserId && target.isCloud) {
+      if (collectionName) {
+        void updateCloudSaveCollection(postId, cloudUserId, nextCol).then((res) => {
+          if (res.error) showToast(res.error);
+        });
+      } else {
+        void toggleCloudPostSave(postId, cloudUserId, prevSaved).then((res) => {
+          if (res.error) {
+            setPosts((prev) =>
+              prev.map((p) => (p.id === postId ? { ...p, savedByMe: prevSaved } : p))
+            );
+            showToast(res.error);
+          }
+        });
+      }
+    }
+  };
+
+  const handleVotePoll = async (postId: string, optionIndex: number) => {
+    const target = posts.find((p) => p.id === postId);
+    if (!target?.poll) return;
+    const pollId = target.poll.id;
+    const prevIdx = target.poll.votedIndex;
+
+    if (prevIdx === optionIndex) return;
+
+    setPosts((prev) =>
+      prev.map((p) => {
+        if (p.id !== postId || !p.poll) return p;
+        const nextOptions = p.poll.options.map((opt, i) => ({
+          ...opt,
+          votes:
+            i === optionIndex
+              ? opt.votes + 1
+              : i === prevIdx
+                ? Math.max(0, opt.votes - 1)
+                : opt.votes,
+        }));
+        return { ...p, poll: { ...p.poll, options: nextOptions, votedIndex: optionIndex } };
+      })
     );
 
     if (isCloudSession && cloudUserId && target.isCloud) {
-      void toggleCloudPostSave(postId, cloudUserId, prevSaved).then((res) => {
-        if (res.error) {
-          setPosts((prev) =>
-            prev.map((p) => (p.id === postId ? { ...p, savedByMe: prevSaved } : p))
-          );
-          showToast(res.error);
-        }
-      });
+      const res = await voteCloudPoll(pollId, optionIndex);
+      if (res.error) {
+        showToast(res.error);
+      } else if (res.options) {
+        setPosts((prev) =>
+          prev.map((p) =>
+            p.id === postId && p.poll
+              ? { ...p, poll: { ...p.poll, options: res.options!, votedIndex: res.votedIndex } }
+              : p
+          )
+        );
+      }
     }
+  };
+
+  const handleToggleRepost = (postId: string) => {
+    const target = posts.find((p) => p.id === postId);
+    if (!target) return;
+    const prevReposted = Boolean(target.repostedByMe);
+    const delta = prevReposted ? -1 : 1;
+
+    setPosts((prev) =>
+      prev.map((p) =>
+        p.id === postId
+          ? {
+              ...p,
+              repostedByMe: !prevReposted,
+              repostsCount: Math.max(0, (p.repostsCount ?? 0) + delta),
+            }
+          : p
+      )
+    );
+    showToast(prevReposted ? 'تم إلغاء إعادة النشر' : 'تمت إعادة نشر المنشور في خلاصة متابعيك');
+
+    if (isCloudSession && cloudUserId && target.isCloud) {
+      void toggleCloudRepost(postId, cloudUserId, prevReposted);
+    }
+  };
+
+  const handleQuotePost = async (quotedTarget: PostItem, quoteText: string) => {
+    const cleanQuote = quoteText.trim();
+    if (!cleanQuote) return;
+
+    if (isCloudSession && cloudUserId) {
+      const res = await createCloudPost({
+        activeIdentity,
+        userId: cloudUserId,
+        text: cleanQuote,
+        quotedPostId: quotedTarget.isCloud ? quotedTarget.id : undefined,
+      });
+      if (res.post) {
+        const hydrated: PostItem = {
+          ...res.post,
+          quotedPost: {
+            id: quotedTarget.id,
+            authorName: quotedTarget.authorName,
+            authorHandle: quotedTarget.authorHandle,
+            authorAvatar: quotedTarget.authorAvatar,
+            authorVerified: quotedTarget.authorVerified,
+            text: quotedTarget.text,
+            image: quotedTarget.image,
+            timeAgo: quotedTarget.timeAgo,
+          },
+        };
+        setPosts((prev) => [hydrated, ...prev]);
+        showToast('تم نشر الاقتباس (Quote Post) في الخلاصة');
+        return;
+      }
+    }
+
+    const localQuoted: PostItem = {
+      id: `post-quote-${Date.now()}`,
+      authorId: activeIdentity.id,
+      authorName: activeIdentity.name,
+      authorHandle: activeIdentity.handle,
+      authorAvatar: activeIdentity.avatar,
+      authorVerified: activeIdentity.verified,
+      isPage: activeIdentity.kind === 'page',
+      pageCategory: activeIdentity.category,
+      kind: 'text',
+      moodTags: ['all', 'following', 'text'],
+      timeAgo: 'الآن',
+      text: cleanQuote,
+      quotedPost: {
+        id: quotedTarget.id,
+        authorName: quotedTarget.authorName,
+        authorHandle: quotedTarget.authorHandle,
+        authorAvatar: quotedTarget.authorAvatar,
+        authorVerified: quotedTarget.authorVerified,
+        text: quotedTarget.text,
+        image: quotedTarget.image,
+        timeAgo: quotedTarget.timeAgo,
+      },
+      likes: 1,
+      likedByMe: true,
+      savedByMe: false,
+      repostsCount: 0,
+      repostedByMe: false,
+      giftsReceivedStars: 0,
+      comments: [],
+    };
+    setPosts((prev) => [localQuoted, ...prev]);
+    showToast('تم نشر الاقتباس (Quote Post) بنجاح');
+  };
+
+  const handlePublishStatusNote = async (noteText: string) => {
+    const clean = noteText.trim();
+    if (!clean) return;
+    if (isCloudSession && cloudUserId) {
+      const res = await upsertCloudStatusNote({ userId: cloudUserId, noteText: clean });
+      if (res.error) {
+        showToast(res.error);
+        return;
+      }
+    }
+    const newNote: StatusNoteItem = {
+      id: `note-${Date.now()}`,
+      userId: activeIdentity.id,
+      authorName: activeIdentity.name,
+      authorHandle: activeIdentity.handle,
+      authorAvatar: activeIdentity.avatar,
+      noteText: clean,
+      timeAgo: 'الآن',
+      isMe: true,
+    };
+    setStatusNotes((prev) => [
+      newNote,
+      ...prev.filter((n) => !n.isMe && n.authorHandle !== activeIdentity.handle),
+    ]);
+    showToast('تم نشر ملاحظتك لمدة 24 ساعة في أعلى الرسائل');
+  };
+
+  const handleAddShopItem = async (payload: {
+    pageId: string;
+    title: string;
+    description: string;
+    priceLabel: string;
+    category: string;
+  }) => {
+    if (isCloudSession && cloudUserId) {
+      const res = await createCloudPageShopItem({
+        ...payload,
+        imageUrl: activeIdentity.avatar,
+      });
+      if (res.item) {
+        setShopItems((prev) => [res.item!, ...prev]);
+        showToast('تم إضافة المنتج إلى متجر الصفحة على السحابة');
+        return;
+      }
+      if (res.error) {
+        showToast(res.error);
+        return;
+      }
+    }
+    const localItem: PageShopItem = {
+      id: `shop-${Date.now()}`,
+      ...payload,
+      imageUrl: activeIdentity.avatar,
+    };
+    setShopItems((prev) => [localItem, ...prev]);
+    showToast('تم إضافة المنتج إلى متجر الصفحة بنجاح');
+  };
+
+  const handleInquireShopItem = (item: PageShopItem, page: Identity) => {
+    const existing = threads.find((t) => t.title.includes(page.name));
+    const inquiryMsg = `مرحباً ${page.name}، أرغب في طلب "${item.title}" (${item.priceLabel}).`;
+    if (existing) {
+      setActiveThreadId(existing.id);
+      setThreads((prev) =>
+        prev.map((t) =>
+          t.id === existing.id
+            ? {
+                ...t,
+                messages: [
+                  ...t.messages,
+                  {
+                    id: `m-shop-${Date.now()}`,
+                    senderName: activeIdentity.name,
+                    isMe: true,
+                    text: inquiryMsg,
+                    time: 'الآن',
+                  },
+                ],
+              }
+            : t
+        )
+      );
+    } else {
+      const newDm: ChatThread = {
+        id: `th-shop-${Date.now()}`,
+        kind: 'direct',
+        title: page.name,
+        subtitle: `متجر صفحة · @${page.handle}`,
+        avatar: page.avatar,
+        verified: page.verified,
+        unread: 0,
+        messages: [
+          {
+            id: `m-shop-${Date.now()}`,
+            senderName: activeIdentity.name,
+            isMe: true,
+            text: inquiryMsg,
+            time: 'الآن',
+          },
+        ],
+      };
+      setThreads((prev) => [newDm, ...prev]);
+      setActiveThreadId(newDm.id);
+    }
+    setActiveTab('messages');
+    showToast(`تم فتح محادثة مباشرة لطلب "${item.title}"`);
+  };
+
+  const handleJoinChallenge = (hashtag: string) => {
+    setCreateModalState({
+      open: true,
+      mode: 'post',
+      initialText: `${hashtag}\n`,
+    });
   };
 
   const appendCommentToList = (
@@ -1286,19 +1625,42 @@ export function App() {
   };
 
   // Creation Studio Handlers
-  const handlePublishPost = async ({ text, image }: { text: string; image?: string }) => {
+  const handlePublishPost = async ({
+    text,
+    image,
+    images,
+    poll,
+  }: {
+    text: string;
+    image?: string;
+    images?: string[];
+    poll?: { question: string; options: string[] };
+  }) => {
+    const mediaList = images && images.length > 0 ? images : image ? [image] : [];
+
     if (isCloudSession && cloudUserId) {
       const res = await createCloudPost({
         activeIdentity,
         userId: cloudUserId,
         text,
-        image,
+        image: mediaList[0],
+        mediaUrls: mediaList,
       });
       if (res.error || !res.post) {
         showToast(res.error || 'تعذر نشر المنشور على السحابة');
         return;
       }
-      const created = res.post;
+      let created = res.post;
+      if (poll) {
+        const pollRes = await createCloudPoll({
+          postId: created.id,
+          question: poll.question,
+          options: poll.options,
+        });
+        if (pollRes.poll) {
+          created = { ...created, poll: pollRes.poll };
+        }
+      }
       setPosts((prev) => [created, ...prev]);
       setIdentities((prev) =>
         prev.map((i) => (i.id === activeIdentity.id ? { ...i, postsCount: i.postsCount + 1 } : i))
@@ -1318,16 +1680,27 @@ export function App() {
       authorVerified: activeIdentity.verified,
       isPage: activeIdentity.kind === 'page',
       pageCategory: activeIdentity.category,
-      kind: image ? 'photo' : 'text',
-      moodTags: image
-        ? ['all', 'following', ...(activeIdentity.kind === 'page' ? ['pages' as const] : [])]
-        : ['all', 'following', 'text'],
+      kind: mediaList.length > 0 ? 'photo' : 'text',
+      moodTags:
+        mediaList.length > 0
+          ? ['all', 'following', ...(activeIdentity.kind === 'page' ? ['pages' as const] : [])]
+          : ['all', 'following', 'text'],
       timeAgo: 'الآن',
       text,
-      image,
+      image: mediaList[0],
+      images: mediaList.length > 0 ? mediaList : undefined,
+      poll: poll
+        ? {
+            id: `poll-${Date.now()}`,
+            question: poll.question,
+            options: poll.options.map((label) => ({ label, votes: 0 })),
+            endsAtLabel: 'مفتوح 7 أيام',
+          }
+        : undefined,
       likes: 1,
       likedByMe: true,
       savedByMe: false,
+      repostsCount: 0,
       giftsReceivedStars: 0,
       comments: [],
     };
@@ -3020,6 +3393,13 @@ export function App() {
                   onAddComment={handleAddComment}
                   onClaimAdReward={handleClaimAdReward}
                   onSubmitAdLead={handleSubmitAdLead}
+                  onVotePoll={(pId, optIdx) => {
+                    void handleVotePoll(pId, optIdx);
+                  }}
+                  onToggleRepost={handleToggleRepost}
+                  onQuotePost={(targetP, qTxt) => {
+                    void handleQuotePost(targetP, qTxt);
+                  }}
                   onOpenGiftModal={(targetName, postId) =>
                     setGiftModalState({ open: true, targetName, postId })
                   }
@@ -3169,6 +3549,8 @@ export function App() {
                 identities={identities}
                 threads={threads}
                 people={discoverPeople}
+                challenges={challenges}
+                onJoinChallenge={handleJoinChallenge}
                 onToggleFollowPerson={handleToggleFollowPerson}
                 onOpenThread={(threadId) => {
                   setActiveThreadId(threadId);
@@ -3224,6 +3606,10 @@ export function App() {
                 onJoinThread={(threadId) => {
                   void handleJoinThread(threadId);
                 }}
+                statusNotes={statusNotes}
+                onPublishStatusNote={(txt) => {
+                  void handlePublishStatusNote(txt);
+                }}
               />
             )}
 
@@ -3273,6 +3659,11 @@ export function App() {
                 reels={reels}
                 ownedGifts={ownedGifts}
                 starsBalance={starsBalance}
+                shopItems={shopItems}
+                onAddShopItem={(payload) => {
+                  void handleAddShopItem(payload);
+                }}
+                onInquireShopItem={handleInquireShopItem}
                 onOpenGiftModal={(targetName) => setGiftModalState({ open: true, targetName })}
               />
             )}
@@ -3479,11 +3870,12 @@ export function App() {
       />
 
       <CreateModal
-        key={`${createModalState.mode}-${createModalState.open}`}
+        key={`${createModalState.mode}-${createModalState.open}-${createModalState.initialText || ''}`}
         open={createModalState.open}
         initialMode={createModalState.mode}
+        initialText={createModalState.initialText}
         activeIdentity={activeIdentity}
-        onClose={() => setCreateModalState((s) => ({ ...s, open: false }))}
+        onClose={() => setCreateModalState((s) => ({ ...s, open: false, initialText: undefined }))}
         onPublishPost={handlePublishPost}
         onPublishReel={handlePublishReel}
         onPublishStory={handlePublishStory}

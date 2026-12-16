@@ -66,6 +66,8 @@ export async function fetchCloudWorkspace(userId: string): Promise<CloudWorkspac
     bio: profile.bio || 'عضو على منصة Egygram',
     socialLinks: asSocialLinks(profile.social_links),
     pinnedGiftId: profile.pinned_gift_id || undefined,
+    streakDays: profile.streak_days ?? 1,
+    badges: profile.badges ?? ['رائد مؤسس'],
     followersCount: profile.followers_count,
     followingCount: profile.following_count,
     postsCount: profile.posts_count,

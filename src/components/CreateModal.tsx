@@ -1,16 +1,22 @@
 import React, { useState } from 'react';
 import { MEDIA } from '../data/media';
 import type { Identity } from '../types/social';
-import { CloseIcon, UploadIcon } from './Icons';
+import { CloseIcon, PollIcon, UploadIcon } from './Icons';
 
 export type CreateMode = 'post' | 'reel' | 'story' | 'page' | 'community';
 
 interface CreateModalProps {
   open: boolean;
   initialMode: CreateMode;
+  initialText?: string;
   activeIdentity: Identity;
   onClose: () => void;
-  onPublishPost: (payload: { text: string; image?: string }) => void;
+  onPublishPost: (payload: {
+    text: string;
+    image?: string;
+    images?: string[];
+    poll?: { question: string; options: string[] };
+  }) => void;
   onPublishReel: (payload: { title: string; caption: string; image: string; videoUrl?: string }) => void;
   onPublishStory: (payload: { caption: string; media: string }) => void;
   onCreatePage: (payload: { name: string; handle: string; category: string; bio: string }) => void;
@@ -28,6 +34,7 @@ const PHOTO_PRESETS = [
 export const CreateModal: React.FC<CreateModalProps> = ({
   open,
   initialMode,
+  initialText = '',
   activeIdentity,
   onClose,
   onPublishPost,
@@ -40,9 +47,19 @@ export const CreateModal: React.FC<CreateModalProps> = ({
   const [mode, setMode] = useState<CreateMode>(initialMode);
   const [isUploading, setIsUploading] = useState(false);
 
-  // Post state
-  const [postText, setPostText] = useState('');
-  const [postImage, setPostImage] = useState('');
+  // Post state (with Multi-Photo Carousel + Optional Interactive Poll)
+  const [lastInitialText, setLastInitialText] = useState(initialText);
+  const [postText, setPostText] = useState(initialText);
+  const [postImages, setPostImages] = useState<string[]>([]);
+  const [pollEnabled, setPollEnabled] = useState(false);
+  const [pollQuestion, setPollQuestion] = useState('');
+  const [pollOptions, setPollOptions] = useState<string[]>(['', '']);
+
+  if (initialText && initialText !== lastInitialText) {
+    setLastInitialText(initialText);
+    setPostText(initialText);
+    setMode('post');
+  }
 
   // Reel state
   const [reelTitle, setReelTitle] = useState('');
@@ -121,9 +138,23 @@ export const CreateModal: React.FC<CreateModalProps> = ({
   const submitPost = (e: React.FormEvent) => {
     e.preventDefault();
     if (!postText.trim()) return;
-    onPublishPost({ text: postText.trim(), image: postImage || undefined });
+    const cleanPollOpts = pollOptions.map((o) => o.trim()).filter(Boolean);
+    const poll =
+      pollEnabled && pollQuestion.trim() && cleanPollOpts.length >= 2
+        ? { question: pollQuestion.trim(), options: cleanPollOpts }
+        : undefined;
+
+    onPublishPost({
+      text: postText.trim(),
+      image: postImages[0] || undefined,
+      images: postImages.length > 0 ? postImages : undefined,
+      poll,
+    });
     setPostText('');
-    setPostImage('');
+    setPostImages([]);
+    setPollEnabled(false);
+    setPollQuestion('');
+    setPollOptions(['', '']);
     onClose();
   };
 
@@ -247,41 +278,120 @@ export const CreateModal: React.FC<CreateModalProps> = ({
                 />
               </div>
               <div className="form-field">
-                <label>إرفاق صورة (رفع من جهازك أو اختيار سريع)</label>
+                <label>ألبوم الصور المتعدد (Carousel حتى 6 صور)</label>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                   <label className="btn-secondary" style={{ cursor: 'pointer', fontSize: 12 }}>
                     <UploadIcon size={15} />
-                    <span>{isUploading ? 'جاري الرفع للسحابة...' : 'رفع صورة من الجهاز'}</span>
+                    <span>{isUploading ? 'جاري الضغط والرفع...' : 'رفع صور من جهازك'}</span>
                     <input
                       type="file"
                       accept="image/*"
+                      multiple
                       hidden
                       disabled={isUploading}
                       onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) void handleUploadOrLocal('posts', f, setPostImage);
+                        const files = Array.from(e.target.files || []).slice(
+                          0,
+                          Math.max(1, 6 - postImages.length)
+                        );
+                        for (const f of files) {
+                          void handleUploadOrLocal('posts', f, (url) =>
+                            setPostImages((prev) =>
+                              prev.length < 6 ? [...prev, url] : prev
+                            )
+                          );
+                        }
                       }}
                     />
                   </label>
                   <select
                     className="form-input"
                     style={{ flex: 1, minWidth: 160 }}
-                    value={PHOTO_PRESETS.some((p) => p.url === postImage) ? postImage : ''}
-                    onChange={(e) => setPostImage(e.target.value)}
+                    value=""
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (!val) {
+                        setPostImages([]);
+                      } else if (postImages.length < 6) {
+                        setPostImages((prev) => [...prev, val]);
+                      }
+                    }}
                   >
-                    {PHOTO_PRESETS.map((opt) => (
+                    <option value="">+ إضافة صورة جاهزة للألبوم...</option>
+                    {PHOTO_PRESETS.filter((p) => p.url).map((opt) => (
                       <option key={opt.label} value={opt.url}>
                         {opt.label}
                       </option>
                     ))}
                   </select>
                 </div>
-                {postImage && (
-                  <img
-                    src={postImage}
-                    alt="معاينة الصورة"
-                    style={{ marginTop: 8, borderRadius: 10, maxHeight: 160, objectFit: 'cover', width: '100%' }}
-                  />
+                {postImages.length > 0 && (
+                  <div className="create-carousel-preview">
+                    {postImages.map((imgUrl, idx) => (
+                      <div key={`${imgUrl}-${idx}`} className="create-carousel-thumb">
+                        <img src={imgUrl} alt={`صورة ${idx + 1}`} />
+                        <button
+                          type="button"
+                          aria-label="حذف الصورة"
+                          onClick={() =>
+                            setPostImages((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="form-field">
+                <button
+                  type="button"
+                  className={`mood-chip ${pollEnabled ? 'is-active' : ''}`}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                  onClick={() => setPollEnabled((v) => !v)}
+                >
+                  <PollIcon size={14} />
+                  <span>{pollEnabled ? 'إلغاء التصويت التفاعلي' : '+ إضافة تصويت تفاعلي (Poll)'}</span>
+                </button>
+
+                {pollEnabled && (
+                  <div className="create-poll-box">
+                    <input
+                      type="text"
+                      className="form-input"
+                      placeholder="سؤال التصويت..."
+                      value={pollQuestion}
+                      onChange={(e) => setPollQuestion(e.target.value)}
+                      required
+                    />
+                    {pollOptions.map((optVal, i) => (
+                      <input
+                        key={i}
+                        type="text"
+                        className="form-input"
+                        placeholder={`الخيار ${i + 1}`}
+                        value={optVal}
+                        onChange={(e) =>
+                          setPollOptions((prev) =>
+                            prev.map((old, idx) => (idx === i ? e.target.value : old))
+                          )
+                        }
+                        required={i < 2}
+                      />
+                    ))}
+                    {pollOptions.length < 4 && (
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ fontSize: 12, padding: '5px 10px', alignSelf: 'flex-start' }}
+                        onClick={() => setPollOptions((prev) => [...prev, ''])}
+                      >
+                        + خيار إضافي
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
               <button type="submit" className="btn-primary" style={{ width: '100%' }} disabled={isUploading}>
