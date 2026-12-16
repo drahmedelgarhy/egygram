@@ -223,7 +223,7 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
               مدير الإعلانات الذكي (6 أهداف تسويقية احترافية)
             </div>
             <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-              أطلق حملات تحويلات، زيارات، رسائل مباشرة، تجميع عملاء (Leads)، أو تثبيت تطبيقات مع استهداف جغرافي وديموغرافي متقدم وفحص Anti-Bot فوري.
+              أطلق حملات تحويلات، زيارات، رسائل مباشرة، تجميع عملاء (Leads)، أو تثبيت تطبيقات مع استهداف جغرافي وديموغرافي متقدم وجودة وصول عالية.
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -241,7 +241,7 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
               }}
             >
               <ShieldCheckIcon size={15} />
-              حماية Anti-Bot نشطة
+              وصول موثوق للحملات
             </span>
             <button type="button" className="btn-primary" onClick={onOpenAdsManager}>
               <ChartBarIcon size={16} />

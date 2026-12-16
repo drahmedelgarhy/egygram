@@ -6,7 +6,6 @@ import {
   DownloadIcon,
   EyeIcon,
   MegaphoneIcon,
-  ShieldCheckIcon,
   SparklesIcon,
   TargetIcon,
   UploadIcon,
@@ -328,7 +327,7 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
                 مدير الحملات الذكي — Egygram Smart Ads
               </h1>
               <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-                إعلانات 6 أهداف متكاملة مع استهداف دقيق، نماذج Leads فورية، وحماية Anti-Bot في الوقت الفعلي
+                إعلانات 6 أهداف متكاملة مع استهداف دقيق، نماذج Leads فورية، وحماية ذكية لجودة الوصول
               </div>
             </div>
           </div>
@@ -718,7 +717,7 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
                 </div>
                 <div>
                   <span>جودة الجمهور</span>
-                  <strong style={{ color: 'var(--accent-green)' }}>Anti-Bot 100%</strong>
+                  <strong style={{ color: 'var(--accent-green)' }}>وصول حقيقي 100%</strong>
                 </div>
               </div>
             </div>
@@ -804,12 +803,6 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
                 </div>
               )}
 
-              <div className="ad-reward-bar">
-                <div className="ad-reward-info">
-                  <ShieldCheckIcon size={15} />
-                  <span>فحص بشري ذكي (Anti-Bot) · استهداف {targetCountries.join(', ')}</span>
-                </div>
-              </div>
             </div>
           </div>
         </div>

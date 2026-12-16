@@ -2026,6 +2026,34 @@ export function App() {
     }
   };
 
+  const handleToggleReelRepost = (reelId: string) => {
+    const target = reels.find((r) => r.id === reelId);
+    if (!target) return;
+    const prevReposted = Boolean(target.repostedByMe);
+    setReels((prev) =>
+      prev.map((r) =>
+        r.id === reelId
+          ? {
+              ...r,
+              repostedByMe: !prevReposted,
+              repostsCount: Math.max(0, (r.repostsCount ?? 0) + (prevReposted ? -1 : 1)),
+            }
+          : r
+      )
+    );
+    showToast(prevReposted ? 'تم إلغاء إعادة النشر' : 'تمت إعادة نشر الريلز');
+  };
+
+  const handleToggleReelSave = (reelId: string) => {
+    const target = reels.find((r) => r.id === reelId);
+    if (!target) return;
+    const prevSaved = Boolean(target.savedByMe);
+    setReels((prev) =>
+      prev.map((r) => (r.id === reelId ? { ...r, savedByMe: !prevSaved } : r))
+    );
+    showToast(prevSaved ? 'تمت إزالة الريلز من المحفوظات' : 'تم حفظ الريلز في مجموعتك');
+  };
+
   const handleToggleFollowPerson = (personId: string) => {
     const target = discoverPeople.find((p) => p.id === personId);
     if (!target) return;
@@ -2765,7 +2793,7 @@ export function App() {
         id: `n-camp-${Date.now()}`,
         category: 'earnings',
         title: `تم إطلاق حملة "${payload.title}" بنجاح`,
-        detail: `ميزانية $${payload.budgetUsd} مفعّلة مع حماية Anti-Bot الذكية.`,
+        detail: `ميزانية $${payload.budgetUsd} مفعّلة بوصول موثوق ومستهدف.`,
         avatar: payload.advertiserAvatar,
         timeAgo: 'الآن',
         read: false,
@@ -3379,7 +3407,7 @@ export function App() {
               <span>{platformSettings.broadcastBanner}</span>
             </div>
           )}
-          <main className={`content-grid ${isWideView ? 'is-wide' : ''}`}>
+          <main className={`content-grid ${isWideView ? 'is-wide' : ''} ${activeTab === 'reels' ? 'is-reels' : ''}`}>
             {activeTab === 'feed' && (
               <>
                 <FeedView
@@ -3575,6 +3603,8 @@ export function App() {
                 defaultShowSubtitles={userSettings.autoSubtitles}
                 onToggleLike={handleToggleReelLike}
                 onToggleFollow={handleToggleReelFollow}
+                onToggleRepost={handleToggleReelRepost}
+                onToggleSave={handleToggleReelSave}
                 onAddReelComment={handleAddReelComment}
                 onClaimReelReward={handleClaimReelReward}
                 onShareReel={handleShareReel}

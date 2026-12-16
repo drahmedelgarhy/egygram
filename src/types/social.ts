@@ -194,6 +194,9 @@ export interface ReelItem {
   likes: number;
   likedByMe: boolean;
   commentsCount: number;
+  repostsCount?: number;
+  repostedByMe?: boolean;
+  savedByMe?: boolean;
   sharesCount: number;
   viewsLabel: string;
   creatorRpmPct: number;

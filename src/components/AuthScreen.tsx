@@ -328,8 +328,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             <div className="auth-value-item">
               <ShieldCheckIcon size={18} />
               <div>
-                <strong>بيئة موثّقة خالية من البوتات:</strong>
-                <span> التحقق الذكي من الحسابات الحقيقية وحماية Anti-Bot متقدمة للتفاعلات.</span>
+                <strong>بيئة موثّقة بحسابات حقيقية:</strong>
+                <span> التحقق الذكي من الحسابات وتأمين تجربة تواصل موثوقة وعالية الجودة.</span>
               </div>
             </div>
             <div className="auth-value-item">

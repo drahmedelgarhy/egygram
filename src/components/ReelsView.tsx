@@ -1,18 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { ReelItem } from '../types/social';
-import { Star3D } from './Gift3DVisual';
 import {
   ArrowDownIcon,
   ArrowUpIcon,
+  BookmarkIcon,
   CloseIcon,
   CommentIcon,
-  EyeIcon,
   GiftIcon,
   HeartIcon,
-  PauseIcon,
+  MusicNoteIcon,
   PlayIcon,
+  RepostIcon,
   ShareIcon,
-  ShieldCheckIcon,
   VerifiedBadge,
   VolumeOffIcon,
   VolumeOnIcon,
@@ -25,10 +24,22 @@ interface ReelsViewProps {
   defaultShowSubtitles?: boolean;
   onToggleLike: (reelId: string) => void;
   onToggleFollow: (reelId: string) => void;
+  onToggleRepost?: (reelId: string) => void;
+  onToggleSave?: (reelId: string) => void;
   onAddReelComment: (reelId: string, text: string) => void;
   onClaimReelReward: (reelId: string) => void;
   onShareReel: (reelTitle: string) => void;
   onOpenGiftModal: (targetName: string) => void;
+}
+
+function formatCompactCount(val: number): string {
+  if (val >= 1_000_000) {
+    return `${(val / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+  }
+  if (val >= 1_000) {
+    return `${(val / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
+  }
+  return val.toLocaleString('en-US');
 }
 
 export const ReelsView: React.FC<ReelsViewProps> = ({
@@ -38,6 +49,8 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
   defaultShowSubtitles = true,
   onToggleLike,
   onToggleFollow,
+  onToggleRepost,
+  onToggleSave,
   onAddReelComment,
   onClaimReelReward: _onClaimReelReward,
   onShareReel,
@@ -45,16 +58,32 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
 }) => {
   const [playing, setPlaying] = useState(true);
   const [soundOn, setSoundOn] = useState(false);
-  const [progress, setProgress] = useState(16);
+  const [progress, setProgress] = useState(14);
   const [showAutoSubs, setShowAutoSubs] = useState(defaultShowSubtitles);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [commentDraft, setCommentDraft] = useState('');
+  const [captionExpanded, setCaptionExpanded] = useState(false);
+  const [heartBurstKey, setHeartBurstKey] = useState(0);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const touchStartYRef = useRef<number | null>(null);
+  const lastWheelAtRef = useRef<number>(0);
+  const lastTapAtRef = useRef<number>(0);
+  const singleTapTimerRef = useRef<number | null>(null);
 
   const safeIndex = Math.min(Math.max(0, activeIndex), Math.max(0, reels.length - 1));
   const current = reels[safeIndex] || reels[0];
+
+  const goToReel = (nextIdx: number) => {
+    const clamped = Math.min(Math.max(0, nextIdx), reels.length - 1);
+    if (clamped === safeIndex) return;
+    onChangeIndex(clamped);
+    setProgress(0);
+    setPlaying(true);
+    setCommentsOpen(false);
+    setCaptionExpanded(false);
+  };
 
   const stopAmbientAudio = () => {
     if (audioCtxRef.current) {
@@ -63,17 +92,18 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
     }
   };
 
-  // Gentle synthesized ambient chord audio when user unmutes photography reels
   useEffect(() => {
-    if (!soundOn || !playing || current.videoUrl) {
+    if (!soundOn || !playing || !current || current.videoUrl) {
       stopAmbientAudio();
       return;
     }
     try {
-      const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const Ctx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       const ctx = new Ctx();
       const masterGain = ctx.createGain();
-      masterGain.gain.value = 0.018;
+      masterGain.gain.value = 0.016;
       const filter = ctx.createBiquadFilter();
       filter.type = 'lowpass';
       filter.frequency.value = 460;
@@ -105,11 +135,10 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
     } catch {
       return undefined;
     }
-  }, [soundOn, playing, current.videoUrl, safeIndex]);
+  }, [soundOn, playing, current, safeIndex]);
 
-  // Playback progress timer for image-based reels
   useEffect(() => {
-    if (!playing || current.videoUrl) return;
+    if (!playing || !current || current.videoUrl) return;
     const durationMs = (current.durationSec || 18) * 1000;
     const stepMs = 180;
     const increment = (stepMs / durationMs) * 100;
@@ -117,9 +146,8 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
       setProgress((prev) => (prev >= 100 ? 0 : +(prev + increment).toFixed(2)));
     }, stepMs);
     return () => window.clearInterval(timer);
-  }, [playing, current.videoUrl, current.durationSec, safeIndex]);
+  }, [playing, current, safeIndex]);
 
-  // Video play/pause & mute sync
   useEffect(() => {
     const vid = videoRef.current;
     if (!vid) return;
@@ -131,24 +159,90 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
     }
   }, [playing, soundOn, safeIndex]);
 
-  // Keyboard ArrowUp / ArrowDown navigation
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
       if (e.key === 'ArrowDown' && safeIndex < reels.length - 1) {
         e.preventDefault();
-        onChangeIndex(safeIndex + 1);
-        setProgress(0);
+        goToReel(safeIndex + 1);
       } else if (e.key === 'ArrowUp' && safeIndex > 0) {
         e.preventDefault();
-        onChangeIndex(safeIndex - 1);
-        setProgress(0);
+        goToReel(safeIndex - 1);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [safeIndex, reels.length, onChangeIndex]);
+  });
+
+  useEffect(() => {
+    return () => {
+      if (singleTapTimerRef.current) {
+        window.clearTimeout(singleTapTimerRef.current);
+      }
+    };
+  }, []);
+
+  if (!current) {
+    return null;
+  }
+
+  const handleStageTap = () => {
+    if (commentsOpen) {
+      setCommentsOpen(false);
+      return;
+    }
+
+    const now = Date.now();
+    if (now - lastTapAtRef.current < 260) {
+      if (singleTapTimerRef.current) {
+        window.clearTimeout(singleTapTimerRef.current);
+        singleTapTimerRef.current = null;
+      }
+      lastTapAtRef.current = 0;
+      if (!current.likedByMe) {
+        onToggleLike(current.id);
+      }
+      setHeartBurstKey((k) => k + 1);
+      return;
+    }
+
+    lastTapAtRef.current = now;
+    singleTapTimerRef.current = window.setTimeout(() => {
+      setPlaying((p) => !p);
+      singleTapTimerRef.current = null;
+    }, 240);
+  };
+
+  const handleWheelNav = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (commentsOpen) return;
+    const now = Date.now();
+    if (now - lastWheelAtRef.current < 460) return;
+    if (e.deltaY > 36 && safeIndex < reels.length - 1) {
+      lastWheelAtRef.current = now;
+      goToReel(safeIndex + 1);
+    } else if (e.deltaY < -36 && safeIndex > 0) {
+      lastWheelAtRef.current = now;
+      goToReel(safeIndex - 1);
+    }
+  };
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (commentsOpen) return;
+    touchStartYRef.current = e.touches[0]?.clientY ?? null;
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (commentsOpen || touchStartYRef.current === null) return;
+    const endY = e.changedTouches[0]?.clientY ?? touchStartYRef.current;
+    const diff = touchStartYRef.current - endY;
+    touchStartYRef.current = null;
+    if (diff > 48 && safeIndex < reels.length - 1) {
+      goToReel(safeIndex + 1);
+    } else if (diff < -48 && safeIndex > 0) {
+      goToReel(safeIndex - 1);
+    }
+  };
 
   const handleScrub = (e: React.MouseEvent<HTMLDivElement>) => {
     e.stopPropagation();
@@ -170,44 +264,14 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
   const reelComments = current.comments || [];
 
   return (
-    <div className="reels-stage">
-      {/* Reel Switcher Controls */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
-        {reels.map((r, idx) => (
-          <button
-            key={r.id}
-            className={`mood-chip ${idx === safeIndex ? 'is-active' : ''}`}
-            onClick={() => {
-              onChangeIndex(idx);
-              setProgress(0);
-              setPlaying(true);
-              setCommentsOpen(false);
-            }}
-          >
-            ريلز {idx + 1}: {r.authorName}
-          </button>
-        ))}
-        <button
-          className="btn-secondary"
-          style={{ fontSize: 12, padding: '6px 10px' }}
-          onClick={() => setShowAutoSubs((s) => !s)}
-        >
-          {showAutoSubs ? 'إخفاء الترجمة التلقائية' : 'إظهار الترجمة التلقائية'}
-        </button>
-      </div>
-
-      {/* Player + Vertical Stepper Controls */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 14, width: '100%', justifyContent: 'center' }}>
+    <div className="reels-stage reel-ig-stage">
+      <div className="reel-ig-viewport-row">
         <div
-          className="reel-frame"
-          onClick={() => {
-            if (commentsOpen) {
-              setCommentsOpen(false);
-              return;
-            }
-            setPlaying((p) => !p);
-          }}
-          style={{ cursor: 'pointer' }}
+          className="reel-frame reel-ig-frame"
+          onClick={handleStageTap}
+          onWheel={handleWheelNav}
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
         >
           {current.videoUrl ? (
             <video
@@ -229,191 +293,192 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
             />
           )}
 
-          <div className="reel-scrim">
-            {/* Top Interactive Progress Scrubber & Audio/Earnings Controls */}
-            <div>
-              <div
-                className="reel-progress-track"
-                onClick={handleScrub}
-                title="اضغط للتقديم أو الترجيع"
-                style={{ cursor: 'pointer', height: 5 }}
-              >
-                <div className="reel-progress-fill" style={{ width: `${progress}%` }} />
-              </div>
+          {/* Double-Tap Animated Heart Burst */}
+          {heartBurstKey > 0 && (
+            <div key={heartBurstKey} className="reel-ig-heart-burst" aria-hidden="true">
+              <HeartIcon size={84} active />
+            </div>
+          )}
 
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  marginTop: 10,
-                  gap: 6,
-                  fontSize: 12,
-                }}
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <button
-                    type="button"
-                    className="reel-control-pill"
-                    onClick={() => setPlaying((p) => !p)}
-                    aria-label={playing ? 'إيقاف مؤقت' : 'تشغيل'}
-                  >
-                    {playing ? <PauseIcon size={14} /> : <PlayIcon size={14} />}
-                  </button>
-                  <button
-                    type="button"
-                    className="reel-control-pill"
-                    onClick={() => setSoundOn((s) => !s)}
-                    aria-label={soundOn ? 'كتم الصوت' : 'تفعيل الصوت'}
-                  >
-                    {soundOn ? <VolumeOnIcon size={15} /> : <VolumeOffIcon size={15} />}
-                    <span>{soundOn ? 'الصوت يعمل' : 'مكتوم'}</span>
-                  </button>
-                </div>
+          {/* Minimal Center Play Circle When Paused */}
+          {!playing && !commentsOpen && (
+            <div className="reel-ig-paused-icon" aria-hidden="true">
+              <PlayIcon size={28} />
+            </div>
+          )}
 
-                <span
-                  style={{
-                    background: 'rgba(0,0,0,0.52)',
-                    padding: '4px 10px',
-                    borderRadius: 999,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 4,
-                  }}
+          <div className="reel-scrim reel-ig-scrim">
+            {/* Minimal Instagram Top Overlay */}
+            <div className="reel-ig-topbar" onClick={(e) => e.stopPropagation()}>
+              <div className="reel-ig-title">ريلز</div>
+              <div className="reel-ig-top-actions">
+                <button
+                  type="button"
+                  className={`reel-ig-glass-btn ${showAutoSubs ? 'is-active' : ''}`}
+                  onClick={() => setShowAutoSubs((s) => !s)}
+                  aria-label={showAutoSubs ? 'إخفاء الترجمة' : 'إظهار الترجمة'}
+                  title="الترجمة التلقائية"
                 >
-                  <EyeIcon size={13} />
-                  {current.viewsLabel}
-                </span>
-              </div>
-
-              {/* Subtle Verified Tag */}
-              <div style={{ marginTop: 8 }} onClick={(e) => e.stopPropagation()}>
-                <span
-                  style={{
-                    background: 'rgba(0,0,0,0.52)',
-                    padding: '4px 10px',
-                    borderRadius: 999,
-                    fontSize: 12,
-                    fontWeight: 600,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                  }}
+                  <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.02em' }}>CC</span>
+                </button>
+                <button
+                  type="button"
+                  className="reel-ig-glass-btn"
+                  onClick={() => setSoundOn((s) => !s)}
+                  aria-label={soundOn ? 'كتم الصوت' : 'تشغيل الصوت'}
+                  title={soundOn ? 'كتم الصوت' : 'تشغيل الصوت'}
                 >
-                  <ShieldCheckIcon size={13} />
-                  <span>{current.adRewardUsd ? 'عرض وإعلان مدعوم' : 'محتوى ريلز موثّق'}</span>
-                </span>
+                  {soundOn ? <VolumeOnIcon size={17} /> : <VolumeOffIcon size={17} />}
+                </button>
               </div>
             </div>
 
-            {/* Center Play Indicator when Paused */}
-            {!playing && !commentsOpen && (
-              <div
-                style={{
-                  alignSelf: 'center',
-                  background: 'rgba(0,0,0,0.62)',
-                  padding: '10px 18px',
-                  borderRadius: 999,
-                  fontSize: 13,
-                  fontWeight: 600,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                }}
-              >
-                <PlayIcon size={16} />
-                <span>متوقف مؤقتاً — اضغط للاستمرار</span>
-              </div>
-            )}
-
-            {/* Bottom Info + Right Action Rail */}
-            <div className="reel-bottom-row" onClick={(e) => e.stopPropagation()}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                {showAutoSubs && (
-                  <div
-                    style={{
-                      background: 'rgba(0,0,0,0.62)',
-                      padding: '6px 10px',
-                      borderRadius: 8,
-                      fontSize: 12,
-                      marginBottom: 10,
-                      lineHeight: 1.4,
-                    }}
-                  >
-                    {current.autoSubtitle}
-                  </div>
+            {/* Bottom Creator Info + Instagram Vertical Action Rail */}
+            <div className="reel-ig-bottom" onClick={(e) => e.stopPropagation()}>
+              <div className="reel-ig-meta">
+                {showAutoSubs && current.autoSubtitle && (
+                  <div className="reel-ig-subtitles">{current.autoSubtitle}</div>
                 )}
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                <div className="reel-ig-author-row">
                   <img
                     src={current.authorAvatar}
                     alt={current.authorName}
                     className="avatar-circle"
-                    width={34}
-                    height={34}
-                    style={{ width: 34, height: 34, border: '1.5px solid #FFFFFF' }}
+                    width={36}
+                    height={36}
+                    style={{ width: 36, height: 36, border: '1.5px solid rgba(255,255,255,0.92)' }}
                   />
-                  <span style={{ fontWeight: 600, fontSize: 14 }}>{current.authorName}</span>
-                  {current.verified && <VerifiedBadge size={14} />}
+                  <div className="reel-ig-author-name-wrap">
+                    <span className="reel-ig-author-name">{current.authorName}</span>
+                    {current.verified && <VerifiedBadge size={14} />}
+                    {current.adRewardUsd && (
+                      <span className="reel-ig-sponsored-tag">مُموّل</span>
+                    )}
+                  </div>
                   <button
                     type="button"
+                    className={`reel-ig-follow-btn ${current.following ? 'is-following' : ''}`}
                     onClick={() => onToggleFollow(current.id)}
-                    style={{
-                      border: '1px solid rgba(255,255,255,0.7)',
-                      borderRadius: 6,
-                      padding: '3px 10px',
-                      fontSize: 12,
-                      fontWeight: 600,
-                      color: '#FFFFFF',
-                      background: current.following ? 'rgba(255,255,255,0.2)' : 'transparent',
-                    }}
                   >
                     {current.following ? 'متابَع' : 'متابعة'}
                   </button>
                 </div>
-                <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>{current.title}</div>
-                <div style={{ fontSize: 13, opacity: 0.9, lineHeight: 1.45 }}>{current.caption}</div>
+
+                <div
+                  className={`reel-ig-caption ${captionExpanded ? 'is-expanded' : ''}`}
+                  onClick={() => setCaptionExpanded((ex) => !ex)}
+                >
+                  <strong style={{ fontWeight: 600 }}>{current.title}</strong>
+                  {current.caption && (
+                    <span style={{ opacity: 0.92 }}> — {current.caption}</span>
+                  )}
+                </div>
+
+                <div className="reel-ig-audio-line">
+                  <MusicNoteIcon size={13} />
+                  <span className="reel-ig-audio-text">
+                    الصوت الأصلي · {current.authorName}
+                  </span>
+                </div>
               </div>
 
-              <div className="reel-side-rail">
-                <button type="button" className="reel-rail-btn" onClick={() => onToggleLike(current.id)}>
-                  <HeartIcon size={25} active={current.likedByMe} />
-                  <span className="tabular-nums">{current.likes.toLocaleString('en-US')}</span>
-                </button>
-
+              {/* Instagram Vertical Action Rail */}
+              <div className="reel-side-rail reel-ig-rail">
                 <button
                   type="button"
-                  className="reel-rail-btn"
-                  onClick={() => setCommentsOpen((o) => !o)}
-                  aria-label="تعليقات الريلز"
+                  className={`reel-rail-btn reel-ig-action ${current.likedByMe ? 'is-liked' : ''}`}
+                  onClick={() => onToggleLike(current.id)}
+                  aria-label="إعجاب"
                 >
-                  <CommentIcon size={24} />
-                  <span className="tabular-nums">{current.commentsCount}</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="reel-rail-btn"
-                  onClick={() => onShareReel(current.title)}
-                >
-                  <ShareIcon size={23} />
-                  <span className="tabular-nums">{current.sharesCount}</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="reel-rail-btn"
-                  style={{ color: '#F5B82E' }}
-                  onClick={() => onOpenGiftModal(current.authorName)}
-                >
-                  <GiftIcon size={24} />
-                  <span className="tabular-nums" style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                    {current.starsEarned} <Star3D size={13} />
+                  <HeartIcon size={27} active={current.likedByMe} />
+                  <span className="tabular-nums" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                    {formatCompactCount(current.likes)}
                   </span>
                 </button>
+
+                <button
+                  type="button"
+                  className="reel-rail-btn reel-ig-action"
+                  onClick={() => setCommentsOpen((o) => !o)}
+                  aria-label="التعليقات"
+                >
+                  <CommentIcon size={26} />
+                  <span className="tabular-nums" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                    {formatCompactCount(current.commentsCount)}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  className={`reel-rail-btn reel-ig-action ${current.repostedByMe ? 'is-reposted' : ''}`}
+                  onClick={() => onToggleRepost?.(current.id)}
+                  aria-label="إعادة نشر"
+                >
+                  <RepostIcon size={25} active={current.repostedByMe} />
+                  <span className="tabular-nums" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                    {formatCompactCount(current.repostsCount ?? 0)}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  className="reel-rail-btn reel-ig-action"
+                  onClick={() => onShareReel(current.title)}
+                  aria-label="مشاركة"
+                >
+                  <ShareIcon size={25} />
+                  <span className="tabular-nums" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                    {formatCompactCount(current.sharesCount)}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  className="reel-rail-btn reel-ig-action reel-ig-gift"
+                  onClick={() => onOpenGiftModal(current.authorName)}
+                  aria-label="إرسال هدية"
+                  title="إرسال هدية"
+                >
+                  <GiftIcon size={25} />
+                  {current.starsEarned > 0 && (
+                    <span className="tabular-nums" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                      {formatCompactCount(current.starsEarned)}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  className={`reel-rail-btn reel-ig-action ${current.savedByMe ? 'is-saved' : ''}`}
+                  onClick={() => onToggleSave?.(current.id)}
+                  aria-label="حفظ"
+                >
+                  <BookmarkIcon size={24} active={current.savedByMe} />
+                </button>
+
+                <div
+                  className={`reel-ig-audio-disc ${playing ? 'is-spinning' : ''}`}
+                  title={`الصوت الأصلي · ${current.authorName}`}
+                >
+                  <img
+                    src={current.authorAvatar}
+                    alt={current.authorName}
+                    width={30}
+                    height={30}
+                  />
+                </div>
               </div>
             </div>
+          </div>
+
+          {/* Flush Edge-to-Edge Hairline Bottom Scrubber */}
+          <div
+            className="reel-ig-progress-track"
+            onClick={handleScrub}
+            title="اضغط للتقديم أو الترجيع"
+          >
+            <div className="reel-ig-progress-fill" style={{ width: `${progress}%` }} />
           </div>
 
           {/* Slide-Up Interactive Comments Drawer */}
@@ -465,23 +530,19 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
           )}
         </div>
 
-        {/* Up/Down Stepper Buttons beside Player */}
+        {/* Desktop Subtle Vertical Stepper */}
         <div className="reel-vertical-stepper">
           <button
             type="button"
             className="icon-btn"
             style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-hairline)' }}
             disabled={safeIndex === 0}
-            onClick={() => {
-              onChangeIndex(Math.max(0, safeIndex - 1));
-              setProgress(0);
-              setCommentsOpen(false);
-            }}
+            onClick={() => goToReel(safeIndex - 1)}
             aria-label="الريلز السابق"
           >
             <ArrowUpIcon size={18} />
           </button>
-          <span className="tabular-nums" style={{ fontSize: 11, color: 'var(--text-secondary)', fontWeight: 700 }}>
+          <span className="tabular-nums" style={{ fontSize: 11, color: 'var(--text-secondary)', fontWeight: 700 }} dir="ltr">
             {safeIndex + 1}/{reels.length}
           </span>
           <button
@@ -489,11 +550,7 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
             className="icon-btn"
             style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-hairline)' }}
             disabled={safeIndex >= reels.length - 1}
-            onClick={() => {
-              onChangeIndex(Math.min(reels.length - 1, safeIndex + 1));
-              setProgress(0);
-              setCommentsOpen(false);
-            }}
+            onClick={() => goToReel(safeIndex + 1)}
             aria-label="الريلز التالي"
           >
             <ArrowDownIcon size={18} />

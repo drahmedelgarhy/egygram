@@ -7,7 +7,6 @@ import {
   type ReportReason,
   type StoryItem,
 } from '../types/social';
-import { Gift3DArtwork, Star3D } from './Gift3DVisual';
 import {
   BookOpenIcon,
   BookmarkIcon,
@@ -16,6 +15,7 @@ import {
   CloseIcon,
   CommentIcon,
   FlagIcon,
+  GiftIcon,
   HeartIcon,
   MoreDotsIcon,
   PageFlagIcon,
@@ -606,7 +606,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
             );
           })()}
 
-          {/* Native Ad CTA + Anti-Bot Proof-of-Attention + Instant Lead Form */}
+          {/* Native Ad CTA + Instant Lead Form */}
           {post.kind === 'ad' && post.adConfig && (
             <SponsoredAdFooter
               post={post}
@@ -709,16 +709,15 @@ export const FeedView: React.FC<FeedViewProps> = ({
               </button>
 
               <button
-                className="btn-gold"
-                style={{ padding: '4px 10px', fontSize: 12 }}
+                type="button"
+                className="post-action-btn post-gift-btn"
+                aria-label="إرسال هدية"
+                title="إرسال هدية"
                 onClick={() => onOpenGiftModal(post.authorName, post.id)}
               >
-                <Gift3DArtwork giftId="gift-royal-crown" size={18} animated />
-                <span>هدية 3D</span>
+                <GiftIcon size={21} />
                 {post.giftsReceivedStars > 0 && (
-                  <span className="tabular-nums" style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                    · {post.giftsReceivedStars} <Star3D size={13} />
-                  </span>
+                  <span className="tabular-nums">{post.giftsReceivedStars.toLocaleString('en-US')}</span>
                 )}
               </button>
             </div>
