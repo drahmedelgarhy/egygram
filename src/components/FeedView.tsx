@@ -1,19 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { AttentionProof } from '../services/financeService';
 import type { FeedMood, PostItem, ReportReason, StoryItem } from '../types/social';
+import { Gift3DArtwork, Star3D } from './Gift3DVisual';
 import {
   BookmarkIcon,
   CommentIcon,
   FlagIcon,
-  GiftIcon,
   HeartIcon,
   MoreDotsIcon,
   PageFlagIcon,
   ShareIcon,
   ShieldCheckIcon,
-  StarIcon,
   VerifiedBadge,
 } from './Icons';
+
+function formatMicroReward(usd: number): string {
+  if (usd <= 0) return '0.00';
+  if (usd < 0.01) return usd.toFixed(5).replace(/0+$/, '');
+  return usd.toFixed(2);
+}
 
 interface FeedViewProps {
   stories: StoryItem[];
@@ -25,6 +30,10 @@ interface FeedViewProps {
   onToggleSave: (postId: string) => void;
   onAddComment: (postId: string, text: string, parentCommentId?: string) => void;
   onClaimAdReward: (postId: string, attentionProof?: AttentionProof) => void;
+  onSubmitAdLead?: (
+    post: PostItem,
+    payload: { leadName: string; leadPhone: string; leadEmail: string; leadNote: string }
+  ) => Promise<boolean> | void;
   onOpenGiftModal: (targetName: string, postId?: string) => void;
   onReportPost?: (post: PostItem, reason: ReportReason, details: string) => void;
   hasMorePosts?: boolean;
@@ -35,11 +44,22 @@ interface FeedViewProps {
 const SponsoredAdFooter: React.FC<{
   post: PostItem;
   onClaimAdReward: (postId: string, attentionProof?: AttentionProof) => void;
-}> = ({ post, onClaimAdReward }) => {
+  onSubmitAdLead?: (
+    post: PostItem,
+    payload: { leadName: string; leadPhone: string; leadEmail: string; leadNote: string }
+  ) => Promise<boolean> | void;
+}> = ({ post, onClaimAdReward, onSubmitAdLead }) => {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const [dwellMs, setDwellMs] = useState(0);
   const [isVisible, setIsVisible] = useState(false);
   const [humanInteraction, setHumanInteraction] = useState(false);
+  const [leadFormOpen, setLeadFormOpen] = useState(false);
+  const [leadName, setLeadName] = useState('');
+  const [leadPhone, setLeadPhone] = useState('');
+  const [leadEmail, setLeadEmail] = useState('');
+  const [leadNote, setLeadNote] = useState('');
+  const [leadSent, setLeadSent] = useState(false);
+  const [leadSubmitting, setLeadSubmitting] = useState(false);
 
   useEffect(() => {
     const el = cardRef.current;
@@ -93,30 +113,133 @@ const SponsoredAdFooter: React.FC<{
     });
   };
 
+  const handlePrimaryCta = () => {
+    if (post.adConfig?.campaignGoal === 'leads') {
+      setLeadFormOpen((prev) => !prev);
+      return;
+    }
+    const targetUrl = post.adConfig?.appStoreUrl || post.adConfig?.destinationUrl;
+    if (targetUrl && targetUrl.startsWith('https://')) {
+      window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    }
+    if (!waitingForDwell && !post.adConfig?.claimedByMe) {
+      handleClaim();
+    }
+  };
+
+  const handleLeadSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!leadName.trim() || !leadPhone.trim() || !onSubmitAdLead) return;
+    setLeadSubmitting(true);
+    const res = await onSubmitAdLead(post, {
+      leadName: leadName.trim(),
+      leadPhone: leadPhone.trim(),
+      leadEmail: leadEmail.trim(),
+      leadNote: leadNote.trim(),
+    });
+    setLeadSubmitting(false);
+    if (res !== false) {
+      setLeadSent(true);
+      setLeadFormOpen(false);
+      if (!post.adConfig?.claimedByMe && !waitingForDwell) {
+        handleClaim();
+      }
+    }
+  };
+
+  const rewardStr = formatMicroReward(post.adConfig.viewerRewardUsd);
+
   return (
     <div ref={cardRef}>
       <div className="ad-cta-strip">
         <div>
-          <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 6 }}>
             <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{post.adConfig.brandDomain}</span>
+            {post.adConfig.campaignGoal === 'leads' && (
+              <span className="ads-goal-badge-mini">نموذج تسجيل فوري</span>
+            )}
+            {post.adConfig.campaignGoal === 'app_installs' && (
+              <span className="ads-goal-badge-mini">تثبيت تطبيق</span>
+            )}
           </div>
           <div style={{ fontSize: 14, fontWeight: 600 }}>{post.authorName}</div>
         </div>
         <button
+          type="button"
           className="btn-primary"
           style={{ padding: '7px 14px', fontSize: 13 }}
-          onClick={handleClaim}
-          disabled={waitingForDwell}
+          onClick={handlePrimaryCta}
+          disabled={post.adConfig.campaignGoal !== 'leads' && waitingForDwell}
         >
-          {post.adConfig.ctaLabel}
+          {leadSent ? 'تم إرسال بياناتك ✓' : post.adConfig.ctaLabel}
         </button>
       </div>
+
+      {leadFormOpen && !leadSent && (
+        <form className="lead-form-inline" onSubmit={handleLeadSubmit}>
+          <div className="lead-form-inline-head">
+            <strong>{post.adConfig.leadFormTitle || 'اطلب عرضاً أو تواصل مباشر'}</strong>
+            <span>سيتم إرسال بياناتك بأمان إلى {post.authorName} فقط</span>
+          </div>
+          <div className="lead-form-inline-grid">
+            <input
+              type="text"
+              className="form-input"
+              placeholder="الاسم الكامل *"
+              value={leadName}
+              onChange={(e) => setLeadName(e.target.value)}
+              required
+            />
+            <input
+              type="tel"
+              dir="ltr"
+              className="form-input"
+              placeholder="+20 10..."
+              value={leadPhone}
+              onChange={(e) => setLeadPhone(e.target.value)}
+              required
+            />
+            <input
+              type="email"
+              dir="ltr"
+              className="form-input"
+              placeholder="email@domain.com"
+              value={leadEmail}
+              onChange={(e) => setLeadEmail(e.target.value)}
+            />
+            <input
+              type="text"
+              className="form-input"
+              placeholder="ملاحظة مختصرة أو طلبك"
+              value={leadNote}
+              onChange={(e) => setLeadNote(e.target.value)}
+            />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
+            <button
+              type="button"
+              className="btn-secondary"
+              style={{ padding: '6px 12px', fontSize: 12 }}
+              onClick={() => setLeadFormOpen(false)}
+            >
+              إلغاء
+            </button>
+            <button
+              type="submit"
+              className="btn-primary"
+              style={{ padding: '6px 14px', fontSize: 12 }}
+              disabled={leadSubmitting}
+            >
+              {leadSubmitting ? 'جاري الإرسال...' : 'إرسال الطلب الفوري'}
+            </button>
+          </div>
+        </form>
+      )}
+
       <div className="ad-reward-bar">
         <div className="ad-reward-info">
           <ShieldCheckIcon size={16} />
-          <span>
-            توزيع الإعلان: {post.adConfig.creatorSharePct}% للمبدع · {post.adConfig.viewerSharePct}% لك كمتصفح · {post.adConfig.platformSharePct}% للمنصة
-          </span>
+          <span>إعلان موثّق بنظام إثبات التفاعل البشري (Anti-Bot)</span>
         </div>
         <button
           className={`ad-claim-btn ${post.adConfig.claimedByMe ? 'is-claimed' : ''}`}
@@ -125,13 +248,13 @@ const SponsoredAdFooter: React.FC<{
         >
           {post.adConfig.claimedByMe ? (
             <>
-              تم إضافة <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>+${post.adConfig.viewerRewardUsd.toFixed(2)}</span> لمحفظتك
+              تم احتساب مكافأتك <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>+${rewardStr}</span>
             </>
           ) : waitingForDwell ? (
             `تحقق بشري (${remainingSec}ث)...`
           ) : (
             <>
-              احتساب مشاهدة (<span dir="ltr" style={{ unicodeBidi: 'isolate' }}>+${post.adConfig.viewerRewardUsd.toFixed(2)}</span>)
+              تأكيد تفاعل موثّق (<span dir="ltr" style={{ unicodeBidi: 'isolate' }}>+${rewardStr}</span>)
             </>
           )}
         </button>
@@ -158,6 +281,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
   onToggleSave,
   onAddComment,
   onClaimAdReward,
+  onSubmitAdLead,
   onOpenGiftModal,
   onReportPost,
   hasMorePosts = false,
@@ -339,9 +463,13 @@ export const FeedView: React.FC<FeedViewProps> = ({
             </div>
           )}
 
-          {/* Native Ad CTA + 3-Way Revenue Split Bar + Proof-of-Attention */}
+          {/* Native Ad CTA + Anti-Bot Proof-of-Attention + Instant Lead Form */}
           {post.kind === 'ad' && post.adConfig && (
-            <SponsoredAdFooter post={post} onClaimAdReward={onClaimAdReward} />
+            <SponsoredAdFooter
+              post={post}
+              onClaimAdReward={onClaimAdReward}
+              onSubmitAdLead={onSubmitAdLead}
+            />
           )}
 
           {/* Action Toolbar */}
@@ -379,11 +507,11 @@ export const FeedView: React.FC<FeedViewProps> = ({
                 style={{ padding: '4px 10px', fontSize: 12 }}
                 onClick={() => onOpenGiftModal(post.authorName, post.id)}
               >
-                <GiftIcon size={15} />
-                <span>هدية</span>
+                <Gift3DArtwork giftId="gift-royal-crown" size={18} animated />
+                <span>هدية 3D</span>
                 {post.giftsReceivedStars > 0 && (
-                  <span className="tabular-nums" style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-                    · {post.giftsReceivedStars} <StarIcon size={12} />
+                  <span className="tabular-nums" style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                    · {post.giftsReceivedStars} <Star3D size={13} />
                   </span>
                 )}
               </button>

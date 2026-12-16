@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { ReelItem } from '../types/social';
+import { Star3D } from './Gift3DVisual';
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -12,7 +13,6 @@ import {
   PlayIcon,
   ShareIcon,
   ShieldCheckIcon,
-  StarIcon,
   VerifiedBadge,
   VolumeOffIcon,
   VolumeOnIcon,
@@ -312,7 +312,10 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
                         'تم استلام مكافأة المشاهدة ✓'
                       ) : (
                         <>
-                          ريلز مموّل · استلم <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>+${current.adRewardUsd.toFixed(2)}</span>
+                          ريلز مموّل · مكافأة تفاعل{' '}
+                          <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                            +{current.adRewardUsd < 0.01 ? current.adRewardUsd.toFixed(5).replace(/0+$/, '') : current.adRewardUsd.toFixed(2)}
+                          </span>
                         </>
                       )}
                     </span>
@@ -327,7 +330,7 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
                       fontWeight: 600,
                     }}
                   >
-                    أرباح الإعلانات مفعّلة للمبدع · {current.creatorRpmPct}%
+                    محتوى ريلز موثّق · يدعم الهدايا والنجوم 3D
                   </span>
                 )}
               </div>
@@ -434,8 +437,8 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
                   onClick={() => onOpenGiftModal(current.authorName)}
                 >
                   <GiftIcon size={24} />
-                  <span className="tabular-nums" style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-                    {current.starsEarned} <StarIcon size={11} />
+                  <span className="tabular-nums" style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                    {current.starsEarned} <Star3D size={13} />
                   </span>
                 </button>
               </div>

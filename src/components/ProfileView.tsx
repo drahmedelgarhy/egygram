@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
 import { MEDIA } from '../data/media';
-import type { Identity, PostItem, ReelItem } from '../types/social';
+import type { Identity, PostItem, ReelItem, SocialLinks } from '../types/social';
+import { Gift3DArtwork, Star3D } from './Gift3DVisual';
 import {
+  BookmarkIcon,
   ChartBarIcon,
-  GiftIcon,
+  GlobeIcon,
   GridIcon,
   PageFlagIcon,
   ReelsIcon,
   SettingsIcon,
-  StarIcon,
   TextPostIcon,
   VerifiedBadge,
 } from './Icons';
@@ -23,7 +24,27 @@ interface ProfileViewProps {
   posts: PostItem[];
   reels?: ReelItem[];
   ownedGifts: { name: string; edition: string; stars: number }[];
+  starsBalance?: number;
   onOpenGiftModal: (targetName: string) => void;
+}
+
+const SOCIAL_META: { key: keyof SocialLinks; label: string }[] = [
+  { key: 'website', label: 'الموقع الرسمي' },
+  { key: 'instagram', label: 'Instagram' },
+  { key: 'x', label: 'X / Twitter' },
+  { key: 'youtube', label: 'YouTube' },
+  { key: 'tiktok', label: 'TikTok' },
+  { key: 'linkedin', label: 'LinkedIn' },
+  { key: 'telegram', label: 'Telegram' },
+  { key: 'whatsapp', label: 'WhatsApp' },
+];
+
+function safeExternalUrl(raw?: string): string | null {
+  const val = (raw || '').trim();
+  if (!val) return null;
+  if (/^https?:\/\//i.test(val)) return val;
+  if (/^[a-z0-9.-]+\.[a-z]{2,}/i.test(val)) return `https://${val}`;
+  return null;
 }
 
 export const ProfileView: React.FC<ProfileViewProps> = ({
@@ -36,103 +57,212 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   posts,
   reels = [],
   ownedGifts,
+  starsBalance = 0,
   onOpenGiftModal,
 }) => {
-  const [tab, setTab] = useState<'media' | 'reels' | 'text' | 'gifts'>('media');
+  const [tab, setTab] = useState<'media' | 'reels' | 'saved' | 'text' | 'gifts'>('media');
 
   const mediaPosts = posts.filter((p) => p.image);
+  const savedPosts = posts.filter((p) => p.savedByMe);
   const textPosts = posts.filter((p) => p.kind === 'text');
+  const coverImage = activeIdentity.coverUrl || MEDIA.postNile;
+
+  const activeSocialEntries = SOCIAL_META.map((item) => {
+    const href = safeExternalUrl(activeIdentity.socialLinks?.[item.key]);
+    return href ? { ...item, href } : null;
+  }).filter((item): item is { key: keyof SocialLinks; label: string; href: string } => Boolean(item));
+
+  const storyHighlights = [
+    { id: 'hl-1', title: 'كواليس العمل', thumb: MEDIA.postDesk },
+    { id: 'hl-2', title: 'إنجازات المبدعين', thumb: MEDIA.postCoffee },
+    { id: 'hl-3', title: 'أجمل اللقطات', thumb: MEDIA.reelCoast },
+    { id: 'hl-4', title: 'الهوية البصرية', thumb: MEDIA.postNile },
+  ];
 
   return (
     <div className="profile-shell">
-      {/* 100% Instagram Profile Header Geometry */}
-      <div className="profile-header-grid">
-        <div className="story-ring-wrap">
-          <div className="story-ring-inner">
-            <img
-              src={activeIdentity.avatar}
-              alt={activeIdentity.name}
-              className="profile-avatar-lg"
-            />
-          </div>
-        </div>
-
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-            <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <span>{activeIdentity.name}</span>
-              {activeIdentity.verified && <VerifiedBadge size={17} />}
-            </h1>
-            {activeIdentity.kind === 'page' && (
-              <span className="page-type-tag" style={{ fontSize: 12, padding: '3px 9px' }}>
-                <PageFlagIcon size={12} /> صفحة رسمية
-              </span>
-            )}
-          </div>
-
-          <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 3 }}>
-            <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>@{activeIdentity.handle}</span>
-            {activeIdentity.ownerName && ` · ${activeIdentity.ownerName}`}
-          </div>
-
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-            <button className="btn-primary" onClick={onOpenCreatePage}>
-              + إنشاء صفحة جديدة
-            </button>
-            <button className="btn-secondary" onClick={onOpenSettings}>
-              <SettingsIcon size={15} />
-              <span>تعديل الحساب والصلاحيات</span>
-            </button>
-            <button className="btn-secondary" onClick={onOpenAdsManager}>
-              <ChartBarIcon size={15} />
-              <span>إطلاق إعلان</span>
-            </button>
+      {/* Facebook-Rich Cover Photo + Overlapping Instagram Avatar Card */}
+      <section className="profile-hero-card">
+        <div className="profile-cover-hero">
+          <img
+            src={coverImage}
+            alt={`غلاف ${activeIdentity.name}`}
+            className="profile-cover-img"
+          />
+          <div className="profile-cover-scrim" />
+          <div className="profile-cover-actions">
             <button
-              className="btn-gold"
-              onClick={() => onOpenGiftModal(activeIdentity.name)}
+              type="button"
+              className="profile-cover-btn"
+              onClick={onOpenSettings}
             >
-              <GiftIcon size={15} />
-              <span>إرسال هدية</span>
+              <SettingsIcon size={14} />
+              <span>تعديل الغلاف والملف</span>
             </button>
           </div>
+        </div>
 
-          {/* 3 Instagram Counters */}
-          <div className="profile-stats-row">
-            <div className="profile-stat">
-              <strong className="tabular-nums">{activeIdentity.postsCount}</strong>
-              <span>منشورات</span>
+        <div className="profile-hero-body">
+          <div className="profile-avatar-row">
+            <div className="profile-avatar-overlap-wrap">
+              <div className="story-ring-wrap">
+                <div className="story-ring-inner">
+                  <img
+                    src={activeIdentity.avatar}
+                    alt={activeIdentity.name}
+                    className="profile-avatar-overlap"
+                  />
+                </div>
+              </div>
+              {activeIdentity.pinnedGiftId && (
+                <div
+                  className="profile-pinned-gift-badge"
+                  title="الشارة المقتناة المثبتة على الحساب"
+                >
+                  <Gift3DArtwork
+                    giftId={activeIdentity.pinnedGiftId}
+                    size={32}
+                    animated
+                  />
+                </div>
+              )}
             </div>
-            <div className="profile-stat">
-              <strong className="tabular-nums">{activeIdentity.followersCount.toLocaleString('en-US')}</strong>
-              <span>متابع</span>
-            </div>
-            <div className="profile-stat">
-              <strong className="tabular-nums">{activeIdentity.followingCount}</strong>
-              <span>يتابع</span>
+
+            <div className="profile-action-cluster">
+              <button type="button" className="btn-primary" onClick={onOpenCreatePage}>
+                + إنشاء صفحة جديدة
+              </button>
+              <button type="button" className="btn-secondary" onClick={onOpenSettings}>
+                <SettingsIcon size={15} />
+                <span>تعديل الحساب والروابط</span>
+              </button>
+              <button type="button" className="btn-secondary" onClick={onOpenAdsManager}>
+                <ChartBarIcon size={15} />
+                <span>مدير الإعلانات</span>
+              </button>
+              <button
+                type="button"
+                className="btn-gold"
+                onClick={() => onOpenGiftModal(activeIdentity.name)}
+              >
+                <Gift3DArtwork giftId="gift-royal-crown" size={18} animated />
+                <span>إرسال هدية 3D</span>
+              </button>
             </div>
           </div>
 
-          {/* Facebook-Grade Clear Bio */}
-          {activeIdentity.category && (
-            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--accent-blue)', marginBottom: 4 }}>
-              {activeIdentity.category}
+          <div className="profile-identity-meta">
+            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <h1 className="profile-display-name">
+                <span>{activeIdentity.name}</span>
+                {activeIdentity.verified && <VerifiedBadge size={18} />}
+              </h1>
+              {activeIdentity.kind === 'page' && (
+                <span className="page-type-tag" style={{ fontSize: 12, padding: '3px 9px' }}>
+                  <PageFlagIcon size={12} /> صفحة أعمال رسمية
+                </span>
+              )}
             </div>
-          )}
-          <div style={{ fontSize: 15, lineHeight: 1.4667, whiteSpace: 'pre-line' }}>
-            {activeIdentity.bio}
+
+            <div className="profile-handle-line">
+              <span dir="ltr" style={{ unicodeBidi: 'isolate', fontWeight: 600 }}>
+                @{activeIdentity.handle}
+              </span>
+              {activeIdentity.location && (
+                <span> · {activeIdentity.location}</span>
+              )}
+              {activeIdentity.ownerName && (
+                <span> · {activeIdentity.ownerName}</span>
+              )}
+            </div>
+
+            {activeIdentity.headline && (
+              <div className="profile-headline-text">{activeIdentity.headline}</div>
+            )}
+
+            {activeIdentity.category && (
+              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--accent-blue)', marginTop: 4 }}>
+                {activeIdentity.category}
+              </div>
+            )}
+
+            <p className="profile-bio-text">{activeIdentity.bio}</p>
+
+            {/* Verified Social Links Hub */}
+            {activeSocialEntries.length > 0 && (
+              <div className="social-links-row" aria-label="روابط التواصل الموثقة">
+                {activeSocialEntries.map((link) => (
+                  <a
+                    key={link.key}
+                    href={link.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="social-link-pill"
+                  >
+                    <GlobeIcon size={13} />
+                    <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{link.label}</span>
+                  </a>
+                ))}
+              </div>
+            )}
+
+            {/* Quick Stats Bar (Instagram Counters + 3D Stars Balance) */}
+            <div className="profile-stats-card">
+              <div className="profile-stat-item">
+                <strong className="tabular-nums">
+                  {activeIdentity.postsCount.toLocaleString('en-US')}
+                </strong>
+                <span>منشور</span>
+              </div>
+              <div className="profile-stat-item">
+                <strong className="tabular-nums">
+                  {activeIdentity.followersCount.toLocaleString('en-US')}
+                </strong>
+                <span>متابع</span>
+              </div>
+              <div className="profile-stat-item">
+                <strong className="tabular-nums">
+                  {activeIdentity.followingCount.toLocaleString('en-US')}
+                </strong>
+                <span>يتابع</span>
+              </div>
+              <div className="profile-stat-item">
+                <strong
+                  className="tabular-nums"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                >
+                  <Star3D size={16} />
+                  <span>{starsBalance.toLocaleString('en-US')}</span>
+                </strong>
+                <span>رصيد النجوم 3D</span>
+              </div>
+            </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* Facebook-Style Personal Account ↔ Pages Switcher */}
-      <div style={{ marginTop: 16 }}>
-        <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)' }}>
-          التبديل السريع بين الحساب الشخصي والصفحات المُدارة:
+      {/* Story Highlights Strip */}
+      <section className="profile-highlights-strip" aria-label="أبرز اللحظات المثبتة">
+        {storyHighlights.map((hl) => (
+          <div key={hl.id} className="profile-highlight-item">
+            <div className="profile-highlight-ring">
+              <img src={hl.thumb} alt={hl.title} />
+            </div>
+            <span>{hl.title}</span>
+          </div>
+        ))}
+      </section>
+
+      {/* Personal-to-Page Switcher */}
+      <div className="profile-pages-strip">
+        <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>
+          التبديل السريع بين حسابك الشخصي وصفحاتك ({identities.length})
         </div>
-        <div className="pages-switcher-strip">
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           {identities.map((item) => (
             <button
               key={item.id}
+              type="button"
               className={`page-pill ${item.id === activeIdentity.id ? 'is-active' : ''}`}
               onClick={() => onSwitchIdentity(item.id)}
             >
@@ -146,53 +276,54 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               />
               <span>{item.name}</span>
               <span style={{ fontSize: 11, opacity: 0.75 }}>
-                ({item.kind === 'personal' ? 'حساب شخصي' : 'صفحة'})
+                ({item.kind === 'personal' ? 'شخصي' : 'صفحة'})
               </span>
             </button>
           ))}
         </div>
       </div>
 
-      {/* Telegram-Style Collectible Gifts Shelf */}
-      <div
-        style={{
-          marginTop: 8,
-          padding: 12,
-          borderRadius: 10,
-          background: 'var(--bg-elevated)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 10,
-        }}
-      >
-        <div style={{ fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
-          <StarIcon size={16} />
-          <span>مقتنيات الهدايا النادرة في البروفايل ({ownedGifts.length})</span>
+      {/* 3D Collectibles Showcase Shelf */}
+      <section className="collectibles-shelf-card" aria-label="رف المقتنيات والهدايا 3D">
+        <div className="collectibles-shelf-head">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Star3D size={20} />
+            <div>
+              <strong style={{ fontSize: 14 }}>رف الهدايا والمقتنيات النادرة 3D ({ownedGifts.length})</strong>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                تحف رقمية مرقّمة ومعتمدة على بروفايلك
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn-gold"
+            style={{ padding: '6px 12px', fontSize: 12 }}
+            onClick={() => setTab('gifts')}
+          >
+            عرض المعرض الكامل
+          </button>
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+
+        <div className="collectibles-shelf-grid">
           {ownedGifts.map((gift, i) => (
-            <span
-              key={i}
-              style={{
-                background: 'var(--bg-surface)',
-                border: '1px solid var(--border-hairline)',
-                padding: '4px 10px',
-                borderRadius: 999,
-                fontSize: 12,
-                fontWeight: 600,
-              }}
-            >
-              {gift.name} · {gift.edition}
-            </span>
+            <div key={`${gift.name}-${i}`} className="collectible-mini-card">
+              <Gift3DArtwork giftName={gift.name} size={48} animated />
+              <div style={{ minWidth: 0 }}>
+                <div className="collectible-mini-title">{gift.name}</div>
+                <div className="collectible-mini-sub tabular-nums">
+                  {gift.edition} · {gift.stars.toLocaleString('en-US')} ★
+                </div>
+              </div>
+            </div>
           ))}
         </div>
-      </div>
+      </section>
 
       {/* Instagram Profile Tabs */}
       <div className="profile-tabs">
         <button
+          type="button"
           className={`profile-tab-btn ${tab === 'media' ? 'is-active' : ''}`}
           onClick={() => setTab('media')}
         >
@@ -200,6 +331,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <span>المنشورات</span>
         </button>
         <button
+          type="button"
           className={`profile-tab-btn ${tab === 'reels' ? 'is-active' : ''}`}
           onClick={() => setTab('reels')}
         >
@@ -207,6 +339,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <span>الريلز</span>
         </button>
         <button
+          type="button"
+          className={`profile-tab-btn ${tab === 'saved' ? 'is-active' : ''}`}
+          onClick={() => setTab('saved')}
+        >
+          <BookmarkIcon size={16} />
+          <span>المحفوظات ({savedPosts.length})</span>
+        </button>
+        <button
+          type="button"
           className={`profile-tab-btn ${tab === 'text' ? 'is-active' : ''}`}
           onClick={() => setTab('text')}
         >
@@ -214,11 +355,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <span>النصوص</span>
         </button>
         <button
+          type="button"
           className={`profile-tab-btn ${tab === 'gifts' ? 'is-active' : ''}`}
           onClick={() => setTab('gifts')}
         >
-          <GiftIcon size={16} />
-          <span>الهدايا</span>
+          <Star3D size={16} />
+          <span>الهدايا 3D</span>
         </button>
       </div>
 
@@ -228,7 +370,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           {mediaPosts.map((p) => (
             <div key={p.id} className="ig-grid-tile">
               <img src={p.image} alt={p.authorName} />
-              <div className="ig-grid-overlay tabular-nums">{p.likes.toLocaleString('en-US')} إعجاب</div>
+              <div className="ig-grid-overlay tabular-nums">
+                {p.likes.toLocaleString('en-US')} إعجاب
+              </div>
             </div>
           ))}
         </div>
@@ -262,6 +406,25 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
       )}
 
+      {tab === 'saved' && (
+        savedPosts.length > 0 ? (
+          <div className="ig-photo-grid">
+            {savedPosts.map((p) => (
+              <div key={p.id} className="ig-grid-tile">
+                <img src={p.image || p.authorAvatar} alt={p.authorName} />
+                <div className="ig-grid-overlay">
+                  {p.text.slice(0, 48)}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="metric-card" style={{ marginTop: 12, textAlign: 'center', color: 'var(--text-secondary)' }}>
+            لم تحفظ أي منشورات بعد — اضغط أيقونة الحفظ على أي منشور في الخلاصة.
+          </div>
+        )
+      )}
+
       {tab === 'text' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 12 }}>
           {textPosts.map((tp) => (
@@ -278,15 +441,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {tab === 'gifts' && (
         <div className="gifts-catalog" style={{ marginTop: 12 }}>
           {ownedGifts.map((g, idx) => (
-            <div key={idx} className="gift-tile">
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <strong style={{ fontSize: 14 }}>{g.name}</strong>
-                <span style={{ color: 'var(--accent-gold)', fontWeight: 700, fontSize: 13 }}>
-                  {g.stars} ★
-                </span>
-              </div>
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                النسخة الموثّقة: {g.edition} · قابلة للعرض وإعادة التداول بالنجوم
+            <div key={idx} className="gift-tile gift-tile-3d">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <Gift3DArtwork giftName={g.name} size={58} animated />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                    <strong style={{ fontSize: 14 }}>{g.name}</strong>
+                    <span style={{ color: 'var(--accent-gold)', fontWeight: 700, fontSize: 13 }} className="tabular-nums">
+                      {g.stars.toLocaleString('en-US')} ★
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
+                    النسخة الموثّقة: {g.edition} · معروضة في واجهة البروفايل 3D
+                  </div>
+                </div>
               </div>
             </div>
           ))}

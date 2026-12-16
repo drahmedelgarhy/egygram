@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import pyramidLogo from './assets/brand/pyramid-icon.jpg?inline';
 import { AdminDashboardView } from './components/AdminDashboardView';
 import { AdsManagerView } from './components/AdsManagerView';
+import type { SmartCampaignLaunchPayload } from './components/AdsManagerView';
 import { AuthScreen } from './components/AuthScreen';
 import { BrandIdentityModal } from './components/BrandIdentityModal';
 import { EgygramLockup, EgygramMark } from './components/BrandLogo';
@@ -9,6 +10,7 @@ import { CreateModal } from './components/CreateModal';
 import type { CreateMode } from './components/CreateModal';
 import { ExploreView } from './components/ExploreView';
 import { FeedView } from './components/FeedView';
+import { Star3D } from './components/Gift3DVisual';
 import { GiftModal } from './components/GiftModal';
 import {
   BellIcon,
@@ -26,7 +28,6 @@ import {
   SearchIcon,
   SettingsIcon,
   ShieldCheckIcon,
-  StarIcon,
   SunIcon,
   VerifiedBadge,
   WalletIcon,
@@ -121,11 +122,13 @@ import type { FeedCursor } from './services/contentService';
 import {
   capturePayPalOrder,
   convertCloudViewerToStars,
-  createCloudCampaign,
+  createSmartCloudCampaign,
   fetchCloudFinanceData,
+  fetchMyAdLeads,
   initiatePaymentCheckout,
   recordCloudAdView,
   sendCloudGift,
+  submitCloudAdLead,
   submitCloudPayoutRequest,
   toggleCloudCampaignStatus,
 } from './services/financeService';
@@ -134,6 +137,7 @@ import { uploadToCloudStorage } from './services/storageService';
 import type { StorageBucket } from './services/storageService';
 import type {
   AdCampaign,
+  AdLeadItem,
   AppTab,
   ChatThread,
   ContentReportItem,
@@ -165,6 +169,12 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 const STORAGE_KEY = 'egygram_phase2_state_v1';
+
+function formatMicroCash(usd: number): string {
+  if (usd <= 0) return '0.00';
+  if (usd < 0.01) return usd.toFixed(5).replace(/0+$/, '');
+  return usd.toFixed(2);
+}
 
 interface PersistedState {
   theme?: 'light' | 'dark';
@@ -269,10 +279,11 @@ export function App() {
   );
   const [ledger, setLedger] = useState<LedgerEntry[]>(INITIAL_LEDGER);
   const [ownedGifts, setOwnedGifts] = useState<{ name: string; edition: string; stars: number }[]>([
-    { name: 'تاج الرواد', edition: '#042 / 500', stars: 100 },
-    { name: 'نجمة النيل الذهبية', edition: '#118', stars: 15 },
+    { name: 'تاج الملوك الذهبي (متحرك)', edition: '#042 / 500', stars: 250 },
+    { name: 'قهوة القاهرة الذهبية', edition: '#118', stars: 15 },
   ]);
   const [giftCatalog, setGiftCatalog] = useState<GiftItem[]>(GIFT_CATALOG);
+  const [adLeads, setAdLeads] = useState<AdLeadItem[]>([]);
   const [payoutRequests, setPayoutRequests] = useState<PayoutRequestItem[]>([]);
   const [paymentOrders, setPaymentOrders] = useState<PaymentOrderItem[]>([]);
   const [localReports, setLocalReports] = useState<ContentReportItem[]>([]);
@@ -425,6 +436,9 @@ export function App() {
         setOwnedGifts(fin.ownedGifts);
         setPayoutRequests(fin.payoutRequests);
         setPaymentOrders(fin.paymentOrders);
+        void fetchMyAdLeads().then((leadsList) => {
+          if (active) setAdLeads(leadsList);
+        });
       }
     });
 
@@ -495,6 +509,9 @@ export function App() {
         setOwnedGifts(fin.ownedGifts);
         setPayoutRequests(fin.payoutRequests);
         setPaymentOrders(fin.paymentOrders);
+        void fetchMyAdLeads().then((leadsList) => {
+          if (active) setAdLeads(leadsList);
+        });
       }
     });
 
@@ -1123,15 +1140,15 @@ export function App() {
       setLedger((prev) => [
         {
           id: `l-${Date.now()}`,
-          title: `مكافأة مشاهدة إعلان ${target.authorName} (15%)`,
+          title: `مكافأة تفاعل موثّق مع إعلان ${target.authorName}`,
           source: 'تحقق بشري موثّق (Server Anti-Bot)',
-          amountLabel: `+$${reward.toFixed(2)}`,
+          amountLabel: `+$${formatMicroCash(reward)}`,
           isPositive: true,
           timeAgo: 'الآن',
         },
         ...prev,
       ]);
-      showToast(`تمت إضافة +$${reward.toFixed(2)} إلى رصيدك بعد التحقق البشري`);
+      showToast(`تمت إضافة +$${formatMicroCash(reward)} إلى رصيدك بعد التحقق البشري`);
       return;
     }
 
@@ -1143,19 +1160,72 @@ export function App() {
           : p
       )
     );
-    setViewerUsd((v) => +(v + reward).toFixed(2));
+    setViewerUsd((v) => +(v + reward).toFixed(6));
     setLedger((prev) => [
       {
         id: `l-${Date.now()}`,
-        title: `مكافأة مشاهدة إعلان ${target.authorName} (15%)`,
+        title: `مكافأة تفاعل موثّق مع إعلان ${target.authorName}`,
         source: 'إثبات التفاعل البشري',
-        amountLabel: `+$${reward.toFixed(2)}`,
+        amountLabel: `+$${formatMicroCash(reward)}`,
         isPositive: true,
         timeAgo: 'الآن',
       },
       ...prev,
     ]);
-    showToast(`تمت إضافة +$${reward.toFixed(2)} إلى رصيد التصفح الخاص بك`);
+    showToast(`تمت إضافة +$${formatMicroCash(reward)} إلى رصيد التصفح الخاص بك`);
+  };
+
+  const handleSubmitAdLead = async (
+    post: PostItem,
+    payload: { leadName: string; leadPhone: string; leadEmail: string; leadNote: string }
+  ): Promise<boolean> => {
+    const campId = post.campaignId;
+    if (isCloudSession && cloudUserId && campId) {
+      const res = await submitCloudAdLead({
+        campaignId: campId,
+        leadName: payload.leadName,
+        leadPhone: payload.leadPhone,
+        leadEmail: payload.leadEmail,
+        leadNote: payload.leadNote,
+      });
+      if (!res.ok) {
+        showToast(res.error || 'تعذر إرسال طلبك، حاول مجدداً');
+        return false;
+      }
+      setAdLeads((prev) => [
+        {
+          id: res.leadId || `lead-${Date.now()}`,
+          campaignId: campId,
+          campaignTitle: post.adConfig?.leadFormTitle || post.authorName,
+          leadName: payload.leadName,
+          leadPhone: payload.leadPhone,
+          leadEmail: payload.leadEmail,
+          leadNote: payload.leadNote,
+          status: 'new',
+          createdAt: 'الآن',
+        },
+        ...prev,
+      ]);
+      showToast('تم إرسال بياناتك بنجاح لصاحب الإعلان!');
+      return true;
+    }
+
+    setAdLeads((prev) => [
+      {
+        id: `lead-${Date.now()}`,
+        campaignId: campId || post.id,
+        campaignTitle: post.adConfig?.leadFormTitle || post.authorName,
+        leadName: payload.leadName,
+        leadPhone: payload.leadPhone,
+        leadEmail: payload.leadEmail,
+        leadNote: payload.leadNote,
+        status: 'new',
+        createdAt: 'الآن',
+      },
+      ...prev,
+    ]);
+    showToast('تم إرسال بياناتك في النموذج بنجاح!');
+    return true;
   };
 
   const handleSendGift = async (giftName: string, starsCost: number, giftId?: string) => {
@@ -1635,19 +1705,19 @@ export function App() {
     setReels((prev) =>
       prev.map((r) => (r.id === reelId ? { ...r, adClaimed: true } : r))
     );
-    setViewerUsd((v) => +(v + reward).toFixed(2));
+    setViewerUsd((v) => +(v + reward).toFixed(6));
     setLedger((prev) => [
       {
         id: `l-${Date.now()}`,
-        title: `مكافأة مشاهدة ريلز مموّل — ${reel.authorName}`,
-        source: 'إثبات المشاهدة البشرية (15%)',
-        amountLabel: `+$${reward.toFixed(2)}`,
+        title: `مكافأة تفاعل مع ريلز مموّل — ${reel.authorName}`,
+        source: 'إثبات المشاهدة البشرية (Anti-Bot)',
+        amountLabel: `+$${formatMicroCash(reward)}`,
         isPositive: true,
         timeAgo: 'الآن',
       },
       ...prev,
     ]);
-    showToast(`تمت إضافة +$${reward.toFixed(2)} من مشاهدة الريلز المموّل`);
+    showToast(`تمت إضافة +$${formatMicroCash(reward)} من تفاعل الريلز المموّل`);
   };
 
   const handleShareReel = (reelTitle: string) => {
@@ -2222,12 +2292,10 @@ export function App() {
   };
 
   // Ads Manager Handlers
-  const handleLaunchCampaign = async (
-    payload: Omit<AdCampaign, 'id' | 'spentUsd' | 'humanViews' | 'blockedBots' | 'status' | 'createdAt'>
-  ) => {
+  const handleLaunchCampaign = async (payload: SmartCampaignLaunchPayload) => {
     if (isCloudSession && cloudUserId) {
       const advIdentity = identities.find((i) => i.id === payload.advertiserId);
-      const res = await createCloudCampaign({
+      const res = await createSmartCloudCampaign({
         advertiserType: advIdentity?.kind === 'personal' ? 'profile' : 'page',
         advertiserId: payload.advertiserId,
         advertiserName: payload.advertiserName,
@@ -2238,12 +2306,18 @@ export function App() {
         imageUrl: payload.image,
         brandDomain: payload.brandDomain,
         ctaLabel: payload.ctaLabel,
-        objective: payload.objective,
-        audienceLocation: payload.audienceLocation,
-        audienceInterest: payload.audienceInterest,
-        placement: payload.placement,
+        campaignGoal: payload.campaignGoal,
+        budgetType: payload.budgetType,
         budgetUsd: payload.budgetUsd,
-        viewerRewardUsd: payload.viewerRewardUsd,
+        targetCountries: payload.targetCountries,
+        ageRange: payload.ageRange,
+        genderTarget: payload.genderTarget,
+        deviceTarget: payload.deviceTarget,
+        audienceInterest: payload.audienceInterest,
+        placements: payload.placements,
+        destinationUrl: payload.destinationUrl,
+        appStoreUrl: payload.appStoreUrl,
+        leadFormTitle: payload.leadFormTitle,
       });
 
       if (res.error || !res.campaignId) {
@@ -2290,14 +2364,15 @@ export function App() {
           ctaLabel: payload.ctaLabel,
           brandDomain: payload.brandDomain,
           viewerRewardUsd: payload.viewerRewardUsd,
-          creatorSharePct: payload.placement === 'reels' ? 55 : 50,
-          viewerSharePct: 15,
-          platformSharePct: payload.placement === 'reels' ? 30 : 35,
+          campaignGoal: payload.campaignGoal,
+          destinationUrl: payload.destinationUrl,
+          appStoreUrl: payload.appStoreUrl,
+          leadFormTitle: payload.leadFormTitle,
           claimedByMe: false,
         },
       };
       setPosts((prev) => [newSponsoredPost, ...prev]);
-      showToast(`تم إطلاق حملة "${payload.title}" على السحابة ونشر الإعلان في الخلاصة!`);
+      showToast(`تم إطلاق الحملة الذكية "${payload.title}" على السحابة ونشر الإعلان في الخلاصة!`);
       return;
     }
 
@@ -2335,9 +2410,10 @@ export function App() {
         ctaLabel: payload.ctaLabel,
         brandDomain: payload.brandDomain,
         viewerRewardUsd: payload.viewerRewardUsd,
-        creatorSharePct: 50,
-        viewerSharePct: 15,
-        platformSharePct: 35,
+        campaignGoal: payload.campaignGoal,
+        destinationUrl: payload.destinationUrl,
+        appStoreUrl: payload.appStoreUrl,
+        leadFormTitle: payload.leadFormTitle,
         claimedByMe: false,
       },
     };
@@ -2347,7 +2423,7 @@ export function App() {
         id: `n-camp-${Date.now()}`,
         category: 'earnings',
         title: `تم إطلاق حملة "${payload.title}" بنجاح`,
-        detail: `ميزانية $${payload.budgetUsd} مفعّلة مع حماية Anti-Bot ومكافأة +$${payload.viewerRewardUsd.toFixed(2)} للمتصفح.`,
+        detail: `ميزانية $${payload.budgetUsd} مفعّلة مع حماية Anti-Bot الذكية.`,
         avatar: payload.advertiserAvatar,
         timeAgo: 'الآن',
         read: false,
@@ -2683,7 +2759,10 @@ export function App() {
             >
               <WalletIcon size={22} active={activeTab === 'wallet'} />
               <span className="sidebar-label">المحفظة والأرباح</span>
-              <span className="sidebar-badge-gold tabular-nums">{starsBalance} ★</span>
+              <span className="sidebar-badge-gold tabular-nums" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <Star3D size={14} />
+                <span>{starsBalance}</span>
+              </span>
             </button>
 
             <button
@@ -2817,13 +2896,13 @@ export function App() {
           </div>
 
           <div className="header-actions">
-            <button className="wallet-pill" onClick={() => setActiveTab('wallet')} title="رصيدك وأرباح الإعلانات">
+            <button className="wallet-pill" onClick={() => setActiveTab('wallet')} title="رصيدك ومكافآت التفاعل">
               <span className="wallet-pill-cash tabular-nums">
-                <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>${viewerUsd.toFixed(2)}</span> تصفح
+                <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>${formatMicroCash(viewerUsd)}</span> تصفح
               </span>
               <span className="wallet-divider" />
               <span className="wallet-pill-stars tabular-nums">
-                <StarIcon size={13} />
+                <Star3D size={15} />
                 {starsBalance}
               </span>
             </button>
@@ -2910,10 +2989,13 @@ export function App() {
               onClick={() => setActiveTab('wallet')}
             >
               <span className="wallet-pill-cash tabular-nums" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-                ${viewerUsd.toFixed(2)}
+                ${formatMicroCash(viewerUsd)}
               </span>
               <span className="wallet-divider" />
-              <span className="wallet-pill-stars tabular-nums">{starsBalance} ★</span>
+              <span className="wallet-pill-stars tabular-nums" style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                <Star3D size={12} />
+                <span>{starsBalance}</span>
+              </span>
             </button>
             <button
               className="icon-btn"
@@ -2975,6 +3057,7 @@ export function App() {
                   onToggleSave={handleToggleSavePost}
                   onAddComment={handleAddComment}
                   onClaimAdReward={handleClaimAdReward}
+                  onSubmitAdLead={handleSubmitAdLead}
                   onOpenGiftModal={(targetName, postId) =>
                     setGiftModalState({ open: true, targetName, postId })
                   }
@@ -3033,15 +3116,15 @@ export function App() {
                       </button>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: 13 }}>
-                      <span style={{ color: 'var(--text-secondary)' }}>رصيد التصفح (15%)</span>
+                      <span style={{ color: 'var(--text-secondary)' }}>رصيد التصفح الموثّق</span>
                       <strong className="tabular-nums" style={{ color: 'var(--accent-green)' }}>
-                        <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>${viewerUsd.toFixed(2)}</span>
+                        <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>${formatMicroCash(viewerUsd)}</span>
                       </strong>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12, fontSize: 13 }}>
-                      <span style={{ color: 'var(--text-secondary)' }}>أرباح المحتوى (50%+)</span>
+                      <span style={{ color: 'var(--text-secondary)' }}>أرباح المبدع والصفحات</span>
                       <strong className="tabular-nums">
-                        <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>${creatorUsd.toFixed(2)}</span>
+                        <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>${formatMicroCash(creatorUsd)}</span>
                       </strong>
                     </div>
                     <div style={{ display: 'flex', gap: 8 }}>
@@ -3192,6 +3275,7 @@ export function App() {
                 activeIdentity={activeIdentity}
                 starsBalance={starsBalance}
                 viewerUsd={viewerUsd}
+                adLeads={adLeads}
                 onToggleCampaignStatus={(id) => {
                   void handleToggleCampaignStatus(id);
                 }}
@@ -3220,6 +3304,7 @@ export function App() {
                 posts={posts}
                 reels={reels}
                 ownedGifts={ownedGifts}
+                starsBalance={starsBalance}
                 onOpenGiftModal={(targetName) => setGiftModalState({ open: true, targetName })}
               />
             )}
@@ -3267,6 +3352,9 @@ export function App() {
                 onResetDemoData={handleResetDemoData}
                 isCloudSession={isCloudSession}
                 onUploadAvatar={
+                  isCloudSession ? (file) => handleUploadMedia('avatars', file) : undefined
+                }
+                onUploadCover={
                   isCloudSession ? (file) => handleUploadMedia('avatars', file) : undefined
                 }
                 onRequestVerification={handleRequestVerification}

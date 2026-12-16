@@ -1,6 +1,6 @@
 import { MEDIA } from '../data/media';
 import { supabase } from '../lib/supabase';
-import type { Identity, LedgerEntry, PageMember, PageRole, UserSettings } from '../types/social';
+import type { Identity, LedgerEntry, PageMember, PageRole, SocialLinks, UserSettings } from '../types/social';
 
 export interface CloudWorkspaceData {
   identities: Identity[];
@@ -32,6 +32,11 @@ function formatLedgerAmount(bucket: string, delta: number): string {
   return `${sign}$${(abs / 100).toFixed(2)}`;
 }
 
+function asSocialLinks(raw: unknown): SocialLinks | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  return raw as SocialLinks;
+}
+
 async function fetchProfileWithRetry(userId: string) {
   if (!supabase) return null;
   const first = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle();
@@ -54,8 +59,13 @@ export async function fetchCloudWorkspace(userId: string): Promise<CloudWorkspac
     name: profile.full_name,
     handle: profile.handle,
     avatar: profile.avatar_url || MEDIA.avatarAhmed,
+    coverUrl: profile.cover_url || undefined,
     verified: profile.verified,
+    headline: profile.headline || undefined,
+    location: profile.location || undefined,
     bio: profile.bio || 'عضو على منصة Egygram',
+    socialLinks: asSocialLinks(profile.social_links),
+    pinnedGiftId: profile.pinned_gift_id || undefined,
     followersCount: profile.followers_count,
     followingCount: profile.following_count,
     postsCount: profile.posts_count,
@@ -104,9 +114,14 @@ export async function fetchCloudWorkspace(userId: string): Promise<CloudWorkspac
     name: p.name,
     handle: p.handle,
     avatar: p.avatar_url || MEDIA.postDesk,
+    coverUrl: p.cover_url || undefined,
     verified: p.verified,
     category: p.category,
+    headline: p.headline || undefined,
+    location: p.location || undefined,
     bio: p.bio,
+    socialLinks: asSocialLinks(p.social_links),
+    pinnedGiftId: p.pinned_gift_id || undefined,
     followersCount: p.followers_count,
     followingCount: 0,
     postsCount: p.posts_count,
@@ -177,12 +192,17 @@ export async function fetchCloudWorkspace(userId: string): Promise<CloudWorkspac
     timeAgo: formatTimeAgo(entry.created_at),
   }));
 
+  const viewerMicroUsd = wallet?.viewer_micro_usd ?? 0;
+  const creatorMicroUsd = wallet?.creator_micro_usd ?? 0;
+  const viewerCentsUsd = (wallet?.viewer_usd_cents ?? 0) / 100;
+  const creatorCentsUsd = (wallet?.creator_usd_cents ?? 0) / 100;
+
   return {
     identities: [personalIdentity, ...pageIdentities],
     pageMembers,
     userSettings,
-    viewerUsd: (wallet?.viewer_usd_cents ?? 0) / 100,
-    creatorUsd: (wallet?.creator_usd_cents ?? 0) / 100,
+    viewerUsd: Math.max(viewerMicroUsd / 1_000_000, viewerCentsUsd),
+    creatorUsd: Math.max(creatorMicroUsd / 1_000_000, creatorCentsUsd),
     starsBalance: wallet?.stars_balance ?? 50,
     ledger,
   };
@@ -261,12 +281,24 @@ export async function updateCloudIdentity(
       handle?: string;
       bio?: string;
       avatar_url?: string | null;
+      cover_url?: string;
+      headline?: string;
+      location?: string;
+      social_links?: Record<string, string>;
+      pinned_gift_id?: string;
     } = {};
 
     if (patch.name !== undefined) updateData.full_name = patch.name;
     if (patch.handle !== undefined) updateData.handle = patch.handle.toLowerCase().replace(/^@/, '');
     if (patch.bio !== undefined) updateData.bio = patch.bio;
     if (patch.avatar !== undefined) updateData.avatar_url = patch.avatar;
+    if (patch.coverUrl !== undefined) updateData.cover_url = patch.coverUrl || '';
+    if (patch.headline !== undefined) updateData.headline = patch.headline;
+    if (patch.location !== undefined) updateData.location = patch.location;
+    if (patch.socialLinks !== undefined) {
+      updateData.social_links = patch.socialLinks as Record<string, string>;
+    }
+    if (patch.pinnedGiftId !== undefined) updateData.pinned_gift_id = patch.pinnedGiftId || '';
 
     const { error } = await supabase
       .from('profiles')
@@ -285,6 +317,11 @@ export async function updateCloudIdentity(
     category?: string;
     bio?: string;
     avatar_url?: string | null;
+    cover_url?: string;
+    headline?: string;
+    location?: string;
+    social_links?: Record<string, string>;
+    pinned_gift_id?: string;
   } = {};
 
   if (patch.name !== undefined) updateData.name = patch.name;
@@ -292,6 +329,13 @@ export async function updateCloudIdentity(
   if (patch.category !== undefined) updateData.category = patch.category;
   if (patch.bio !== undefined) updateData.bio = patch.bio;
   if (patch.avatar !== undefined) updateData.avatar_url = patch.avatar;
+  if (patch.coverUrl !== undefined) updateData.cover_url = patch.coverUrl || '';
+  if (patch.headline !== undefined) updateData.headline = patch.headline;
+  if (patch.location !== undefined) updateData.location = patch.location;
+  if (patch.socialLinks !== undefined) {
+    updateData.social_links = patch.socialLinks as Record<string, string>;
+  }
+  if (patch.pinnedGiftId !== undefined) updateData.pinned_gift_id = patch.pinnedGiftId || '';
 
   const { error } = await supabase
     .from('pages')

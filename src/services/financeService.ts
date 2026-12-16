@@ -2,6 +2,8 @@ import { MEDIA } from '../data/media';
 import { supabase } from '../lib/supabase';
 import type {
   AdCampaign,
+  AdLeadItem,
+  AdObjective,
   GiftItem,
   PaymentOrderItem,
   PaymentProvider,
@@ -119,14 +121,29 @@ export async function fetchCloudFinanceData(
     brandDomain: c.brand_domain,
     ctaLabel: c.cta_label,
     objective: c.objective as AdCampaign['objective'],
+    campaignGoal: (c.campaign_goal as AdObjective) || 'traffic',
+    budgetType: (c.budget_type as 'daily' | 'lifetime') || 'lifetime',
+    bidStrategy:
+      (c.bid_strategy as 'auto_lowest_cost' | 'cost_cap' | 'bid_cap') || 'auto_lowest_cost',
     audienceLocation: c.audience_location,
+    targetCountries: c.target_countries ?? [],
+    ageRange: c.age_range ?? '18-45',
+    genderTarget: (c.gender_target as 'all' | 'male' | 'female') || 'all',
+    deviceTarget: (c.device_target as 'all' | 'mobile' | 'desktop') || 'all',
     audienceInterest: c.audience_interest,
     placement: c.placement as AdCampaign['placement'],
+    placements: c.placements ?? ['feed'],
+    destinationUrl: c.destination_url || undefined,
+    appStoreUrl: c.app_store_url || undefined,
+    leadFormTitle: c.lead_form_title || undefined,
     budgetUsd: +(c.budget_cents / 100).toFixed(2),
     spentUsd: +(c.spent_cents / 100).toFixed(2),
     humanViews: c.human_views_count,
     blockedBots: c.blocked_bots_count,
-    viewerRewardUsd: +(c.viewer_reward_cents / 100).toFixed(2),
+    clicksCount: c.clicks_count ?? 0,
+    leadsCount: c.leads_count ?? 0,
+    conversionsCount: c.conversions_count ?? 0,
+    viewerRewardUsd: 0.00005,
     status: c.status === 'paused' ? 'paused' : 'active',
     createdAt: formatTimeAgo(c.created_at),
     isCloud: true,
@@ -189,18 +206,31 @@ export async function recordCloudAdView(params: {
   const res = data as {
     verified?: boolean;
     reason?: string;
+    reward_usd?: number;
+    new_viewer_usd?: number;
     reward_cents?: number;
     new_viewer_usd_cents?: number;
   } | null;
 
+  const rewardUsd =
+    typeof res?.reward_usd === 'number'
+      ? res.reward_usd
+      : typeof res?.reward_cents === 'number'
+        ? res.reward_cents / 100
+        : undefined;
+
+  const newViewerUsd =
+    typeof res?.new_viewer_usd === 'number'
+      ? res.new_viewer_usd
+      : typeof res?.new_viewer_usd_cents === 'number'
+        ? res.new_viewer_usd_cents / 100
+        : undefined;
+
   return {
     verified: Boolean(res?.verified),
     reason: res?.reason,
-    rewardUsd: typeof res?.reward_cents === 'number' ? res.reward_cents / 100 : undefined,
-    newViewerUsd:
-      typeof res?.new_viewer_usd_cents === 'number'
-        ? res.new_viewer_usd_cents / 100
-        : undefined,
+    rewardUsd,
+    newViewerUsd,
   };
 }
 
@@ -430,4 +460,109 @@ export async function capturePayPalOrder(params: {
 
   if (error) return { ok: false, error: error.message };
   return (data as { ok: boolean; credited?: boolean; error?: string }) || { ok: false };
+}
+
+export async function createSmartCloudCampaign(payload: {
+  advertiserType: 'profile' | 'page';
+  advertiserId: string;
+  advertiserName: string;
+  advertiserHandle: string;
+  advertiserAvatar: string;
+  title: string;
+  adText: string;
+  imageUrl?: string;
+  brandDomain: string;
+  ctaLabel: string;
+  campaignGoal: AdObjective;
+  budgetType: 'daily' | 'lifetime';
+  budgetUsd: number;
+  targetCountries: string[];
+  ageRange: string;
+  genderTarget: 'all' | 'male' | 'female';
+  deviceTarget: 'all' | 'mobile' | 'desktop';
+  audienceInterest: string;
+  placements: string[];
+  destinationUrl: string;
+  appStoreUrl?: string;
+  leadFormTitle?: string;
+}): Promise<{ campaignId?: string; postId?: string; error?: string }> {
+  if (!supabase) return { error: 'الربط السحابي غير مفعّل.' };
+
+  const { data, error } = await supabase.rpc('create_smart_ad_campaign', {
+    p_advertiser_type: payload.advertiserType,
+    p_advertiser_id: payload.advertiserId,
+    p_advertiser_name: payload.advertiserName,
+    p_advertiser_handle: payload.advertiserHandle,
+    p_advertiser_avatar: payload.advertiserAvatar,
+    p_title: payload.title,
+    p_ad_text: payload.adText,
+    p_image_url: payload.imageUrl || '',
+    p_brand_domain: payload.brandDomain,
+    p_cta_label: payload.ctaLabel,
+    p_campaign_goal: payload.campaignGoal,
+    p_budget_type: payload.budgetType,
+    p_budget_cents: Math.round(payload.budgetUsd * 100),
+    p_target_countries: payload.targetCountries,
+    p_age_range: payload.ageRange,
+    p_gender_target: payload.genderTarget,
+    p_device_target: payload.deviceTarget,
+    p_audience_interest: payload.audienceInterest,
+    p_placements: payload.placements,
+    p_destination_url: payload.destinationUrl,
+    p_app_store_url: payload.appStoreUrl || '',
+    p_lead_form_title: payload.leadFormTitle || '',
+  });
+
+  if (error) return { error: error.message };
+  const res = data as { campaign_id?: string; post_id?: string } | null;
+  return { campaignId: res?.campaign_id, postId: res?.post_id };
+}
+
+export async function submitCloudAdLead(payload: {
+  campaignId: string;
+  leadName: string;
+  leadPhone: string;
+  leadEmail?: string;
+  leadNote?: string;
+}): Promise<{ ok: boolean; leadId?: string; error?: string }> {
+  if (!supabase) return { ok: false, error: 'الربط السحابي غير مفعّل.' };
+  const { data, error } = await supabase.rpc('submit_ad_lead', {
+    p_campaign_id: payload.campaignId,
+    p_lead_name: payload.leadName,
+    p_lead_phone: payload.leadPhone,
+    p_lead_email: payload.leadEmail || '',
+    p_lead_note: payload.leadNote || '',
+  });
+  if (error) return { ok: false, error: error.message };
+  const res = data as { lead_id?: string } | null;
+  return { ok: true, leadId: res?.lead_id };
+}
+
+export async function fetchMyAdLeads(): Promise<AdLeadItem[]> {
+  if (!supabase) return [];
+  const { data: leads, error } = await supabase
+    .from('ad_leads')
+    .select('id, campaign_id, lead_name, lead_phone, lead_email, lead_note, status, created_at')
+    .order('created_at', { ascending: false })
+    .limit(100);
+  if (error || !leads || leads.length === 0) return [];
+
+  const campIds = Array.from(new Set(leads.map((l) => l.campaign_id)));
+  const campTitleMap = new Map<string, string>();
+  if (campIds.length > 0) {
+    const { data: camps } = await supabase.from('ad_campaigns').select('id, title').in('id', campIds);
+    for (const c of camps || []) campTitleMap.set(c.id, c.title);
+  }
+
+  return leads.map((l) => ({
+    id: l.id,
+    campaignId: l.campaign_id,
+    campaignTitle: campTitleMap.get(l.campaign_id) || 'حملة تجميع عملاء',
+    leadName: l.lead_name,
+    leadPhone: l.lead_phone,
+    leadEmail: l.lead_email || '',
+    leadNote: l.lead_note || '',
+    status: (l.status as AdLeadItem['status']) || 'new',
+    createdAt: formatTimeAgo(l.created_at),
+  }));
 }

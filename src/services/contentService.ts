@@ -130,9 +130,10 @@ export async function fetchRankedPostsPage(params: {
       ctaLabel: string;
       brandDomain: string;
       viewerRewardUsd: number;
-      creatorSharePct: number;
-      viewerSharePct: number;
-      platformSharePct: number;
+      campaignGoal?: 'conversions' | 'traffic' | 'messages' | 'leads' | 'app_installs' | 'awareness';
+      destinationUrl?: string;
+      appStoreUrl?: string;
+      leadFormTitle?: string;
     }
   >();
   const claimedCampaignIds = new Set<string>();
@@ -142,7 +143,7 @@ export async function fetchRankedPostsPage(params: {
       supabase
         .from('ad_campaigns')
         .select(
-          'id, cta_label, brand_domain, viewer_reward_cents, creator_share_pct, viewer_share_pct, platform_share_pct'
+          'id, cta_label, brand_domain, viewer_reward_cents, campaign_goal, destination_url, app_store_url, lead_form_title'
         )
         .in('id', campaignIds),
       supabase.auth.getUser(),
@@ -152,10 +153,17 @@ export async function fetchRankedPostsPage(params: {
       campaignMap.set(c.id, {
         ctaLabel: c.cta_label,
         brandDomain: c.brand_domain,
-        viewerRewardUsd: c.viewer_reward_cents / 100,
-        creatorSharePct: c.creator_share_pct,
-        viewerSharePct: c.viewer_share_pct,
-        platformSharePct: c.platform_share_pct,
+        viewerRewardUsd: 0.00005,
+        campaignGoal: (c.campaign_goal as
+          | 'conversions'
+          | 'traffic'
+          | 'messages'
+          | 'leads'
+          | 'app_installs'
+          | 'awareness') || 'traffic',
+        destinationUrl: c.destination_url || undefined,
+        appStoreUrl: c.app_store_url || undefined,
+        leadFormTitle: c.lead_form_title || undefined,
       });
     }
 

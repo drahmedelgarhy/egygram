@@ -8,7 +8,8 @@ import type {
   PayoutRail,
   PayoutRequestItem,
 } from '../types/social';
-import { ChartBarIcon, GiftIcon, ShieldCheckIcon, StarIcon, WalletIcon } from './Icons';
+import { Gift3DArtwork, Star3D } from './Gift3DVisual';
+import { ChartBarIcon, ShieldCheckIcon, WalletIcon } from './Icons';
 
 export type StarPackId = 'stars_250' | 'stars_1000' | 'stars_2500';
 
@@ -58,6 +59,12 @@ const RAIL_LABELS: Record<PayoutRail, string> = {
   bank_transfer: 'تحويل بنكي (IBAN)',
 };
 
+function formatUsdSmart(val: number): string {
+  if (val <= 0) return '0.00';
+  if (val < 0.01) return val.toFixed(5).replace(/0+$/, '');
+  return val.toFixed(2);
+}
+
 export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
   viewerUsd,
   creatorUsd,
@@ -73,7 +80,6 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
   onSubmitPayout,
   onOpenAdsManager,
 }) => {
-  const [adBudget, setAdBudget] = useState(250);
   const [provider, setProvider] = useState<PaymentProvider>('paypal');
   const [sourceBucket, setSourceBucket] = useState<'viewer_usd' | 'creator_usd'>('viewer_usd');
   const [payoutAmount, setPayoutAmount] = useState('10');
@@ -84,11 +90,6 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
   const [submittingPayout, setSubmittingPayout] = useState(false);
 
   const gifts = giftCatalog && giftCatalog.length > 0 ? giftCatalog : GIFT_CATALOG;
-
-  const creatorPool = +(adBudget * 0.5).toFixed(2);
-  const viewerPool = +(adBudget * 0.15).toFixed(2);
-  const platformPool = +(adBudget * 0.35).toFixed(2);
-  const estimatedHumanViews = Math.round(adBudget * 420);
 
   const handlePayoutForm = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -116,38 +117,53 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
       <div className="wallet-grid">
         <div className="metric-card">
           <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)' }}>
-            أرباحك من تصفح الإعلانات (15% للمتصفح)
+            مكافآت التصفح والتفاعل البشري الموثّق
           </div>
           <div className="metric-value tabular-nums" style={{ color: 'var(--accent-green)' }}>
-            ${viewerUsd.toFixed(2)}
+            <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>${formatUsdSmart(viewerUsd)}</span>
           </div>
           <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 12 }}>
-            حوّل أرباح المشاهدات إلى نجوم واحصل على +20% رصيد إضافي فوراً داخل المنصة
+            حوّل أرباح تفاعلك إلى نجوم واحصل على رصيد إضافي فوري داخل المنصة لإهداء المبدعين وفتح المحتوى الحصري
           </div>
           <button
+            type="button"
             className="btn-primary"
             style={{ width: '100%' }}
             onClick={onConvertViewerToStars}
             disabled={viewerUsd < 1}
           >
-            تحويل ${viewerUsd.toFixed(2)} إلى {Math.round(viewerUsd * 120)} ★ (+20% بونص)
+            تحويل ${viewerUsd.toFixed(2)} إلى {Math.round(viewerUsd * 120)} ★ (+20% رصيد إضافي)
           </button>
         </div>
 
         <div className="metric-card">
           <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)' }}>
-            رصيد النجوم وأرباح صناع المحتوى (50%–55%)
+            رصيد النجوم 3D وعوائد المبدع والصفحات
           </div>
           <div
             className="metric-value tabular-nums"
             style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}
           >
-            <span style={{ color: 'var(--accent-gold)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <StarIcon size={22} /> {starsBalance.toLocaleString('en-US')}
+            <span
+              style={{
+                color: 'var(--accent-gold)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 7,
+              }}
+            >
+              <Star3D size={26} />
+              <span>{starsBalance.toLocaleString('en-US')}</span>
             </span>
             <span style={{ fontSize: 16, color: 'var(--text-secondary)' }}>|</span>
-            <span>${creatorUsd.toFixed(2)} عوائد صفحات وفيديوهات</span>
+            <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+              ${formatUsdSmart(creatorUsd)}
+            </span>
+            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)' }}>
+              عوائد الصفحات والريلز
+            </span>
           </div>
+
           <div style={{ marginTop: 12 }}>
             <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
               اختر بوابة شحن النجوم ({isCloudSession ? 'بوابة دفع حقيقية' : 'وضع المعاينة'}):
@@ -178,8 +194,11 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
                     className="btn-gold"
                     onClick={() => onTopUpStars(pack.id, pack.stars, priceLabel, provider)}
                   >
-                    شحن {pack.stars.toLocaleString('en-US')} ★ (
-                    <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{priceLabel}</span>)
+                    <Star3D size={15} />
+                    <span>
+                      شحن {pack.stars.toLocaleString('en-US')} (
+                      <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{priceLabel}</span>)
+                    </span>
                   </button>
                 );
               })}
@@ -188,7 +207,120 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
         </div>
       </div>
 
-      {/* Interactive 3-Way Ad Campaign & Anti-Bot Simulator */}
+      {/* Smart Ads Manager Callout (Confidential Pricing Engine kept Admin-only) */}
+      <div className="metric-card">
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 12,
+          }}
+        >
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 4 }}>
+              مدير الإعلانات الذكي (6 أهداف تسويقية احترافية)
+            </div>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+              أطلق حملات تحويلات، زيارات، رسائل مباشرة، تجميع عملاء (Leads)، أو تثبيت تطبيقات مع استهداف جغرافي وديموغرافي متقدم وفحص Anti-Bot فوري.
+            </div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                fontSize: 12,
+                fontWeight: 600,
+                color: 'var(--accent-green)',
+                background: 'var(--accent-green-soft)',
+                padding: '6px 12px',
+                borderRadius: 999,
+              }}
+            >
+              <ShieldCheckIcon size={15} />
+              حماية Anti-Bot نشطة
+            </span>
+            <button type="button" className="btn-primary" onClick={onOpenAdsManager}>
+              <ChartBarIcon size={16} />
+              <span>فتح مدير الإعلانات الذكي</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* 3D Collectible Gifts Store */}
+      <div className="metric-card">
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Star3D size={20} />
+            <strong style={{ fontSize: 15 }}>متجر الهدايا والمقتنيات ثلاثية الأبعاد 3D ({gifts.length})</strong>
+          </div>
+          <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+            هدايا مرقّمة ومتحركة تُعرض على بروفايلك وتزيد تفاعل جمهورك
+          </span>
+        </div>
+
+        <div className="gifts-3d-modal-grid">
+          {gifts.map((gift) => {
+            const soldOut = gift.remaining !== undefined && gift.remaining <= 0;
+            const isAnimated = gift.tier === 'limited' || gift.tier === 'premium';
+            return (
+              <div
+                key={gift.id}
+                className={`gift-3d-card ${isAnimated ? 'is-premium-card' : ''}`}
+              >
+                <div className="gift-3d-card-top">
+                  <span className={`gift-tier-pill tier-${gift.tier}`}>
+                    {gift.tier === 'premium'
+                      ? 'أسطوري متحرك'
+                      : gift.tier === 'limited'
+                        ? 'محدود 3D'
+                        : 'كلاسيكي 3D'}
+                  </span>
+                  {gift.totalEdition ? (
+                    <span className="gift-edition-badge tabular-nums">
+                      {gift.remaining ?? 0}/{gift.totalEdition}
+                    </span>
+                  ) : null}
+                </div>
+
+                <div className="gift-3d-artwork-stage">
+                  <Gift3DArtwork
+                    giftId={gift.id}
+                    giftName={gift.name}
+                    size={70}
+                    animated={isAnimated}
+                  />
+                </div>
+
+                <div className="gift-3d-card-name">{gift.name}</div>
+                <div className="gift-3d-card-sub">
+                  {gift.totalEdition
+                    ? `متبقي ${gift.remaining ?? 0} من أصل ${gift.totalEdition} تحفة مرقّمة`
+                    : 'هدية رقمية فورية للمنشورات والريلز والملف الشخصي'}
+                </div>
+
+                <button
+                  type="button"
+                  className="btn-gold gift-3d-send-btn"
+                  disabled={soldOut}
+                  onClick={() => onSendSelfShowcaseGift(gift.name, gift.starsCost, gift.id)}
+                >
+                  <Star3D size={14} />
+                  <span className="tabular-nums">
+                    {soldOut ? 'نفدت النسخ' : `اقتناء / إهداء (${gift.starsCost.toLocaleString('en-US')})`}
+                  </span>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* KYC & Payout Requests */}
       <div className="metric-card">
         <div
           style={{
@@ -200,116 +332,6 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
             marginBottom: 12,
           }}
         >
-          <div>
-            <div style={{ fontSize: 16, fontWeight: 700 }}>محرك الإعلانات الذكي وحاسبة تقاسم الأرباح</div>
-            <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-              حرّك ميزانية الحملة الإعلانية لمعاينة التوزيع الآلي بين صانع المحتوى والمتصفح والمنصة
-            </div>
-          </div>
-          <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 5,
-              fontSize: 12,
-              fontWeight: 600,
-              color: 'var(--accent-green)',
-              background: 'var(--accent-green-soft)',
-              padding: '5px 10px',
-              borderRadius: 999,
-            }}
-          >
-            <ShieldCheckIcon size={15} />
-            حماية Anti-Bot نشطة
-          </span>
-        </div>
-
-        <div style={{ marginBottom: 14 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, fontWeight: 600, marginBottom: 6 }}>
-            <span>ميزانية الحملة المختارة:</span>
-            <span className="tabular-nums">${adBudget} · وصول متوقع: {estimatedHumanViews.toLocaleString('en-US')} مشاهدة بشرية موثّقة</span>
-          </div>
-          <input
-            type="range"
-            min={50}
-            max={2000}
-            step={50}
-            value={adBudget}
-            onChange={(e) => setAdBudget(Number(e.target.value))}
-            style={{ width: '100%', accentColor: '#0095F6' }}
-          />
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
-          <div style={{ padding: 12, borderRadius: 10, background: 'var(--bg-elevated)' }}>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>حصة صناع المحتوى (50%)</div>
-            <div style={{ fontSize: 18, fontWeight: 700, marginTop: 4 }} className="tabular-nums">
-              ${creatorPool}
-            </div>
-          </div>
-          <div style={{ padding: 12, borderRadius: 10, background: 'var(--accent-green-soft)' }}>
-            <div style={{ fontSize: 12, color: 'var(--accent-green)', fontWeight: 600 }}>مكافآت المتصفحين (15%)</div>
-            <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--accent-green)', marginTop: 4 }} className="tabular-nums">
-              ${viewerPool}
-            </div>
-          </div>
-          <div style={{ padding: 12, borderRadius: 10, background: 'var(--bg-elevated)' }}>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>صافي عائد المنصة (35%)</div>
-            <div style={{ fontSize: 18, fontWeight: 700, marginTop: 4 }} className="tabular-nums">
-              ${platformPool}
-            </div>
-          </div>
-        </div>
-
-        <div style={{ marginTop: 14, display: 'flex', justifyContent: 'flex-end' }}>
-          <button type="button" className="btn-primary" onClick={onOpenAdsManager}>
-            <ChartBarIcon size={16} />
-            <span>فتح مدير الحملات الإعلانية الاحترافي (Ads Manager)</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Collectible Gifts Catalog */}
-      <div className="metric-card">
-        <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 12 }}>
-          متجر الهدايا والمقتنيات النادرة (مثل تليجرام)
-        </div>
-        <div className="gifts-catalog">
-          {gifts.map((gift) => {
-            const soldOut = gift.remaining !== undefined && gift.remaining <= 0;
-            return (
-              <div key={gift.id} className="gift-tile">
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span style={{ fontWeight: 700, fontSize: 14, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <GiftIcon size={16} />
-                    {gift.name}
-                  </span>
-                  <span style={{ color: 'var(--accent-gold)', fontWeight: 700 }} className="tabular-nums">
-                    {gift.starsCost} ★
-                  </span>
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                  {gift.totalEdition
-                    ? `متبقي ${gift.remaining ?? 0} من أصل ${gift.totalEdition} نسخة نادرة`
-                    : 'هدية رقمية فورية للمنشورات والريلز والدردشة'}
-                </div>
-                <button
-                  className="btn-secondary"
-                  style={{ fontSize: 12, padding: '6px 10px' }}
-                  disabled={soldOut}
-                  onClick={() => onSendSelfShowcaseGift(gift.name, gift.starsCost, gift.id)}
-                >
-                  {soldOut ? 'نفدت النسخ المحدودة' : `اقتناء أو إهداء (${gift.starsCost} ★)`}
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* KYC & Payout Requests */}
-      <div className="metric-card">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
           <div style={{ fontSize: 15, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <WalletIcon size={18} />
             <span>سحب الأرباح وتوثيق الهوية (KYC Payouts)</span>
@@ -328,8 +350,8 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
                 value={sourceBucket}
                 onChange={(e) => setSourceBucket(e.target.value as 'viewer_usd' | 'creator_usd')}
               >
-                <option value="viewer_usd">أرباح التصفح (${viewerUsd.toFixed(2)})</option>
-                <option value="creator_usd">أرباح المبدع (${creatorUsd.toFixed(2)})</option>
+                <option value="viewer_usd">مكافآت التصفح (${formatUsdSmart(viewerUsd)})</option>
+                <option value="creator_usd">أرباح المبدع والصفحات (${formatUsdSmart(creatorUsd)})</option>
               </select>
             </div>
             <div className="form-field" style={{ marginBottom: 0 }}>
@@ -353,7 +375,9 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
                 onChange={(e) => setPayoutRail(e.target.value as PayoutRail)}
               >
                 {(Object.keys(RAIL_LABELS) as PayoutRail[]).map((rail) => (
-                  <option key={rail} value={rail}>{RAIL_LABELS[rail]}</option>
+                  <option key={rail} value={rail}>
+                    {RAIL_LABELS[rail]}
+                  </option>
                 ))}
               </select>
             </div>
@@ -419,10 +443,13 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
             {paymentOrders.slice(0, 4).map((po) => (
               <div key={po.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, color: 'var(--text-secondary)' }}>
                 <span>
-                  طلب شحن {po.starsAmount > 0 ? `${po.starsAmount} ★` : ''} عبر <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{po.provider.toUpperCase()}</span> (
+                  طلب شحن {po.starsAmount > 0 ? `${po.starsAmount} ★` : ''} عبر{' '}
+                  <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{po.provider.toUpperCase()}</span> (
                   <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{po.amountLabel}</span>)
                 </span>
-                <span style={{ fontWeight: 600 }}>{po.status} · {po.createdAt}</span>
+                <span style={{ fontWeight: 600 }}>
+                  {po.status} · {po.createdAt}
+                </span>
               </div>
             ))}
           </div>

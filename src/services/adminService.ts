@@ -2,7 +2,9 @@ import { MEDIA } from '../data/media';
 import { sanitizeTextInput } from '../lib/security';
 import { supabase } from '../lib/supabase';
 import type {
+  AdminPricingConfig,
   AdminSnapshot,
+  AdObjective,
   ContentReportItem,
   PaymentProvider,
   PayoutRail,
@@ -43,10 +45,14 @@ interface RawSnapshotPayload {
     title: string;
     brand_domain: string;
     placement: string;
+    campaign_goal?: string | null;
     budget_cents: number;
     spent_cents: number;
     human_views_count: number;
     blocked_bots_count: number;
+    clicks_count?: number;
+    leads_count?: number;
+    conversions_count?: number;
     status: string;
     created_at: string;
   }[];
@@ -108,7 +114,30 @@ interface RawSnapshotPayload {
     is_suspended: boolean;
     followers_count: number;
     posts_count: number;
+    stars_balance?: number;
+    viewer_micro_usd?: number;
+    creator_micro_usd?: number;
     created_at?: string;
+  }[];
+  pricing_config?: {
+    base_cpm_micro_usd?: number;
+    cpc_micro_usd?: number;
+    cpl_micro_usd?: number;
+    cpi_micro_usd?: number;
+    viewer_share_bps?: number;
+    creator_share_bps?: number;
+    auto_mod_keywords?: string[] | null;
+    feature_flags?: Record<string, boolean> | null;
+  } | null;
+  recent_leads?: {
+    id: string;
+    campaign_id: string;
+    campaign_title?: string | null;
+    lead_name: string;
+    lead_phone: string;
+    lead_email?: string | null;
+    status: string;
+    created_at: string;
   }[];
   pages?: {
     id: string;
@@ -231,10 +260,14 @@ export async function fetchAdminSnapshot(): Promise<{
       title: c.title,
       brandDomain: c.brand_domain,
       placement: c.placement,
+      campaignGoal: (c.campaign_goal as AdObjective) || 'traffic',
       budgetUsd: Number((c.budget_cents / 100).toFixed(2)),
       spentUsd: Number((c.spent_cents / 100).toFixed(2)),
       humanViews: c.human_views_count,
       blockedBots: c.blocked_bots_count,
+      clicksCount: c.clicks_count ?? 0,
+      leadsCount: c.leads_count ?? 0,
+      conversionsCount: c.conversions_count ?? 0,
       status: c.status as AdminSnapshot['campaigns'][number]['status'],
       createdAt: formatTimeAgo(c.created_at),
     })),
@@ -296,6 +329,9 @@ export async function fetchAdminSnapshot(): Promise<{
       isSuspended: Boolean(u.is_suspended),
       followersCount: u.followers_count,
       postsCount: u.posts_count,
+      starsBalance: u.stars_balance ?? 0,
+      viewerMicroUsd: u.viewer_micro_usd ?? 0,
+      creatorMicroUsd: u.creator_micro_usd ?? 0,
       createdAt: u.created_at ? formatTimeAgo(u.created_at) : undefined,
     })),
     pages: (raw.pages || []).map((pg) => ({
@@ -358,9 +394,66 @@ export async function fetchAdminSnapshot(): Promise<{
       viewsCount: Number(dm.views_count || 0),
       rewardCents: Number(dm.reward_cents || 0),
     })),
+    pricingConfig: raw.pricing_config
+      ? {
+          baseCpmMicroUsd: Number(raw.pricing_config.base_cpm_micro_usd ?? 1_000_000),
+          cpcMicroUsd: Number(raw.pricing_config.cpc_micro_usd ?? 80_000),
+          cplMicroUsd: Number(raw.pricing_config.cpl_micro_usd ?? 1_500_000),
+          cpiMicroUsd: Number(raw.pricing_config.cpi_micro_usd ?? 750_000),
+          viewerShareBps: Number(raw.pricing_config.viewer_share_bps ?? 500),
+          creatorShareBps: Number(raw.pricing_config.creator_share_bps ?? 5000),
+          autoModKeywords: raw.pricing_config.auto_mod_keywords ?? [],
+          featureFlags: raw.pricing_config.feature_flags ?? {},
+        }
+      : undefined,
+    recentLeads: (raw.recent_leads || []).map((l) => ({
+      id: l.id,
+      campaignId: l.campaign_id,
+      campaignTitle: l.campaign_title || 'حملة تجميع عملاء',
+      leadName: l.lead_name,
+      leadPhone: l.lead_phone,
+      leadEmail: l.lead_email || '',
+      status: l.status,
+      createdAt: formatTimeAgo(l.created_at),
+    })),
   };
 
   return { snapshot };
+}
+
+export async function updatePricingAndFlagsAdmin(
+  cfg: AdminPricingConfig
+): Promise<{ ok?: boolean; error?: string }> {
+  if (!supabase) return { error: 'الاتصال السحابي غير مفعّل.' };
+  const { error } = await supabase.rpc('admin_update_pricing_and_flags', {
+    p_base_cpm_micro_usd: cfg.baseCpmMicroUsd,
+    p_cpc_micro_usd: cfg.cpcMicroUsd,
+    p_cpl_micro_usd: cfg.cplMicroUsd,
+    p_cpi_micro_usd: cfg.cpiMicroUsd,
+    p_viewer_share_bps: cfg.viewerShareBps,
+    p_creator_share_bps: cfg.creatorShareBps,
+    p_auto_mod_keywords: cfg.autoModKeywords,
+    p_feature_flags: cfg.featureFlags,
+  });
+  if (error) return { error: error.message };
+  return { ok: true };
+}
+
+export async function adjustUserWalletAdmin(payload: {
+  userId: string;
+  bucket: 'stars' | 'viewer_micro_usd' | 'creator_micro_usd';
+  delta: number;
+  reason: string;
+}): Promise<{ ok?: boolean; error?: string }> {
+  if (!supabase) return { error: 'الاتصال السحابي غير مفعّل.' };
+  const { error } = await supabase.rpc('admin_adjust_user_wallet', {
+    p_user_id: payload.userId,
+    p_bucket: payload.bucket,
+    p_delta: Math.round(payload.delta),
+    p_reason: sanitizeTextInput(payload.reason, 220),
+  });
+  if (error) return { error: error.message };
+  return { ok: true };
 }
 
 export async function reviewCampaignAdmin(

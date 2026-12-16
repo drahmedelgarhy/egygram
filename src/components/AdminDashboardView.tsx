@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  adjustUserWalletAdmin,
   bootstrapSuperAdmin,
   fetchAdminSnapshot,
   manageUserAdmin,
@@ -10,11 +11,14 @@ import {
   reviewVerificationAdmin,
   toggleVerifiedAdmin,
   updatePlatformSettingsAdmin,
+  updatePricingAndFlagsAdmin,
   upsertGiftAdmin,
 } from '../services/adminService';
 import type {
   AdCampaign,
+  AdminPricingConfig,
   AdminSnapshot,
+  AdminUserRow,
   ContentReportItem,
   GiftItem,
   Identity,
@@ -23,22 +27,23 @@ import type {
   PlatformSettingsConfig,
   VerificationRequestItem,
 } from '../types/social';
+import { Gift3DArtwork, Star3D } from './Gift3DVisual';
 import {
-  BellIcon,
-  ChartBarIcon,
   CheckCircleIcon,
   ChevronRightIcon,
+  CloseIcon,
   DownloadIcon,
   EyeIcon,
   FlagIcon,
-  GiftIcon,
   HomeIcon,
   LockIcon,
+  MegaphoneIcon,
   PageFlagIcon,
   SearchIcon,
   SettingsIcon,
   ShieldCheckIcon,
-  StarIcon,
+  SlidersIcon,
+  SparklesIcon,
   UsersIcon,
   VerifiedBadge,
   WalletIcon,
@@ -68,12 +73,15 @@ interface AdminDashboardViewProps {
 
 type AdminSectionTab =
   | 'overview'
-  | 'users_pages'
-  | 'moderation'
+  | 'pricing'
+  | 'users'
   | 'campaigns'
-  | 'payments'
-  | 'economy'
-  | 'verifications';
+  | 'pages'
+  | 'moderation'
+  | 'finance'
+  | 'gifts'
+  | 'flags'
+  | 'audit';
 
 type ChartMetricKey = 'viewsCount' | 'postsCount' | 'usersCount' | 'rewardCents';
 
@@ -86,10 +94,86 @@ const REASON_LABELS: Record<string, string> = {
   other: 'مخالفة أخرى',
 };
 
+const GOAL_LABELS: Record<string, string> = {
+  conversions: 'المبيعات والتحويلات',
+  traffic: 'زيارات الموقع',
+  messages: 'الرسائل والمحادثات',
+  leads: 'تجميع العملاء (Leads)',
+  app_installs: 'تثبيت التطبيقات',
+  awareness: 'الانتشار والوصول',
+};
+
+const FEATURE_FLAG_ITEMS: { key: string; label: string; desc: string }[] = [
+  {
+    key: 'leads_ads',
+    label: 'نماذج تجميع العملاء الفورية (Lead Ads)',
+    desc: 'تفعيل النماذج المدمجة داخل منشورات الإعلانات دون مغادرة الخلاصة.',
+  },
+  {
+    key: 'stars_3d',
+    label: 'نظام النجوم والهدايا المتحركة 3D',
+    desc: 'إظهار الشارات ثلاثية الأبعاد والتحف المرقّمة على البروفايل والمنشورات.',
+  },
+  {
+    key: 'google_auth',
+    label: 'تسجيل الدخول السريع عبر Google',
+    desc: 'السماح بربط حسابات Firebase Google Bridge على البوابة.',
+  },
+  {
+    key: 'phone_auth',
+    label: 'تأكيد الهاتف عبر OTP SMS',
+    desc: 'تمكين التسجيل والتحقق عبر رقم الهاتف المصري والدولي.',
+  },
+  {
+    key: 'auto_mod',
+    label: 'التصفية التلقائية بالكلمات المحظورة',
+    desc: 'حجب تلقائي أو تعليق المحتوى الذي يطابق كلمات الحظر.',
+  },
+];
+
+const DEFAULT_PRICING: AdminPricingConfig = {
+  baseCpmMicroUsd: 1_000_000,
+  cpcMicroUsd: 80_000,
+  cplMicroUsd: 1_500_000,
+  cpiMicroUsd: 750_000,
+  viewerShareBps: 500,
+  creatorShareBps: 5000,
+  autoModKeywords: ['سبام', 'احتيال', 'تهكير', 'بوت'],
+  featureFlags: {
+    leads_ads: true,
+    stars_3d: true,
+    google_auth: true,
+    phone_auth: true,
+    auto_mod: true,
+  },
+};
+
 function sanitizeCsvCell(value: string | number): string {
   const str = String(value ?? '');
   const neutralized = /^[=+\-@]/.test(str) ? `'${str}` : str;
   return `"${neutralized.replace(/"/g, '""')}"`;
+}
+
+function downloadCsv(filename: string, header: string[], rows: (string | number)[][]) {
+  const csvContent =
+    '\uFEFF' +
+    [header, ...rows].map((row) => row.map((cell) => sanitizeCsvCell(cell)).join(',')).join('\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+function formatMicroUsd(microUsd: number): string {
+  const usd = microUsd / 1_000_000;
+  if (usd <= 0) return '0.00';
+  if (usd < 0.01) return usd.toFixed(5).replace(/0+$/, '');
+  return usd.toFixed(2);
 }
 
 export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
@@ -123,16 +207,25 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   // Overview chart metric selector
   const [chartMetric, setChartMetric] = useState<ChartMetricKey>('viewsCount');
 
-  // Users CRM state
+  // Users CRM state + Manual Wallet Adjustment Modal
   const [userSearch, setUserSearch] = useState('');
   const [userFilter, setUserFilter] = useState<'all' | 'verified' | 'suspended' | 'admins'>('all');
-  const [inspectedUserId, setInspectedUserId] = useState<string | null>(null);
+  const [walletTargetUser, setWalletTargetUser] = useState<AdminUserRow | null>(null);
+  const [walletBucket, setWalletBucket] = useState<'stars' | 'viewer_micro_usd' | 'creator_micro_usd'>('stars');
+  const [walletDeltaInput, setWalletDeltaInput] = useState('100');
+  const [walletReason, setWalletReason] = useState('');
+  const [adjustingWallet, setAdjustingWallet] = useState(false);
 
-  // Platform settings editor draft
+  // Confidential Pricing & Feature Flags + AutoMod state
+  const [pricingDraft, setPricingDraft] = useState<AdminPricingConfig>(DEFAULT_PRICING);
+  const [savingPricing, setSavingPricing] = useState(false);
+  const [newKeywordDraft, setNewKeywordDraft] = useState('');
+
+  // Platform broadcast & payout settings draft
   const [settingsDraft, setSettingsDraft] = useState<PlatformSettingsConfig>(platformSettings);
   const [savingSettings, setSavingSettings] = useState(false);
 
-  // Gift editor draft
+  // 3D Gift Studio editor draft
   const [giftIdDraft, setGiftIdDraft] = useState('');
   const [giftNameDraft, setGiftNameDraft] = useState('');
   const [giftStarsDraft, setGiftStarsDraft] = useState('150');
@@ -154,6 +247,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     if (res.snapshot) {
       setCloudSnapshot(res.snapshot);
       setSettingsDraft(res.snapshot.platformSettings);
+      if (res.snapshot.pricingConfig) {
+        setPricingDraft(res.snapshot.pricingConfig);
+      }
       onUpdatePlatformSettingsLocal(res.snapshot.platformSettings);
     }
   }, [isCloudSession, isAdmin, onUpdatePlatformSettingsLocal]);
@@ -166,6 +262,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       if (res.snapshot) {
         setCloudSnapshot(res.snapshot);
         setSettingsDraft(res.snapshot.platformSettings);
+        if (res.snapshot.pricingConfig) {
+          setPricingDraft(res.snapshot.pricingConfig);
+        }
       } else if (res.error) {
         setCloudError(res.error);
       }
@@ -183,13 +282,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     if (cloudSnapshot) return cloudSnapshot;
     return {
       treasury: {
-        platformRevenueUsd: Number((demoSpent * 0.35).toFixed(2)),
+        platformRevenueUsd: Number((demoSpent * 0.45).toFixed(2)),
         totalVerifiedViews: demoHumanViews,
         totalBlockedBots: demoBlockedBots,
       },
       counts: {
         users: 1,
-        pages: 1,
+        pages: 2,
         posts: 5,
         openReports: localReports.filter((r) => r.status === 'open').length,
         pendingPayouts: localPayouts.filter((p) => p.status === 'pending').length,
@@ -204,10 +303,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         title: c.title,
         brandDomain: c.brandDomain,
         placement: c.placement,
+        campaignGoal: c.campaignGoal || 'traffic',
         budgetUsd: c.budgetUsd,
         spentUsd: c.spentUsd,
         humanViews: c.humanViews,
         blockedBots: c.blockedBots,
+        clicksCount: c.clicksCount ?? 0,
+        leadsCount: c.leadsCount ?? 0,
+        conversionsCount: c.conversionsCount ?? 0,
         status: c.status,
         createdAt: c.createdAt,
       })),
@@ -240,6 +343,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           isSuspended: false,
           followersCount: activeIdentity.followersCount,
           postsCount: activeIdentity.postsCount,
+          starsBalance: 640,
+          viewerMicroUsd: 450000,
+          creatorMicroUsd: 18400000,
           createdAt: 'الآن',
         },
       ],
@@ -262,18 +368,20 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         tier: g.tier,
         totalEdition: g.totalEdition ?? null,
         remainingStock: g.remaining ?? null,
-        accentColor: '#E5A00D',
+        accentColor: g.accentColor || '#E5A00D',
       })),
       recentPosts: [],
       platformSettings,
+      pricingConfig: pricingDraft,
+      recentLeads: [],
       dailyMetrics: [
-        { dayLabel: 'اليوم-6', usersCount: 12, postsCount: 34, viewsCount: 410, rewardCents: 2050 },
-        { dayLabel: 'اليوم-5', usersCount: 19, postsCount: 42, viewsCount: 530, rewardCents: 2650 },
-        { dayLabel: 'اليوم-4', usersCount: 16, postsCount: 38, viewsCount: 480, rewardCents: 2400 },
-        { dayLabel: 'اليوم-3', usersCount: 25, postsCount: 51, viewsCount: 690, rewardCents: 3450 },
-        { dayLabel: 'اليوم-2', usersCount: 31, postsCount: 64, viewsCount: 820, rewardCents: 4100 },
-        { dayLabel: 'أمس', usersCount: 28, postsCount: 59, viewsCount: 780, rewardCents: 3900 },
-        { dayLabel: 'اليوم', usersCount: 36, postsCount: 72, viewsCount: 940, rewardCents: 4700 },
+        { dayLabel: 'اليوم-6', usersCount: 12, postsCount: 34, viewsCount: 4100, rewardCents: 205 },
+        { dayLabel: 'اليوم-5', usersCount: 19, postsCount: 42, viewsCount: 5300, rewardCents: 265 },
+        { dayLabel: 'اليوم-4', usersCount: 16, postsCount: 38, viewsCount: 4800, rewardCents: 240 },
+        { dayLabel: 'اليوم-3', usersCount: 25, postsCount: 51, viewsCount: 6900, rewardCents: 345 },
+        { dayLabel: 'اليوم-2', usersCount: 31, postsCount: 64, viewsCount: 8200, rewardCents: 410 },
+        { dayLabel: 'أمس', usersCount: 28, postsCount: 59, viewsCount: 7800, rewardCents: 390 },
+        { dayLabel: 'اليوم', usersCount: 36, postsCount: 72, viewsCount: 9400, rewardCents: 470 },
       ],
     };
   }, [
@@ -290,6 +398,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     activeIdentity,
     personalRole,
     platformSettings,
+    pricingDraft,
   ]);
 
   const filteredUsers = useMemo(() => {
@@ -333,6 +442,39 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       return;
     }
     onNotify('تم تنفيذ الإجراء على الحساب وتسجيله في سجل التدقيق.');
+    await loadSnapshot();
+  };
+
+  const handleWalletAdjustSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!walletTargetUser || !walletReason.trim()) return;
+    const rawNum = Number(walletDeltaInput);
+    if (!Number.isFinite(rawNum) || rawNum === 0) return;
+
+    const deltaForRpc =
+      walletBucket === 'stars' ? Math.round(rawNum) : Math.round(rawNum * 1_000_000);
+
+    if (!isCloudSession) {
+      onNotify('تعديل الأرصدة اليدوي يتطلب الاتصال بقاعدة بيانات Supabase.');
+      setWalletTargetUser(null);
+      return;
+    }
+
+    setAdjustingWallet(true);
+    const res = await adjustUserWalletAdmin({
+      userId: walletTargetUser.id,
+      bucket: walletBucket,
+      delta: deltaForRpc,
+      reason: walletReason.trim(),
+    });
+    setAdjustingWallet(false);
+    if (res.error) {
+      onNotify(res.error);
+      return;
+    }
+    onNotify(`تم تحديث محفظة @${walletTargetUser.handle} وتسجيل العملية في سجل التدقيق.`);
+    setWalletTargetUser(null);
+    setWalletReason('');
     await loadSnapshot();
   };
 
@@ -451,16 +593,40 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     await loadSnapshot();
   };
 
+  const handleSavePricingConfig = async (nextConfig?: AdminPricingConfig) => {
+    const cfg = nextConfig || pricingDraft;
+    if (!isCloudSession) {
+      setPricingDraft(cfg);
+      onNotify('تم حفظ قواعد التسعير السرية محلياً في وضع المعاينة.');
+      return;
+    }
+    setSavingPricing(true);
+    const res = await updatePricingAndFlagsAdmin(cfg);
+    setSavingPricing(false);
+    if (res.error) {
+      onNotify(res.error);
+      return;
+    }
+    onNotify('تم حفظ إعدادات التسعير السرية ومعاملات الـ 5% CPM وأعلام الميزات على الخادم.');
+    await loadSnapshot();
+  };
+
   const handleSavePlatformSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     const normalized: PlatformSettingsConfig = {
       ...settingsDraft,
-      viewerSharePct: 15,
-      platformSharePct: 100 - 15 - settingsDraft.creatorSharePct,
+      creatorSharePct: Math.round(pricingDraft.creatorShareBps / 100),
+      viewerSharePct: Math.round(pricingDraft.viewerShareBps / 100),
+      platformSharePct: Math.max(
+        0,
+        100 -
+          Math.round(pricingDraft.creatorShareBps / 100) -
+          Math.round(pricingDraft.viewerShareBps / 100)
+      ),
     };
     if (!isCloudSession) {
       onUpdatePlatformSettingsLocal(normalized);
-      onNotify('تم حفظ إعدادات المنصة محلياً في وضع المعاينة.');
+      onNotify('تم حفظ إعدادات البث والصيانة محلياً.');
       return;
     }
     setSavingSettings(true);
@@ -471,7 +637,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       return;
     }
     onUpdatePlatformSettingsLocal(normalized);
-    onNotify('تم حفظ إعدادات الاقتصاد والبث العام على الخادم السحابي بنجاح.');
+    onNotify('تم تحديث البث العام وإعدادات المنصة السحابية.');
     await loadSnapshot();
   };
 
@@ -481,7 +647,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     const editionNum =
       giftTierDraft === 'classic' ? null : Math.max(10, Math.round(Number(giftEditionDraft) || 100));
     if (!isCloudSession) {
-      onNotify('تتوفر إضافة وتعديل الهدايا السحابية عند الاتصال بقاعدة البيانات.');
+      onNotify('تتوفر إضافة وتعديل الهدايا 3D السحابية عند الاتصال بقاعدة البيانات.');
       return;
     }
     setBusyActionId('gift-upsert');
@@ -500,37 +666,21 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     }
     setGiftIdDraft('');
     setGiftNameDraft('');
-    onNotify('تم حفظ الهدية الرقمية في الكتالوج السحابي.');
+    onNotify('تم حفظ الهدية 3D في الكتالوج السحابي بنجاح.');
     await loadSnapshot();
   };
 
-  const handleExportPaymentsCsv = () => {
-    const header = ['Order ID', 'User', 'Provider', 'Purpose', 'Amount', 'Currency', 'Stars', 'Status', 'Created'];
-    const rows = snapshot.paymentOrders.map((o) => [
-      o.id,
-      `@${o.userHandle}`,
-      o.provider,
-      o.purpose,
-      (o.amountCents / 100).toFixed(2),
-      o.currency,
-      o.starsAmount,
-      o.status,
-      o.createdAt,
-    ]);
-    const csvContent =
-      '\uFEFF' +
-      [header, ...rows].map((row) => row.map((cell) => sanitizeCsvCell(cell)).join(',')).join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `egygram-payments-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    onNotify('تم تصدير تقرير المدفوعات CSV بنجاح.');
-  };
+  // Confidential CPM Breakdown Calculations (Admin Only)
+  const baseCpmUsd = pricingDraft.baseCpmMicroUsd / 1_000_000;
+  const viewerPct = pricingDraft.viewerShareBps / 100;
+  const creatorPct = pricingDraft.creatorShareBps / 100;
+  const platformPct = Math.max(0, 100 - viewerPct - creatorPct);
+  const viewerPer1kUsd = baseCpmUsd * (viewerPct / 100);
+  const viewerPer1ViewMicroUsd = Math.round(
+    (pricingDraft.baseCpmMicroUsd / 1000) * (pricingDraft.viewerShareBps / 10000)
+  );
+  const creatorPer1kUsd = baseCpmUsd * (creatorPct / 100);
+  const platformPer1kUsd = baseCpmUsd * (platformPct / 100);
 
   // Restricted cloud screen for regular users
   if (isCloudSession && !isAdmin) {
@@ -541,30 +691,41 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             <LockIcon size={28} />
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-            <h2 style={{ fontSize: 19, fontWeight: 700 }}>مركز العمليات والإدارة</h2>
-            <span className="pill-badge" dir="ltr" style={{ unicodeBidi: 'isolate' }}>ADMIN</span>
+            <h2 style={{ fontSize: 19, fontWeight: 700 }}>مركز العمليات والإدارة المؤسسية</h2>
+            <span className="pill-badge" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+              ADMIN
+            </span>
           </div>
           <p style={{ fontSize: 14, color: 'var(--text-secondary)', lineHeight: 1.65 }}>
             الوصول إلى لوحة العمليات مقيد بصلاحية{' '}
-            <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>super_admin</span> أو{' '}
-            <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>moderator</span>. إذا كنت مؤسس المنصة ولم يتم تعيين المدير الأول بعد، فعّل صلاحيتك الآن:
+            <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+              super_admin
+            </span>{' '}
+            أو{' '}
+            <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+              moderator
+            </span>
+            . إذا كنت مؤسس المنصة ولم يتم تعيين المدير الأول بعد، فعّل صلاحيتك الآن:
           </p>
           <div style={{ display: 'flex', gap: 10, marginTop: 16, flexWrap: 'wrap', justifyContent: 'center' }}>
             <button
+              type="button"
               className="btn-primary"
               disabled={bootstrapping}
               onClick={() => void handleBootstrapAdmin()}
             >
               {bootstrapping ? 'جارٍ التفعيل...' : 'تفعيل صلاحية المؤسس (Super Admin)'}
             </button>
-            <button className="btn-secondary" onClick={onBackToApp}>
+            <button type="button" className="btn-secondary" onClick={onBackToApp}>
               <ChevronRightIcon size={16} />
               <span>العودة للتطبيق</span>
             </button>
           </div>
           <p style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 12 }}>
             الحساب الحالي:{' '}
-            <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>@{activeIdentity.handle}</span>
+            <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+              @{activeIdentity.handle}
+            </span>
           </p>
         </div>
       </section>
@@ -578,48 +739,38 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     icon: React.ReactNode;
   }[] = [
     { id: 'overview', label: 'نظرة عامة والتحليلات', icon: <HomeIcon size={18} active={section === 'overview'} /> },
+    { id: 'pricing', label: 'محرك التسعير السري 5%', icon: <SlidersIcon size={18} /> },
+    { id: 'users', label: 'إدارة الأعضاء والمحافظ', badge: snapshot.counts.users, icon: <UsersIcon size={18} /> },
     {
-      id: 'users_pages',
-      label: 'المستخدمون والصفحات',
-      badge: snapshot.counts.users,
-      icon: <UsersIcon size={18} />,
+      id: 'campaigns',
+      label: 'مراجعة الإعلانات والعملاء',
+      badge: snapshot.campaigns.length,
+      icon: <MegaphoneIcon size={18} />,
+    },
+    {
+      id: 'pages',
+      label: 'الصفحات والتوثيق الأزرق',
+      badge: snapshot.counts.pendingVerifications,
+      icon: <PageFlagIcon size={18} />,
     },
     {
       id: 'moderation',
-      label: 'المحتوى والبلاغات',
+      label: 'المحتوى والكلمات المحظورة',
       badge: snapshot.counts.openReports,
       icon: <FlagIcon size={18} />,
     },
     {
-      id: 'campaigns',
-      label: 'الحملات والخزانة',
-      badge: snapshot.campaigns.length,
-      icon: <ChartBarIcon size={18} active={section === 'campaigns'} />,
-    },
-    {
-      id: 'payments',
+      id: 'finance',
       label: 'المدفوعات والسحوبات KYC',
       badge: snapshot.counts.pendingPayouts,
-      icon: <WalletIcon size={18} active={section === 'payments'} />,
+      icon: <WalletIcon size={18} active={section === 'finance'} />,
     },
-    {
-      id: 'economy',
-      label: 'الاقتصاد والهدايا والبث',
-      icon: <SettingsIcon size={18} active={section === 'economy'} />,
-    },
-    {
-      id: 'verifications',
-      label: 'التوثيق وسجل التدقيق',
-      badge: snapshot.counts.pendingVerifications,
-      icon: <ShieldCheckIcon size={18} />,
-    },
+    { id: 'gifts', label: 'استوديو الهدايا 3D', badge: snapshot.giftCatalog.length, icon: <SparklesIcon size={18} /> },
+    { id: 'flags', label: 'أعلام الميزات والبث العام', icon: <SettingsIcon size={18} active={section === 'flags'} /> },
+    { id: 'audit', label: 'سجل الأمان والتدقيق', badge: snapshot.auditLogs.length, icon: <ShieldCheckIcon size={18} /> },
   ];
 
-  // Chart scaling
-  const chartMax = Math.max(
-    1,
-    ...snapshot.dailyMetrics.map((m) => m[chartMetric])
-  );
+  const chartMax = Math.max(1, ...snapshot.dailyMetrics.map((m) => m[chartMetric]));
   const totalInteractions = snapshot.treasury.totalVerifiedViews + snapshot.treasury.totalBlockedBots;
   const humanAccuracyPct =
     totalInteractions > 0
@@ -627,16 +778,16 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       : 100;
 
   return (
-    <div className="admin-console-layout">
-      {/* Dedicated Operations Sidebar */}
-      <aside className="admin-ops-sidebar" aria-label="أقسام الإدارة">
+    <div className="admin-console-layout admin-v3-shell">
+      {/* 10-Module Enterprise Operations Sidebar */}
+      <aside className="admin-ops-sidebar admin-v3-sidebar" aria-label="أقسام الإدارة">
         <div className="admin-ops-brand">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <ShieldCheckIcon size={20} />
-            <strong style={{ fontSize: 15 }}>مركز إدارة إيجي غرام</strong>
+            <strong style={{ fontSize: 15 }}>مركز قيادة إيجي غرام</strong>
           </div>
           <span className="pill-badge" dir="ltr" style={{ unicodeBidi: 'isolate', fontSize: 10 }}>
-            OPS v2
+            ENTERPRISE v3
           </span>
         </div>
 
@@ -667,18 +818,17 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         </div>
       </aside>
 
-      {/* Main Operations Content Area */}
+      {/* Main Workspace */}
       <section className="admin-ops-main">
-        {/* Top Command Header */}
         <div className="admin-header-card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <h1 style={{ fontSize: 19, fontWeight: 700, margin: 0 }}>
-                  لوحة القيادة والإشراف المتكاملة
+                  لوحة القيادة والتحكم الشاملة — 10 وحدات مؤسسية
                 </h1>
                 <span className="pill-badge" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-                  ADMIN
+                  SECRET ECONOMY ENGINE
                 </span>
                 <span
                   className="pill-badge"
@@ -690,12 +840,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 </span>
                 {isFirebaseEnabled && (
                   <span className="pill-badge" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-                    Firebase Auth + Firestore
+                    Firebase + Supabase Bridge
                   </span>
                 )}
               </div>
               <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 4 }}>
-                تحكم كامل بالمستخدمين والصفحات، مراجعة مرئية للمحتوى، إدارة الاقتصاد والهدايا، ومراقبة الدفع والأمان.
+                محرك تسعير CPM السري (5% للمشاهد البشري)، إدارة شاملة للأعضاء والمحافظ، مزاد الإعلانات، وهدايا 3D.
               </p>
             </div>
 
@@ -720,21 +870,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             </div>
           </div>
 
-          {!isCloudSession && (
-            <div className="admin-notice-banner">
-              <div>
-                <strong>أنت تتصفح اللوحة الآن بوضع المعاينة المحلية.</strong>{' '}
-                سجّل الدخول بحسابك عبر البريد الإلكتروني أو Google أو الهاتف من بوابة الحسابات لتظهر الأعضاء الحقيقيون والخزانة السحابية فوراً.
-              </div>
-              <button type="button" className="btn-primary" style={{ padding: '6px 14px', fontSize: 12 }} onClick={onOpenAuth}>
-                فتح بوابة تسجيل الدخول
-              </button>
-            </div>
-          )}
-
           {cloudError && <div className="admin-alert-box">{cloudError}</div>}
 
-          {/* Mobile quick module switcher */}
           <div className="admin-mobile-tabs">
             {navModules.map((mod) => (
               <button
@@ -749,861 +886,456 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           </div>
         </div>
 
-        {/* SECTION 1: OVERVIEW & ANALYTICS */}
+        {/* 1. OVERVIEW */}
         {section === 'overview' && (
-          <>
-            <div className="admin-kpi-grid-v2">
-              <div className="admin-kpi-card">
-                <span className="admin-kpi-label">إجمالي الحسابات / الصفحات</span>
-                <strong className="admin-kpi-value tabular-nums">
-                  {snapshot.counts.users.toLocaleString('en-US')} / {snapshot.counts.pages.toLocaleString('en-US')}
-                </strong>
-                <span className="admin-kpi-sub">{snapshot.counts.posts} منشور نشط</span>
-              </div>
-              <div className="admin-kpi-card">
-                <span className="admin-kpi-label">إيراد خزانة المنصة ({snapshot.platformSettings.platformSharePct}%)</span>
-                <strong className="admin-kpi-value tabular-nums">
-                  <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-                    ${snapshot.treasury.platformRevenueUsd.toFixed(2)}
-                  </span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div className="admin-kpi-grid">
+              <div className="admin-kpi-box">
+                <span className="admin-kpi-label">إيراد خزانة المنصة ({platformPct.toFixed(0)}%)</span>
+                <strong className="admin-kpi-val tabular-nums" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                  ${snapshot.treasury.platformRevenueUsd.toFixed(2)}
                 </strong>
                 <span className="admin-kpi-sub">مدفوعات مؤكدة: ${snapshot.counts.paidOrdersUsd.toFixed(2)}</span>
               </div>
-              <div className="admin-kpi-card">
-                <span className="admin-kpi-label">مشاهدات بشرية موثقة</span>
-                <strong className="admin-kpi-value tabular-nums">
-                  {snapshot.treasury.totalVerifiedViews.toLocaleString('en-US')}
-                </strong>
-                <span className="admin-kpi-sub">دقة فلتر البشر: {humanAccuracyPct}%</span>
+              <div className="admin-kpi-box">
+                <span className="admin-kpi-label">إجمالي المستخدمين والصفحات</span>
+                <strong className="admin-kpi-val tabular-nums">{snapshot.counts.users.toLocaleString('en-US')}</strong>
+                <span className="admin-kpi-sub">صفحات رسمية: {snapshot.counts.pages} · منشورات: {snapshot.counts.posts}</span>
               </div>
-              <div className="admin-kpi-card">
-                <span className="admin-kpi-label">بوتات محظورة (Anti-Bot)</span>
-                <strong className="admin-kpi-value tabular-nums">
-                  {snapshot.treasury.totalBlockedBots.toLocaleString('en-US')}
+              <div className="admin-kpi-box">
+                <span className="admin-kpi-label">كفاءة فحص Anti-Bot</span>
+                <strong className="admin-kpi-val tabular-nums" style={{ color: 'var(--accent-green)' }}>
+                  {humanAccuracyPct}% بشري
                 </strong>
-                <span className="admin-kpi-sub">حماية 5 ثوانٍ + WebDriver</span>
+                <span className="admin-kpi-sub">
+                  {snapshot.treasury.totalVerifiedViews.toLocaleString('en-US')} موثّق ·{' '}
+                  {snapshot.treasury.totalBlockedBots.toLocaleString('en-US')} بوت محظور
+                </span>
               </div>
-              <div className="admin-kpi-card">
-                <span className="admin-kpi-label">بلاغات مفتوحة / توثيق</span>
-                <strong className="admin-kpi-value tabular-nums">
-                  {snapshot.counts.openReports} / {snapshot.counts.pendingVerifications}
+              <div className="admin-kpi-box">
+                <span className="admin-kpi-label">مهام الإشراف المعلقة</span>
+                <strong className="admin-kpi-val tabular-nums">
+                  {snapshot.counts.openReports + snapshot.counts.pendingPayouts + snapshot.counts.pendingVerifications}
                 </strong>
-                <span className="admin-kpi-sub">طابور المراجعة الفورية</span>
-              </div>
-              <div className="admin-kpi-card">
-                <span className="admin-kpi-label">سحوبات KYC معلقة</span>
-                <strong className="admin-kpi-value tabular-nums">
-                  {snapshot.counts.pendingPayouts}
-                </strong>
-                <span className="admin-kpi-sub">{snapshot.counts.activeCampaigns} حملات نشطة</span>
+                <span className="admin-kpi-sub">
+                  {snapshot.counts.openReports} بلاغ · {snapshot.counts.pendingPayouts} سحب · {snapshot.counts.pendingVerifications} توثيق
+                </span>
               </div>
             </div>
 
-            <div className="admin-two-col-grid">
-              {/* 7-Day SVG Bar Chart */}
-              <div className="admin-panel-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
-                  <div className="admin-section-title" style={{ marginBottom: 0 }}>
-                    <ChartBarIcon size={18} />
-                    <span>النشاط اليومي (آخر 7 أيام)</span>
-                  </div>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {(
-                      [
-                        { key: 'viewsCount', label: 'مشاهدات' },
-                        { key: 'postsCount', label: 'منشورات' },
-                        { key: 'usersCount', label: 'مستخدمون' },
-                      ] as const
-                    ).map((m) => (
-                      <button
-                        key={m.key}
-                        type="button"
-                        className={`mood-chip ${chartMetric === m.key ? 'is-active' : ''}`}
-                        style={{ padding: '4px 10px', fontSize: 11 }}
-                        onClick={() => setChartMetric(m.key)}
-                      >
-                        {m.label}
-                      </button>
-                    ))}
+            <div className="admin-chart-card">
+              <div className="admin-chart-head">
+                <div>
+                  <strong style={{ fontSize: 15 }}>الأداء الزمني للمنصة (آخر 7–30 يوماً)</strong>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                    مراقبة تفاعلات الإعلانات، المنشورات، النمو اليومي، وعوائد التفاعل الموثّقة
                   </div>
                 </div>
-
-                <div className="admin-svg-chart-wrap">
-                  <svg viewBox="0 0 420 150" className="admin-svg-chart" role="img" aria-label="مخطط النشاط خلال 7 أيام">
-                    {snapshot.dailyMetrics.map((dm, idx) => {
-                      const val = dm[chartMetric];
-                      const barH = Math.max(8, Math.round((val / chartMax) * 96));
-                      const x = 18 + idx * 56;
-                      const y = 116 - barH;
-                      return (
-                        <g key={dm.dayLabel}>
-                          <rect
-                            x={x}
-                            y={y}
-                            width={32}
-                            height={barH}
-                            rx={6}
-                            fill="var(--text-primary)"
-                            opacity={0.85}
-                          />
-                          <text
-                            x={x + 16}
-                            y={y - 6}
-                            textAnchor="middle"
-                            fontSize="10"
-                            fill="var(--text-secondary)"
-                          >
-                            {val}
-                          </text>
-                          <text
-                            x={x + 16}
-                            y={136}
-                            textAnchor="middle"
-                            fontSize="10"
-                            fill="var(--text-secondary)"
-                          >
-                            {dm.dayLabel}
-                          </text>
-                        </g>
-                      );
-                    })}
-                  </svg>
-                </div>
-              </div>
-
-              {/* Tri-Party Split & Anti-Bot Distribution */}
-              <div className="admin-panel-card">
-                <div className="admin-section-title">
-                  <ShieldCheckIcon size={18} />
-                  <span>توزيع اقتصاد الإعلانات ومكافحة البوتات</span>
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                  <div>
-                    <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
-                      تقسيم العائد الثلاثي المعتمد
-                    </div>
-                    <div className="admin-split-bar">
-                      <div
-                        className="admin-split-seg is-creator"
-                        style={{ width: `${snapshot.platformSettings.creatorSharePct}%` }}
-                        title="صانع المحتوى"
-                      >
-                        {snapshot.platformSettings.creatorSharePct}%
-                      </div>
-                      <div
-                        className="admin-split-seg is-viewer"
-                        style={{ width: `${snapshot.platformSettings.viewerSharePct}%` }}
-                        title="المتصفح البشري"
-                      >
-                        {snapshot.platformSettings.viewerSharePct}%
-                      </div>
-                      <div
-                        className="admin-split-seg is-platform"
-                        style={{ width: `${snapshot.platformSettings.platformSharePct}%` }}
-                        title="خزانة المنصة"
-                      >
-                        {snapshot.platformSettings.platformSharePct}%
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-secondary)', marginTop: 6 }}>
-                      <span>المبدع / الصفحة ({snapshot.platformSettings.creatorSharePct}%)</span>
-                      <span>المتصفح ({snapshot.platformSettings.viewerSharePct}%)</span>
-                      <span>المنصة ({snapshot.platformSettings.platformSharePct}%)</span>
-                    </div>
-                  </div>
-
-                  <div className="admin-stats-strip" style={{ flexDirection: 'column', gap: 6 }}>
-                    <div>• بونص تحويل أرباح المتصفح للنجوم: <strong>+{snapshot.platformSettings.starsConversionBonusPct}%</strong></div>
-                    <div>• الحد الأدنى لسحب الأرباح (KYC): <strong dir="ltr" style={{ unicodeBidi: 'isolate' }}>${(snapshot.platformSettings.minPayoutCents / 100).toFixed(2)}</strong></div>
-                    <div>• وضع الصيانة العام: <strong>{snapshot.platformSettings.maintenanceMode ? 'مفعّل' : 'يعمل طبيعياً'}</strong></div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </>
-        )}
-
-        {/* SECTION 2: USERS & PAGES CRM */}
-        {section === 'users_pages' && (
-          <>
-            <div className="admin-panel-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
-                <div className="admin-section-title" style={{ marginBottom: 0 }}>
-                  <UsersIcon size={18} />
-                  <span>إدارة الحسابات والصلاحيات ({filteredUsers.length})</span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <SearchIcon size={15} />
-                    <input
-                      type="text"
-                      className="form-input"
-                      style={{ padding: '6px 10px', fontSize: 12, width: 220 }}
-                      placeholder="ابحث بالاسم أو @username..."
-                      value={userSearch}
-                      onChange={(e) => setUserSearch(e.target.value)}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
-                {(
-                  [
-                    { id: 'all', label: 'الكل' },
-                    { id: 'verified', label: 'الموثّقون' },
-                    { id: 'admins', label: 'المشرفون' },
-                    { id: 'suspended', label: 'الموقوفون' },
-                  ] as const
-                ).map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    className={`mood-chip ${userFilter === f.id ? 'is-active' : ''}`}
-                    style={{ fontSize: 12, padding: '5px 12px' }}
-                    onClick={() => setUserFilter(f.id)}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
-
-              {filteredUsers.length === 0 ? (
-                <p className="admin-empty">لا توجد حسابات مطابقة للبحث الحالي.</p>
-              ) : (
-                <div className="admin-list">
-                  {filteredUsers.map((u) => (
-                    <div key={u.id} className="admin-row" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                          <img src={u.avatar} alt={u.fullName} className="avatar-sm" />
-                          <div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 14 }}>
-                              <span>{u.fullName}</span>
-                              {u.verified && <VerifiedBadge size={14} />}
-                              {u.platformRole !== 'user' && (
-                                <span className="pill-badge" dir="ltr" style={{ unicodeBidi: 'isolate', fontSize: 10 }}>
-                                  {u.platformRole}
-                                </span>
-                              )}
-                              {u.isSuspended && (
-                                <span className="pill-badge" style={{ color: 'var(--accent-red)', fontSize: 10 }}>
-                                  موقوف
-                                </span>
-                              )}
-                            </div>
-                            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                              <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>@{u.handle}</span> · {u.followersCount} متابع · {u.postsCount} منشور
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="admin-actions">
-                          <button
-                            type="button"
-                            className="btn-secondary"
-                            style={{ padding: '5px 10px', fontSize: 12 }}
-                            onClick={() =>
-                              setInspectedUserId((prev) => (prev === u.id ? null : u.id))
-                            }
-                          >
-                            <EyeIcon size={13} />
-                            <span>التفاصيل</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="btn-secondary"
-                            style={{ padding: '5px 10px', fontSize: 12 }}
-                            disabled={busyActionId === u.id}
-                            onClick={() => void handleUserAction(u.id, 'toggle_verified')}
-                          >
-                            {u.verified ? 'سحب الشارة' : 'توثيق أزرق'}
-                          </button>
-                          {personalRole === 'super_admin' && u.platformRole !== 'super_admin' && (
-                            <button
-                              type="button"
-                              className="btn-secondary"
-                              style={{ padding: '5px 10px', fontSize: 12 }}
-                              disabled={busyActionId === u.id}
-                              onClick={() =>
-                                void handleUserAction(
-                                  u.id,
-                                  'set_role',
-                                  u.platformRole === 'moderator' ? 'user' : 'moderator'
-                                )
-                              }
-                            >
-                              {u.platformRole === 'moderator' ? 'سحب الإشراف' : 'ترقية لمشرف'}
-                            </button>
-                          )}
-                          {u.platformRole !== 'super_admin' && (
-                            <button
-                              type="button"
-                              className={u.isSuspended ? 'btn-primary' : 'btn-secondary'}
-                              style={{ padding: '5px 10px', fontSize: 12 }}
-                              disabled={busyActionId === u.id}
-                              onClick={() => void handleUserAction(u.id, 'toggle_suspend')}
-                            >
-                              {u.isSuspended ? 'فك الحظر' : 'تعليق الحساب'}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      {inspectedUserId === u.id && (
-                        <div className="admin-inspector-box">
-                          <span>المعرّف: <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{u.id}</span></span>
-                          <span>الدور: <strong>{u.platformRole}</strong></span>
-                          <span>تاريخ الانضمام: <strong>{u.createdAt || 'غير محدد'}</strong></span>
-                        </div>
-                      )}
-                    </div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {(
+                    [
+                      ['viewsCount', 'مشاهدات الإعلانات'],
+                      ['postsCount', 'المنشورات'],
+                      ['usersCount', 'أعضاء جدد'],
+                      ['rewardCents', 'مكافآت التفاعل'],
+                    ] as [ChartMetricKey, string][]
+                  ).map(([k, lbl]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      className={`mood-chip ${chartMetric === k ? 'is-active' : ''}`}
+                      style={{ fontSize: 11, padding: '4px 10px' }}
+                      onClick={() => setChartMetric(k)}
+                    >
+                      {lbl}
+                    </button>
                   ))}
                 </div>
-              )}
-            </div>
-
-            <div className="admin-panel-card">
-              <div className="admin-section-title">
-                <PageFlagIcon size={18} />
-                <span>الصفحات الرسمية والعلامات التجارية ({snapshot.pages.length})</span>
               </div>
-              {snapshot.pages.length === 0 ? (
-                <p className="admin-empty">لا توجد صفحات رسمية سحابية مسجلة حالياً.</p>
-              ) : (
-                <div className="admin-list">
-                  {snapshot.pages.map((pg) => (
-                    <div key={pg.id} className="admin-row">
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <img src={pg.avatar} alt={pg.name} className="avatar-sm" />
-                        <div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 700, fontSize: 14 }}>
-                            <span>{pg.name}</span>
-                            {pg.verified && <VerifiedBadge size={14} />}
-                          </div>
-                          <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                            <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>@{pg.handle}</span> · {pg.category} · المالك:{' '}
-                            <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>@{pg.ownerHandle}</span> · {pg.followersCount} متابع
-                          </div>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        className="btn-secondary"
-                        style={{ padding: '6px 12px', fontSize: 12 }}
-                        disabled={busyActionId === pg.id}
-                        onClick={() => void handleTogglePageBadge(pg.id, !pg.verified)}
-                      >
-                        {pg.verified ? 'إزالة التوثيق' : 'توثيق الصفحة'}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </>
-        )}
 
-        {/* SECTION 3: CONTENT MODERATION & REPORTS */}
-        {section === 'moderation' && (
-          <>
-            <div className="admin-panel-card">
-              <div className="admin-section-title">
-                <FlagIcon size={18} />
-                <span>طابور البلاغات المفتوحة والمغلقة ({snapshot.reports.length})</span>
-              </div>
-              {snapshot.reports.length === 0 ? (
-                <p className="admin-empty">لا توجد بلاغات مسجلة حالياً — المجتمع نظيف وآمن.</p>
-              ) : (
-                <div className="admin-list">
-                  {snapshot.reports.map((rep) => (
-                    <div key={rep.id} className="admin-row">
-                      <div style={{ flex: 1, minWidth: 220 }}>
-                        <div style={{ fontWeight: 700, fontSize: 14 }}>
-                          {REASON_LABELS[rep.reason] || rep.reason} — <span className="pill-badge">{rep.targetType}</span>
-                        </div>
-                        <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
-                          المُبلِّغ: <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>@{rep.reporterHandle}</span> · الهدف: {rep.targetLabel} · الحالة: <strong>{rep.status}</strong> ({rep.createdAt})
-                        </div>
-                        {rep.details && <div style={{ fontSize: 13, marginTop: 4 }}>{rep.details}</div>}
-                      </div>
-                      <div className="admin-actions">
-                        <button
-                          type="button"
-                          className="btn-primary"
-                          style={{ padding: '6px 12px', fontSize: 12 }}
-                          disabled={busyActionId === rep.id || rep.status !== 'open'}
-                          onClick={() => void handleReportDecision(rep.id, 'resolve', true)}
-                        >
-                          إخفاء المحتوى وإغلاق
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-secondary"
-                          style={{ padding: '6px 12px', fontSize: 12 }}
-                          disabled={busyActionId === rep.id || rep.status !== 'open'}
-                          onClick={() => void handleReportDecision(rep.id, 'dismiss', false)}
-                        >
-                          تجاهل
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="admin-panel-card">
-              <div className="admin-section-title">
-                <EyeIcon size={18} />
-                <span>المراجعة المرئية للمنشورات ({snapshot.recentPosts.length})</span>
-              </div>
-              {snapshot.recentPosts.length === 0 ? (
-                <p className="admin-empty">تظهر هنا معاينة أحدث المنشورات السحابية للمراجعة المباشرة.</p>
-              ) : (
-                <div className="admin-posts-mod-grid">
-                  {snapshot.recentPosts.map((rp) => (
-                    <div key={rp.id} className={`admin-mod-post-card ${rp.isRemoved ? 'is-removed' : ''}`}>
-                      {rp.mediaPreview && (
-                        <img
-                          src={rp.mediaPreview}
-                          alt={rp.authorName}
-                          className="admin-mod-post-img"
-                        />
-                      )}
-                      <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 6, flex: 1 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 }}>
-                          <strong>{rp.authorName}</strong>
-                          <span dir="ltr" style={{ unicodeBidi: 'isolate', color: 'var(--text-secondary)' }}>
-                            @{rp.authorHandle}
-                          </span>
-                        </div>
-                        <p style={{ fontSize: 13, lineHeight: 1.45, margin: 0, color: 'var(--text-primary)' }}>
-                          {rp.bodyPreview || '(منشور صور بدون نص)'}
-                        </p>
-                        <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 'auto' }}>
-                          {rp.likesCount} إعجاب · {rp.commentsCount} تعليق · {rp.createdAt}
-                        </div>
-                        <button
-                          type="button"
-                          className={rp.isRemoved ? 'btn-primary' : 'btn-secondary'}
-                          style={{ width: '100%', padding: '6px 10px', fontSize: 12 }}
-                          disabled={busyActionId === rp.id}
-                          onClick={() => void handleModeratePost(rp.id, !rp.isRemoved)}
-                        >
-                          {rp.isRemoved ? 'استعادة المنشور للخلاصة' : 'إخفاء المنشور إدارياً'}
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </>
-        )}
-
-        {/* SECTION 4: AD CAMPAIGNS & TREASURY */}
-        {section === 'campaigns' && (
-          <div className="admin-panel-card">
-            <div className="admin-section-title">
-              <ChartBarIcon size={18} />
-              <span>مراجعة واعتماد الحملات الإعلانية ({snapshot.campaigns.length})</span>
-            </div>
-            {snapshot.campaigns.length === 0 ? (
-              <p className="admin-empty">لا توجد حملات إعلانية مسجلة حالياً.</p>
-            ) : (
-              <div className="admin-list">
-                {snapshot.campaigns.map((camp) => {
-                  const pctSpent = Math.min(100, Math.round((camp.spentUsd / Math.max(1, camp.budgetUsd)) * 100));
+              <div className="admin-bar-chart" role="img" aria-label="رسم بياني لنمو المنصة">
+                {snapshot.dailyMetrics.map((dm) => {
+                  const val = dm[chartMetric];
+                  const pct = Math.max(8, Math.round((val / chartMax) * 100));
                   return (
-                    <div key={camp.id} className="admin-row">
-                      <div style={{ flex: 1, minWidth: 240 }}>
-                        <div style={{ fontWeight: 700, fontSize: 14 }}>{camp.title}</div>
-                        <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-                          {camp.advertiserName} (<span dir="ltr" style={{ unicodeBidi: 'isolate' }}>@{camp.advertiserHandle}</span>) ·{' '}
-                          <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{camp.brandDomain}</span>
-                        </div>
-                        <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }} className="tabular-nums">
-                          الميزانية: <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>${camp.budgetUsd.toFixed(2)}</span> ·
-                          المُنفق: <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>${camp.spentUsd.toFixed(2)}</span> ({pctSpent}%) ·
-                          بشر: {camp.humanViews} · بوتات مرفوضة: {camp.blockedBots} · الحالة: <strong>{camp.status}</strong>
-                        </div>
+                    <div key={dm.dayLabel} className="admin-bar-col">
+                      <span className="admin-bar-value tabular-nums">
+                        {chartMetric === 'rewardCents' ? `$${(val / 100).toFixed(2)}` : val.toLocaleString('en-US')}
+                      </span>
+                      <div className="admin-bar-track">
+                        <div className="admin-bar-fill" style={{ height: `${pct}%` }} />
                       </div>
-                      <div className="admin-actions">
-                        <button
-                          type="button"
-                          className="btn-primary"
-                          style={{ padding: '6px 12px', fontSize: 12 }}
-                          disabled={busyActionId === camp.id || camp.status === 'active'}
-                          onClick={() => void handleCampaignDecision(camp.id, 'approve')}
-                        >
-                          اعتماد وتشغيل
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-secondary"
-                          style={{ padding: '6px 12px', fontSize: 12 }}
-                          disabled={busyActionId === camp.id || camp.status === 'paused'}
-                          onClick={() => void handleCampaignDecision(camp.id, 'pause')}
-                        >
-                          إيقاف مؤقت
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-secondary"
-                          style={{ padding: '6px 12px', fontSize: 12 }}
-                          disabled={busyActionId === camp.id || camp.status === 'rejected'}
-                          onClick={() => void handleCampaignDecision(camp.id, 'reject')}
-                        >
-                          رفض
-                        </button>
-                      </div>
+                      <span className="admin-bar-label">{dm.dayLabel}</span>
                     </div>
                   );
                 })}
               </div>
-            )}
+            </div>
           </div>
         )}
 
-        {/* SECTION 5: PAYMENTS (PAYPAL/KASHIER) & KYC PAYOUTS */}
-        {section === 'payments' && (
-          <>
-            <div className="admin-panel-card">
-              <div className="admin-section-title">
-                <CheckCircleIcon size={18} />
-                <span>طابور طلبات السحب وتدقيق الهوية KYC ({snapshot.payouts.length})</span>
-              </div>
-              {snapshot.payouts.length === 0 ? (
-                <p className="admin-empty">لا توجد طلبات سحب في الطابور حالياً.</p>
-              ) : (
-                <div className="admin-list">
-                  {snapshot.payouts.map((p) => (
-                    <div key={p.id} className="admin-row">
-                      <div style={{ flex: 1, minWidth: 220 }}>
-                        <div style={{ fontWeight: 700, fontSize: 14 }}>
-                          {p.userName} (<span dir="ltr" style={{ unicodeBidi: 'isolate' }}>@{p.userHandle}</span>) —{' '}
-                          <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>${p.amountUsd.toFixed(2)}</span>
-                        </div>
-                        <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
-                          المصدر: {p.sourceBucket === 'viewer_usd' ? 'أرباح المتصفح' : 'أرباح المبدع'} · الوسيلة:{' '}
-                          <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{p.payoutRail}</span> · الوجهة:{' '}
-                          <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{p.payoutDestination}</span>
-                        </div>
-                        <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
-                          الاسم بالهوية: {p.kycFullName} · آخر 4 أرقام:{' '}
-                          <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{p.kycDocumentLast4}</span> · KYC: <strong>{p.kycStatus}</strong> · الصرف: <strong>{p.status}</strong>
-                        </div>
-                      </div>
-                      <div className="admin-actions">
-                        <button
-                          type="button"
-                          className="btn-secondary"
-                          style={{ padding: '6px 10px', fontSize: 12 }}
-                          disabled={busyActionId === p.id || p.status === 'paid' || p.status === 'rejected'}
-                          onClick={() => void handlePayoutDecision(p.id, 'verify_kyc')}
-                        >
-                          تأكيد KYC
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-primary"
-                          style={{ padding: '6px 10px', fontSize: 12 }}
-                          disabled={busyActionId === p.id || p.status === 'paid' || p.status === 'rejected'}
-                          onClick={() => void handlePayoutDecision(p.id, 'mark_paid')}
-                        >
-                          اعتماد التحويل
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-secondary"
-                          style={{ padding: '6px 10px', fontSize: 12 }}
-                          disabled={busyActionId === p.id || p.status === 'paid' || p.status === 'rejected'}
-                          onClick={() => void handlePayoutDecision(p.id, 'reject')}
-                        >
-                          رفض ورد المبلغ
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+        {/* 2. CONFIDENTIAL 5% CPM & PRICING ENGINE */}
+        {section === 'pricing' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div className="admin-alert-box" style={{ background: 'var(--bg-elevated)', color: 'var(--text-primary)', border: '1px solid var(--border-hairline)' }}>
+              <strong>سرّي للغاية — إدارة المنصة فقط:</strong> هذه الأرقام والنسب مخفية تماماً عن جميع المستخدمين والمعلنين، وتُحسب ذرياً عبر{' '}
+              <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>micro_usd</span> داخل PostgreSQL.
             </div>
 
-            <div className="admin-panel-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
-                <div className="admin-section-title" style={{ marginBottom: 0 }}>
-                  <WalletIcon size={18} />
-                  <span>سجل مدفوعات PayPal و Kashier ({snapshot.paymentOrders.length})</span>
+            <div className="metric-card">
+              <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 12 }}>
+                حاسبة ومعادلة توزيع الـ CPM في الوقت الفعلي
+              </div>
+
+              <div className="admin-kpi-grid" style={{ marginBottom: 14 }}>
+                <div className="admin-kpi-box">
+                  <span className="admin-kpi-label">تكلفة الألف ظهور (CPM الأساسي)</span>
+                  <strong className="admin-kpi-val tabular-nums" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                    ${baseCpmUsd.toFixed(2)} / 1,000
+                  </strong>
+                  <span className="admin-kpi-sub">سعر ظهور إعلان موثّق بالكامل</span>
                 </div>
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  style={{ fontSize: 12, padding: '6px 12px' }}
-                  onClick={handleExportPaymentsCsv}
-                >
-                  <DownloadIcon size={14} />
-                  <span>تصدير CSV مالي</span>
-                </button>
-              </div>
-              {snapshot.paymentOrders.length === 0 ? (
-                <p className="admin-empty">لا توجد فواتير شحن PayPal أو Kashier مسجلة بعد.</p>
-              ) : (
-                <div className="admin-list">
-                  {snapshot.paymentOrders.map((ord) => (
-                    <div key={ord.id} className="admin-row">
-                      <div style={{ fontSize: 13 }}>
-                        <span dir="ltr" style={{ unicodeBidi: 'isolate', fontWeight: 700 }}>
-                          @{ord.userHandle}
-                        </span>{' '}
-                        · <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{ord.provider.toUpperCase()}</span> ·{' '}
-                        <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-                          {(ord.amountCents / 100).toFixed(2)} {ord.currency}
-                        </span>
-                        {ord.starsAmount > 0 && ` (+${ord.starsAmount} ★)`}
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
-                        <span className="pill-badge">{ord.status}</span>
-                        <span style={{ color: 'var(--text-tertiary)' }}>{ord.createdAt}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </>
-        )}
-
-        {/* SECTION 6: ECONOMY, GIFTS & GLOBAL BROADCAST */}
-        {section === 'economy' && (
-          <div className="admin-two-col-grid">
-            <form className="admin-panel-card" onSubmit={(e) => void handleSavePlatformSettings(e)}>
-              <div className="admin-section-title">
-                <BellIcon size={18} />
-                <span>إعدادات الاقتصاد والبث العام للمنصة</span>
-              </div>
-
-              <div className="form-field">
-                <label>
-                  نسبة صانع المحتوى / الصفحة (50% – 55%): <strong>{settingsDraft.creatorSharePct}%</strong>{' '}
-                  (ونصيب المنصة: <strong>{100 - 15 - settingsDraft.creatorSharePct}%</strong>)
-                </label>
-                <input
-                  type="range"
-                  min={50}
-                  max={55}
-                  value={settingsDraft.creatorSharePct}
-                  onChange={(e) =>
-                    setSettingsDraft((prev) => ({
-                      ...prev,
-                      creatorSharePct: Number(e.target.value),
-                    }))
-                  }
-                />
-              </div>
-
-              <div className="form-grid-2">
-                <div className="form-field">
-                  <label>بونص التحويل إلى نجوم (%)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={50}
-                    className="form-input"
-                    value={settingsDraft.starsConversionBonusPct}
-                    onChange={(e) =>
-                      setSettingsDraft((prev) => ({
-                        ...prev,
-                        starsConversionBonusPct: Number(e.target.value),
-                      }))
-                    }
-                  />
-                </div>
-                <div className="form-field">
-                  <label>الحد الأدنى للسحب ($)</label>
-                  <input
-                    type="number"
-                    min={5}
-                    max={500}
-                    className="form-input"
-                    value={Math.round(settingsDraft.minPayoutCents / 100)}
-                    onChange={(e) =>
-                      setSettingsDraft((prev) => ({
-                        ...prev,
-                        minPayoutCents: Math.max(5, Number(e.target.value)) * 100,
-                      }))
-                    }
-                  />
-                </div>
-              </div>
-
-              <div className="form-field">
-                <label>إعلان شريطي عام لكل المستخدمين (اتركه فارغاً لإخفائه)</label>
-                <input
-                  type="text"
-                  maxLength={220}
-                  className="form-input"
-                  placeholder="مثال: تم إطلاق بوابتي الدفع PayPal و Kashier بمكافأة +20% نجوم!"
-                  value={settingsDraft.broadcastBanner}
-                  onChange={(e) =>
-                    setSettingsDraft((prev) => ({
-                      ...prev,
-                      broadcastBanner: e.target.value,
-                    }))
-                  }
-                />
-              </div>
-
-              <div className="settings-toggle-row" style={{ marginBottom: 14 }}>
-                <div>
-                  <div style={{ fontSize: 13, fontWeight: 700 }}>تفعيل وضع الصيانة العامة</div>
-                  <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                    يُظهر تنبيهاً رسمياً للزوار بوجود تحديثات مجدولة.
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={settingsDraft.maintenanceMode}
-                  className={`toggle-switch ${settingsDraft.maintenanceMode ? 'is-on' : ''}`}
-                  onClick={() =>
-                    setSettingsDraft((prev) => ({
-                      ...prev,
-                      maintenanceMode: !prev.maintenanceMode,
-                    }))
-                  }
-                >
-                  <span className="toggle-knob" />
-                </button>
-              </div>
-
-              <button type="submit" className="btn-primary" disabled={savingSettings}>
-                {savingSettings ? 'جارٍ الحفظ...' : 'حفظ إعدادات المنصة والبث العام'}
-              </button>
-            </form>
-
-            <div className="admin-panel-card">
-              <div className="admin-section-title">
-                <GiftIcon size={18} />
-                <span>إدارة كتالوج الهدايا الرقمية النادرة</span>
-              </div>
-
-              <div className="admin-list" style={{ marginBottom: 14 }}>
-                {snapshot.giftCatalog.map((g) => (
-                  <div key={g.id} className="admin-row">
-                    <div>
-                      <div style={{ fontWeight: 700, fontSize: 13 }}>{g.name}</div>
-                      <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                        <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{g.id}</span> · {g.tier} ·{' '}
-                        {g.totalEdition ? `المتبقي ${g.remainingStock ?? 0}/${g.totalEdition}` : 'مفتوحة'}
-                      </div>
-                    </div>
-                    <span className="pill-badge" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      {g.starsCost} <StarIcon size={12} />
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              <form onSubmit={(e) => void handleUpsertGift(e)} style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <strong style={{ fontSize: 13 }}>إضافة أو تحديث هدية في المتجر</strong>
-                <div className="form-grid-2">
-                  <input
-                    className="form-input"
+                <div className="admin-kpi-box" style={{ borderColor: 'var(--accent-green)' }}>
+                  <span className="admin-kpi-label">عائد المتصفح الواحد ({viewerPct.toFixed(1)}%)</span>
+                  <strong
+                    className="admin-kpi-val tabular-nums"
                     dir="ltr"
-                    placeholder="gift-pharaoh-gold"
-                    value={giftIdDraft}
-                    onChange={(e) => setGiftIdDraft(e.target.value)}
-                    required
-                  />
-                  <input
-                    className="form-input"
-                    placeholder="اسم الهدية (مثال: تاج فرعوني)"
-                    value={giftNameDraft}
-                    onChange={(e) => setGiftNameDraft(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="form-grid-3">
-                  <input
-                    type="number"
-                    min={5}
-                    className="form-input"
-                    placeholder="السعر بالنجوم"
-                    value={giftStarsDraft}
-                    onChange={(e) => setGiftStarsDraft(e.target.value)}
-                    required
-                  />
-                  <select
-                    className="form-input"
-                    value={giftTierDraft}
-                    onChange={(e) => setGiftTierDraft(e.target.value as 'classic' | 'limited' | 'premium')}
+                    style={{ unicodeBidi: 'isolate', color: 'var(--accent-green)' }}
                   >
-                    <option value="classic">كلاسيك (مفتوحة)</option>
-                    <option value="limited">محدودة (Limited)</option>
-                    <option value="premium">فاخرة (Premium)</option>
-                  </select>
-                  <input
-                    type="number"
-                    min={10}
-                    className="form-input"
-                    placeholder="الكمية"
-                    disabled={giftTierDraft === 'classic'}
-                    value={giftEditionDraft}
-                    onChange={(e) => setGiftEditionDraft(e.target.value)}
-                  />
+                    ${formatMicroUsd(viewerPer1ViewMicroUsd)}
+                  </strong>
+                  <span className="admin-kpi-sub">
+                    لكل تفاعل/مشاهدة · (${viewerPer1kUsd.toFixed(2)} لكل 1,000)
+                  </span>
                 </div>
-                <button
-                  type="submit"
-                  className="btn-secondary"
-                  disabled={busyActionId === 'gift-upsert'}
-                >
-                  حفظ الهدية في الكتالوج
+                <div className="admin-kpi-box">
+                  <span className="admin-kpi-label">عائد مستضيف المحتوى ({creatorPct.toFixed(1)}%)</span>
+                  <strong className="admin-kpi-val tabular-nums" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                    ${creatorPer1kUsd.toFixed(2)} / 1k
+                  </strong>
+                  <span className="admin-kpi-sub">للصفحة / القناة المستضيفة</span>
+                </div>
+                <div className="admin-kpi-box">
+                  <span className="admin-kpi-label">صافي ربح المنصة ({platformPct.toFixed(1)}%)</span>
+                  <strong className="admin-kpi-val tabular-nums" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                    ${platformPer1kUsd.toFixed(2)} / 1k
+                  </strong>
+                  <span className="admin-kpi-sub">يُودع في خزانة إيجي غرام</span>
+                </div>
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleSavePricingConfig();
+                }}
+                style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+              >
+                <div className="form-grid-2">
+                  <div className="form-field">
+                    <label>تكلفة الألف ظهور CPM ($ USD)</label>
+                    <input
+                      type="number"
+                      step="0.05"
+                      min="0.1"
+                      dir="ltr"
+                      className="form-input tabular-nums"
+                      value={(pricingDraft.baseCpmMicroUsd / 1_000_000).toString()}
+                      onChange={(e) =>
+                        setPricingDraft((p) => ({
+                          ...p,
+                          baseCpmMicroUsd: Math.max(100_000, Math.round(Number(e.target.value) * 1_000_000)),
+                        }))
+                      }
+                    />
+                  </div>
+                  <div className="form-field">
+                    <label>نسبة المتصفح (بـ BPS — مثال 500 = 5%)</label>
+                    <input
+                      type="number"
+                      min={100}
+                      max={3000}
+                      step={50}
+                      dir="ltr"
+                      className="form-input tabular-nums"
+                      value={pricingDraft.viewerShareBps}
+                      onChange={(e) =>
+                        setPricingDraft((p) => ({
+                          ...p,
+                          viewerShareBps: Number(e.target.value) || 500,
+                        }))
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div className="form-grid-2">
+                  <div className="form-field">
+                    <label>نسبة صانع المحتوى المستضيف (بـ BPS — مثال 5000 = 50%)</label>
+                    <input
+                      type="number"
+                      min={1000}
+                      max={7000}
+                      step={100}
+                      dir="ltr"
+                      className="form-input tabular-nums"
+                      value={pricingDraft.creatorShareBps}
+                      onChange={(e) =>
+                        setPricingDraft((p) => ({
+                          ...p,
+                          creatorShareBps: Number(e.target.value) || 5000,
+                        }))
+                      }
+                    />
+                  </div>
+                  <div className="form-field">
+                    <label>سعر النقرة CPC ($ USD)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      dir="ltr"
+                      className="form-input tabular-nums"
+                      value={(pricingDraft.cpcMicroUsd / 1_000_000).toString()}
+                      onChange={(e) =>
+                        setPricingDraft((p) => ({
+                          ...p,
+                          cpcMicroUsd: Math.max(10_000, Math.round(Number(e.target.value) * 1_000_000)),
+                        }))
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div className="form-grid-2">
+                  <div className="form-field">
+                    <label>سعر العميل المحتمل CPL ($ USD)</label>
+                    <input
+                      type="number"
+                      step="0.05"
+                      min="0.1"
+                      dir="ltr"
+                      className="form-input tabular-nums"
+                      value={(pricingDraft.cplMicroUsd / 1_000_000).toString()}
+                      onChange={(e) =>
+                        setPricingDraft((p) => ({
+                          ...p,
+                          cplMicroUsd: Math.max(50_000, Math.round(Number(e.target.value) * 1_000_000)),
+                        }))
+                      }
+                    />
+                  </div>
+                  <div className="form-field">
+                    <label>سعر تثبيت التطبيق CPI ($ USD)</label>
+                    <input
+                      type="number"
+                      step="0.05"
+                      min="0.1"
+                      dir="ltr"
+                      className="form-input tabular-nums"
+                      value={(pricingDraft.cpiMicroUsd / 1_000_000).toString()}
+                      onChange={(e) =>
+                        setPricingDraft((p) => ({
+                          ...p,
+                          cpiMicroUsd: Math.max(50_000, Math.round(Number(e.target.value) * 1_000_000)),
+                        }))
+                      }
+                    />
+                  </div>
+                </div>
+
+                <button type="submit" className="btn-primary" disabled={savingPricing} style={{ alignSelf: 'flex-start' }}>
+                  {savingPricing ? 'جارٍ الحفظ ذرياً...' : 'حفظ محرك التسعير السري'}
                 </button>
               </form>
             </div>
           </div>
         )}
 
-        {/* SECTION 7: VERIFICATIONS & IMMUTABLE AUDIT LOG */}
-        {section === 'verifications' && (
-          <div className="admin-panel-card">
-            <div className="admin-section-title">
-              <VerifiedBadge size={18} />
-              <span>طلبات الشارة الزرقاء ({snapshot.verifications.length})</span>
+        {/* 3. FULL USERS CRM & MANUAL WALLET ADJUSTMENT */}
+        {section === 'users' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div className="metric-card">
+              <div className="admin-crm-toolbar">
+                <div style={{ position: 'relative', flex: '1 1 240px' }}>
+                  <span style={{ position: 'absolute', insetInlineStart: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)' }}>
+                    <SearchIcon size={15} />
+                  </span>
+                  <input
+                    className="form-input"
+                    style={{ paddingInlineStart: 32 }}
+                    placeholder="بحث باسم العضو أو @handle..."
+                    value={userSearch}
+                    onChange={(e) => setUserSearch(e.target.value)}
+                  />
+                </div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {(
+                    [
+                      ['all', 'الكل'],
+                      ['verified', 'موثّقون'],
+                      ['admins', 'المدراء'],
+                      ['suspended', 'المجمّدون'],
+                    ] as const
+                  ).map(([fId, fLbl]) => (
+                    <button
+                      key={fId}
+                      type="button"
+                      className={`mood-chip ${userFilter === fId ? 'is-active' : ''}`}
+                      onClick={() => setUserFilter(fId)}
+                    >
+                      {fLbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="admin-table-wrap">
+                <table className="admin-data-table">
+                  <thead>
+                    <tr>
+                      <th>العضو</th>
+                      <th>الدور والحالة</th>
+                      <th>رصيد المحفظة</th>
+                      <th>إجراءات التحكّم</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredUsers.map((u) => (
+                      <tr key={u.id}>
+                        <td>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <img src={u.avatar} alt={u.fullName} className="avatar-circle" width={34} height={34} />
+                            <div>
+                              <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 4 }}>
+                                <span>{u.fullName}</span>
+                                {u.verified && <VerifiedBadge size={13} />}
+                              </div>
+                              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }} dir="ltr">
+                                @{u.handle}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          <select
+                            className="form-input"
+                            style={{ padding: '4px 8px', fontSize: 12, width: 'auto', marginBottom: 4 }}
+                            value={u.platformRole}
+                            disabled={busyActionId === u.id}
+                            onChange={(e) => void handleUserAction(u.id, 'set_role', e.target.value)}
+                          >
+                            <option value="user">عضو (user)</option>
+                            <option value="moderator">مشرف (moderator)</option>
+                            <option value="super_admin">مؤسس (super_admin)</option>
+                          </select>
+                          <div style={{ fontSize: 11, color: u.isSuspended ? 'var(--accent-red)' : 'var(--accent-green)' }}>
+                            {u.isSuspended ? 'حساب مجمّد' : 'نشط'}
+                          </div>
+                        </td>
+                        <td className="tabular-nums">
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 700 }}>
+                            <Star3D size={14} />
+                            <span>{(u.starsBalance ?? 0).toLocaleString('en-US')}</span>
+                          </div>
+                          <div style={{ fontSize: 11, color: 'var(--text-secondary)' }} dir="ltr">
+                            تصفح: ${formatMicroUsd(u.viewerMicroUsd ?? 0)} · مبدع: ${formatMicroUsd(u.creatorMicroUsd ?? 0)}
+                          </div>
+                        </td>
+                        <td>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              className="btn-gold"
+                              style={{ padding: '4px 10px', fontSize: 12 }}
+                              onClick={() => setWalletTargetUser(u)}
+                            >
+                              تعديل الرصيد
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              style={{ padding: '4px 10px', fontSize: 12 }}
+                              disabled={busyActionId === u.id}
+                              onClick={() => void handleUserAction(u.id, 'toggle_verified')}
+                            >
+                              {u.verified ? 'إلغاء الشارة' : 'منح شارة'}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              style={{
+                                padding: '4px 10px',
+                                fontSize: 12,
+                                color: u.isSuspended ? 'var(--accent-green)' : 'var(--accent-red)',
+                              }}
+                              disabled={busyActionId === u.id}
+                              onClick={() => void handleUserAction(u.id, 'toggle_suspend')}
+                            >
+                              {u.isSuspended ? 'فك التجميد' : 'تجميد'}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
-            {snapshot.verifications.length === 0 ? (
-              <p className="admin-empty">لا توجد طلبات توثيق معلقة حالياً.</p>
-            ) : (
-              <div className="admin-list">
-                {snapshot.verifications.map((vr) => (
-                  <div key={vr.id} className="admin-row">
-                    <div style={{ flex: 1, minWidth: 220 }}>
-                      <div style={{ fontWeight: 700, fontSize: 14 }}>
-                        {vr.targetName} (<span dir="ltr" style={{ unicodeBidi: 'isolate' }}>@{vr.targetHandle}</span>) — {vr.targetType === 'page' ? 'صفحة' : 'حساب شخصي'}
+          </div>
+        )}
+
+        {/* 4. ADS REVIEW, AUCTION & LEADS */}
+        {section === 'campaigns' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div className="metric-card">
+              <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>
+                إدارة واعتماد الحملات الإعلانية ({snapshot.campaigns.length})
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {snapshot.campaigns.map((c) => (
+                  <div key={c.id} className="admin-row-card">
+                    <div style={{ flex: '1 1 260px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <strong>{c.title}</strong>
+                        <span className="pill-badge">{GOAL_LABELS[c.campaignGoal || 'traffic'] || c.placement}</span>
+                        <span className="pill-badge" style={{ color: c.status === 'active' ? 'var(--accent-green)' : 'var(--accent-gold)' }}>
+                          {c.status}
+                        </span>
                       </div>
-                      <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-                        التصنيف: {vr.category} · الحالة: <strong>{vr.status}</strong> · {vr.createdAt}
+                      <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
+                        {c.advertiserName} (<span dir="ltr">@{c.advertiserHandle}</span>) · <span dir="ltr">{c.brandDomain}</span>
                       </div>
-                      {vr.proofNote && <div style={{ fontSize: 13, marginTop: 4 }}>{vr.proofNote}</div>}
+                      <div style={{ fontSize: 12.5, marginTop: 6 }} className="tabular-nums">
+                        الإنفاق: <strong dir="ltr">${c.spentUsd.toFixed(2)} / ${c.budgetUsd.toFixed(2)}</strong> ·{' '}
+                        <EyeIcon size={13} /> {c.humanViews.toLocaleString('en-US')} · نقرات: {c.clicksCount ?? 0} · عملاء Leads: {c.leadsCount ?? 0} · حظر: {c.blockedBots}
+                      </div>
                     </div>
-                    <div className="admin-actions">
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                       <button
                         type="button"
                         className="btn-primary"
-                        style={{ padding: '6px 12px', fontSize: 12 }}
-                        disabled={busyActionId === vr.id || vr.status !== 'pending'}
-                        onClick={() => void handleVerificationDecision(vr.id, 'approve')}
+                        style={{ padding: '5px 12px', fontSize: 12 }}
+                        disabled={busyActionId === c.id}
+                        onClick={() => void handleCampaignDecision(c.id, 'approve')}
                       >
-                        منح التوثيق
+                        اعتماد
                       </button>
                       <button
                         type="button"
                         className="btn-secondary"
-                        style={{ padding: '6px 12px', fontSize: 12 }}
-                        disabled={busyActionId === vr.id || vr.status !== 'pending'}
-                        onClick={() => void handleVerificationDecision(vr.id, 'reject')}
+                        style={{ padding: '5px 12px', fontSize: 12 }}
+                        disabled={busyActionId === c.id}
+                        onClick={() => void handleCampaignDecision(c.id, 'pause')}
+                      >
+                        إيقاف
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ padding: '5px 12px', fontSize: 12, color: 'var(--accent-red)' }}
+                        disabled={busyActionId === c.id}
+                        onClick={() => void handleCampaignDecision(c.id, 'reject')}
                       >
                         رفض
                       </button>
@@ -1611,30 +1343,686 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   </div>
                 ))}
               </div>
-            )}
+            </div>
 
-            <h4 style={{ fontSize: 14, fontWeight: 700, marginTop: 22, marginBottom: 10 }}>
-              سجل التدقيق غير القابل للتعديل (Audit Trail)
-            </h4>
-            {snapshot.auditLogs.length === 0 ? (
-              <p className="admin-empty">لا توجد حركات تدقيق إدارية مسجلة بعد.</p>
-            ) : (
-              <div className="admin-list">
-                {snapshot.auditLogs.map((log) => (
-                  <div key={log.id} className="admin-row">
-                    <div style={{ fontSize: 13 }}>
-                      <span dir="ltr" style={{ unicodeBidi: 'isolate', fontWeight: 600 }}>@{log.actorHandle}</span>{' '}
-                      نفّذ <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{log.action}</span> على{' '}
-                      <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{log.targetType}</span>
+            {snapshot.recentLeads && snapshot.recentLeads.length > 0 && (
+              <div className="metric-card">
+                <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>
+                  أحدث العملاء المحتملين (Platform Leads Monitor)
+                </div>
+                <div className="admin-table-wrap">
+                  <table className="admin-data-table">
+                    <thead>
+                      <tr>
+                        <th>العميل</th>
+                        <th>الجوال</th>
+                        <th>الحملة</th>
+                        <th>الوقت</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {snapshot.recentLeads.map((l) => (
+                        <tr key={l.id}>
+                          <td><strong>{l.leadName}</strong></td>
+                          <td dir="ltr">{l.leadPhone}</td>
+                          <td>{l.campaignTitle}</td>
+                          <td>{l.createdAt}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 5. PAGES & BLUE BADGE VERIFICATION */}
+        {section === 'pages' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div className="metric-card">
+              <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>
+                طلبات الشارة الزرقاء المعلقة والمكتملة ({snapshot.verifications.length})
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {snapshot.verifications.map((v) => (
+                  <div key={v.id} className="admin-row-card">
+                    <div>
+                      <strong>{v.targetName}</strong>{' '}
+                      <span dir="ltr" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>@{v.targetHandle}</span>
+                      <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
+                        {v.category} · {v.proofNote}
+                      </div>
                     </div>
-                    <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{log.createdAt}</span>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      <span className="pill-badge">{v.status}</span>
+                      {v.status === 'pending' && (
+                        <>
+                          <button
+                            type="button"
+                            className="btn-primary"
+                            style={{ padding: '5px 12px', fontSize: 12 }}
+                            disabled={busyActionId === v.id}
+                            onClick={() => void handleVerificationDecision(v.id, 'approve')}
+                          >
+                            <CheckCircleIcon size={14} />
+                            <span>توثيق الآن</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            style={{ padding: '5px 12px', fontSize: 12, color: 'var(--accent-red)' }}
+                            disabled={busyActionId === v.id}
+                            onClick={() => void handleVerificationDecision(v.id, 'reject')}
+                          >
+                            رفض
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
                 ))}
+              </div>
+            </div>
+
+            <div className="metric-card">
+              <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>
+                الصفحات الرسمية على المنصة ({snapshot.pages.length})
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {snapshot.pages.map((pg) => (
+                  <div key={pg.id} className="admin-row-card">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <img src={pg.avatar} alt={pg.name} className="avatar-circle" width={36} height={36} />
+                      <div>
+                        <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          {pg.name} {pg.verified && <VerifiedBadge size={14} />}
+                        </strong>
+                        <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                          <span dir="ltr">@{pg.handle}</span> · المالك: @{pg.ownerHandle} · {pg.followersCount.toLocaleString('en-US')} متابع
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      style={{ fontSize: 12, padding: '5px 12px' }}
+                      disabled={busyActionId === pg.id}
+                      onClick={() => void handleTogglePageBadge(pg.id, !pg.verified)}
+                    >
+                      {pg.verified ? 'سحب الشارة الزرقاء' : 'منح الشارة الزرقاء'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 6. CONTENT MODERATION & AUTO-MOD KEYWORDS */}
+        {section === 'moderation' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div className="metric-card">
+              <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>
+                الكلمات المحظورة والتصفية التلقائية (Auto-Mod Keywords)
+              </div>
+              <form
+                style={{ display: 'flex', gap: 8, marginBottom: 12 }}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const kw = newKeywordDraft.trim();
+                  if (!kw || pricingDraft.autoModKeywords.includes(kw)) return;
+                  const next = {
+                    ...pricingDraft,
+                    autoModKeywords: [...pricingDraft.autoModKeywords, kw],
+                  };
+                  setPricingDraft(next);
+                  setNewKeywordDraft('');
+                  void handleSavePricingConfig(next);
+                }}
+              >
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="أضف كلمة أو نمطاً محظوراً..."
+                  value={newKeywordDraft}
+                  onChange={(e) => setNewKeywordDraft(e.target.value)}
+                />
+                <button type="submit" className="btn-primary">
+                  إضافة وحفظ
+                </button>
+              </form>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {pricingDraft.autoModKeywords.map((kw) => (
+                  <span key={kw} className="pill-badge" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <span>{kw}</span>
+                    <button
+                      type="button"
+                      style={{ color: 'var(--accent-red)', fontWeight: 700 }}
+                      onClick={() => {
+                        const next = {
+                          ...pricingDraft,
+                          autoModKeywords: pricingDraft.autoModKeywords.filter((item) => item !== kw),
+                        };
+                        setPricingDraft(next);
+                        void handleSavePricingConfig(next);
+                      }}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="metric-card">
+              <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>
+                طابور البلاغات والمخالفات ({snapshot.reports.length})
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {snapshot.reports.map((rep) => (
+                  <div key={rep.id} className="admin-row-card">
+                    <div>
+                      <strong>{rep.targetLabel}</strong>{' '}
+                      <span className="pill-badge">{REASON_LABELS[rep.reason] || rep.reason}</span>
+                      <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
+                        من <span dir="ltr">@{rep.reporterHandle}</span> · {rep.details}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        style={{ padding: '5px 12px', fontSize: 12 }}
+                        disabled={busyActionId === rep.id}
+                        onClick={() => void handleReportDecision(rep.id, 'resolve', true)}
+                      >
+                        حذف المحتوى وإغلاق
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ padding: '5px 12px', fontSize: 12 }}
+                        disabled={busyActionId === rep.id}
+                        onClick={() => void handleReportDecision(rep.id, 'dismiss', false)}
+                      >
+                        تجاهل
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {snapshot.recentPosts.length > 0 && (
+              <div className="metric-card">
+                <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>أحدث المنشورات على المنصة</div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {snapshot.recentPosts.map((rp) => (
+                    <div key={rp.id} className="admin-row-card">
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <strong>{rp.authorName}</strong>{' '}
+                        <span dir="ltr" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>@{rp.authorHandle}</span>
+                        <div style={{ fontSize: 12.5, marginTop: 3 }}>{rp.bodyPreview}</div>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ fontSize: 12, color: rp.isRemoved ? 'var(--accent-green)' : 'var(--accent-red)' }}
+                        disabled={busyActionId === rp.id}
+                        onClick={() => void handleModeratePost(rp.id, !rp.isRemoved)}
+                      >
+                        {rp.isRemoved ? 'استعادة المنشور' : 'إخفاء فوراً'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 7. FINANCE, PAYPAL/KASHIER & KYC PAYOUTS */}
+        {section === 'finance' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div className="metric-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+                <strong style={{ fontSize: 15 }}>طلبات سحب الأرباح وتوثيق KYC ({snapshot.payouts.length})</strong>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => {
+                    downloadCsv(
+                      `egygram-payments-${new Date().toISOString().slice(0, 10)}.csv`,
+                      ['Order ID', 'User', 'Provider', 'Purpose', 'Amount', 'Currency', 'Stars', 'Status', 'Created'],
+                      snapshot.paymentOrders.map((o) => [
+                        o.id,
+                        `@${o.userHandle}`,
+                        o.provider,
+                        o.purpose,
+                        (o.amountCents / 100).toFixed(2),
+                        o.currency,
+                        o.starsAmount,
+                        o.status,
+                        o.createdAt,
+                      ])
+                    );
+                    onNotify('تم تصدير تقرير المدفوعات CSV بنجاح.');
+                  }}
+                >
+                  <DownloadIcon size={15} />
+                  <span>تصدير المدفوعات CSV</span>
+                </button>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {snapshot.payouts.map((p) => (
+                  <div key={p.id} className="admin-row-card">
+                    <div>
+                      <strong>
+                        {p.userName} (<span dir="ltr">@{p.userHandle}</span>) —{' '}
+                        <span dir="ltr">${p.amountUsd.toFixed(2)}</span>
+                      </strong>
+                      <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
+                        {p.payoutRail} · <span dir="ltr">{p.payoutDestination}</span> · KYC: {p.kycFullName} (**{p.kycDocumentLast4})
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <span className="pill-badge">{p.status} · {p.kycStatus}</span>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ padding: '5px 10px', fontSize: 12 }}
+                        disabled={busyActionId === p.id}
+                        onClick={() => void handlePayoutDecision(p.id, 'verify_kyc')}
+                      >
+                        توثيق KYC
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        style={{ padding: '5px 10px', fontSize: 12 }}
+                        disabled={busyActionId === p.id}
+                        onClick={() => void handlePayoutDecision(p.id, 'mark_paid')}
+                      >
+                        صرف وتأكيد
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ padding: '5px 10px', fontSize: 12, color: 'var(--accent-red)' }}
+                        disabled={busyActionId === p.id}
+                        onClick={() => void handlePayoutDecision(p.id, 'reject')}
+                      >
+                        رفض واسترداد
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="metric-card">
+              <strong style={{ fontSize: 15 }}>أحدث أوامر الشحن (PayPal & Kashier)</strong>
+              <div className="admin-table-wrap" style={{ marginTop: 10 }}>
+                <table className="admin-data-table">
+                  <thead>
+                    <tr>
+                      <th>العضو</th>
+                      <th>البوابة</th>
+                      <th>النجوم / المبلغ</th>
+                      <th>الحالة</th>
+                      <th>الوقت</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {snapshot.paymentOrders.map((o) => (
+                      <tr key={o.id}>
+                        <td dir="ltr">@{o.userHandle}</td>
+                        <td dir="ltr">{o.provider.toUpperCase()}</td>
+                        <td className="tabular-nums">
+                          {o.starsAmount} ★ · {(o.amountCents / 100).toFixed(2)} {o.currency}
+                        </td>
+                        <td>{o.status}</td>
+                        <td>{o.createdAt}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 8. 3D GIFT STUDIO */}
+        {section === 'gifts' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div className="metric-card">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
+                <Star3D size={22} />
+                <strong style={{ fontSize: 16 }}>استوديو الهدايا الفاخرة 3D ({snapshot.giftCatalog.length})</strong>
+              </div>
+              <div className="gifts-3d-modal-grid">
+                {snapshot.giftCatalog.map((g) => (
+                  <div key={g.id} className="gift-3d-card is-premium-card">
+                    <div className="gift-3d-card-top">
+                      <span className={`gift-tier-pill tier-${g.tier}`}>{g.tier}</span>
+                      {g.totalEdition && (
+                        <span className="gift-edition-badge tabular-nums">
+                          {g.remainingStock ?? 0}/{g.totalEdition}
+                        </span>
+                      )}
+                    </div>
+                    <div className="gift-3d-artwork-stage">
+                      <Gift3DArtwork giftId={g.id} giftName={g.name} size={68} animated={g.tier !== 'classic'} />
+                    </div>
+                    <div className="gift-3d-card-name">{g.name}</div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, color: 'var(--accent-gold)', fontWeight: 700 }}>
+                      <Star3D size={14} />
+                      <span className="tabular-nums">{g.starsCost.toLocaleString('en-US')}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <form className="metric-card" onSubmit={(e) => { void handleUpsertGift(e); }}>
+              <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 12 }}>إضافة أو تعديل هدية 3D في الكتالوج</div>
+              <div className="form-grid-2">
+                <div className="form-field">
+                  <label>معرّف الهدية (اختياري للتعديل)</label>
+                  <input
+                    className="form-input"
+                    dir="ltr"
+                    placeholder="gift-royal-crown"
+                    value={giftIdDraft}
+                    onChange={(e) => setGiftIdDraft(e.target.value)}
+                  />
+                </div>
+                <div className="form-field">
+                  <label>اسم الهدية بالعربية</label>
+                  <input
+                    className="form-input"
+                    placeholder="تاج الملوك الذهبي"
+                    value={giftNameDraft}
+                    onChange={(e) => setGiftNameDraft(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="form-field">
+                  <label>السعر بالنجوم ★</label>
+                  <input
+                    type="number"
+                    className="form-input tabular-nums"
+                    dir="ltr"
+                    min={5}
+                    value={giftStarsDraft}
+                    onChange={(e) => setGiftStarsDraft(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="form-field">
+                  <label>الفئة والنسخ</label>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <select
+                      className="form-input"
+                      value={giftTierDraft}
+                      onChange={(e) => setGiftTierDraft(e.target.value as 'classic' | 'limited' | 'premium')}
+                    >
+                      <option value="classic">classic</option>
+                      <option value="limited">limited</option>
+                      <option value="premium">premium</option>
+                    </select>
+                    {giftTierDraft !== 'classic' && (
+                      <input
+                        type="number"
+                        className="form-input tabular-nums"
+                        dir="ltr"
+                        value={giftEditionDraft}
+                        onChange={(e) => setGiftEditionDraft(e.target.value)}
+                        placeholder="250"
+                      />
+                    )}
+                  </div>
+                </div>
+              </div>
+              <button type="submit" className="btn-primary" disabled={busyActionId === 'gift-upsert'}>
+                حفظ الهدية في الكتالوج السحابي
+              </button>
+            </form>
+          </div>
+        )}
+
+        {/* 9. FEATURE FLAGS & PLATFORM BROADCAST */}
+        {section === 'flags' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div className="metric-card">
+              <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 12 }}>
+                أعلام تشغيل الميزات الفورية (Feature Flags)
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {FEATURE_FLAG_ITEMS.map((item) => {
+                  const enabled = Boolean(pricingDraft.featureFlags[item.key]);
+                  return (
+                    <div key={item.key} className="settings-toggle-row">
+                      <div>
+                        <div style={{ fontSize: 14, fontWeight: 600 }}>{item.label}</div>
+                        <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>{item.desc}</div>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={enabled}
+                        className={`toggle-switch ${enabled ? 'is-on' : ''}`}
+                        onClick={() => {
+                          const next = {
+                            ...pricingDraft,
+                            featureFlags: {
+                              ...pricingDraft.featureFlags,
+                              [item.key]: !enabled,
+                            },
+                          };
+                          setPricingDraft(next);
+                          void handleSavePricingConfig(next);
+                        }}
+                      >
+                        <span className="toggle-knob" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <form className="metric-card" onSubmit={(e) => { void handleSavePlatformSettings(e); }}>
+              <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 12 }}>البث العام ووضع الصيانة والحد الأدنى</div>
+              <div className="form-field">
+                <label>رسالة البث العام لأعلى المنصة (Global Broadcast Banner)</label>
+                <input
+                  className="form-input"
+                  placeholder="مثال: أهلاً بكم في الإصدار v3 الجديد من إيجي غرام"
+                  value={settingsDraft.broadcastBanner}
+                  onChange={(e) => setSettingsDraft((s) => ({ ...s, broadcastBanner: e.target.value }))}
+                />
+              </div>
+              <div className="form-grid-2">
+                <div className="form-field">
+                  <label>بونص تحويل أرباح المشاهدات إلى نجوم (%)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={50}
+                    dir="ltr"
+                    className="form-input tabular-nums"
+                    value={settingsDraft.starsConversionBonusPct}
+                    onChange={(e) =>
+                      setSettingsDraft((s) => ({ ...s, starsConversionBonusPct: Number(e.target.value) || 20 }))
+                    }
+                  />
+                </div>
+                <div className="form-field">
+                  <label>الحد الأدنى للسحب KYC ($ USD)</label>
+                  <input
+                    type="number"
+                    min={5}
+                    dir="ltr"
+                    className="form-input tabular-nums"
+                    value={Math.round(settingsDraft.minPayoutCents / 100)}
+                    onChange={(e) =>
+                      setSettingsDraft((s) => ({ ...s, minPayoutCents: Math.max(500, Number(e.target.value) * 100) }))
+                    }
+                  />
+                </div>
+              </div>
+              <div className="settings-toggle-row" style={{ marginBottom: 14 }}>
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 600 }}>تفعيل وضع الصيانة المجدولة (Maintenance Mode)</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>يظهر شريط تنبيه للمستخدمين مع إبقاء لوحة الإدارة متاحة</div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settingsDraft.maintenanceMode}
+                  className={`toggle-switch ${settingsDraft.maintenanceMode ? 'is-on' : ''}`}
+                  onClick={() => setSettingsDraft((s) => ({ ...s, maintenanceMode: !s.maintenanceMode }))}
+                >
+                  <span className="toggle-knob" />
+                </button>
+              </div>
+              <button type="submit" className="btn-primary" disabled={savingSettings}>
+                {savingSettings ? 'جارٍ الحفظ...' : 'حفظ إعدادات البث والصيانة'}
+              </button>
+            </form>
+          </div>
+        )}
+
+        {/* 10. IMMUTABLE SECURITY AUDIT LOG */}
+        {section === 'audit' && (
+          <div className="metric-card">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+              <strong style={{ fontSize: 15 }}>سجل الأمان والتدقيق الإداري ({snapshot.auditLogs.length})</strong>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={snapshot.auditLogs.length === 0}
+                onClick={() => {
+                  downloadCsv(
+                    `egygram-audit-${new Date().toISOString().slice(0, 10)}.csv`,
+                    ['Audit ID', 'Actor', 'Action', 'Target Type', 'Target ID', 'Time'],
+                    snapshot.auditLogs.map((a) => [a.id, `@${a.actorHandle}`, a.action, a.targetType, a.targetId, a.createdAt])
+                  );
+                  onNotify('تم تصدير سجل الأمان CSV بنجاح.');
+                }}
+              >
+                <DownloadIcon size={15} />
+                <span>تصدير سجل الأمان CSV</span>
+              </button>
+            </div>
+            {snapshot.auditLogs.length === 0 ? (
+              <div style={{ fontSize: 13, color: 'var(--text-secondary)', padding: 16 }}>
+                لا توجد أحداث مسجلة بعد في هذا العرض. كل عملية إدارية سحابية تُوثّق هنا تلقائياً.
+              </div>
+            ) : (
+              <div className="admin-table-wrap">
+                <table className="admin-data-table">
+                  <thead>
+                    <tr>
+                      <th>المنفّذ</th>
+                      <th>الإجراء</th>
+                      <th>الهدف</th>
+                      <th>الوقت</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {snapshot.auditLogs.map((a) => (
+                      <tr key={a.id}>
+                        <td dir="ltr">@{a.actorHandle}</td>
+                        <td dir="ltr"><strong>{a.action}</strong></td>
+                        <td dir="ltr">{a.targetType}: {a.targetId}</td>
+                        <td>{a.createdAt}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
           </div>
         )}
       </section>
+
+      {/* Manual Wallet Adjustment Modal */}
+      {walletTargetUser && (
+        <div
+          className="modal-backdrop"
+          onClick={() => setWalletTargetUser(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="تعديل رصيد محفظة العضو"
+        >
+          <div className="modal-card" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <div>
+                <strong style={{ fontSize: 16 }}>تعديل محفظة {walletTargetUser.fullName}</strong>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }} dir="ltr">
+                  @{walletTargetUser.handle}
+                </div>
+              </div>
+              <button type="button" className="icon-btn" onClick={() => setWalletTargetUser(null)}>
+                <CloseIcon size={18} />
+              </button>
+            </div>
+            <form className="modal-body" onSubmit={(e) => { void handleWalletAdjustSubmit(e); }}>
+              <div className="form-field">
+                <label>المحفظة المراد تعديلها</label>
+                <select
+                  className="form-input"
+                  value={walletBucket}
+                  onChange={(e) =>
+                    setWalletBucket(e.target.value as 'stars' | 'viewer_micro_usd' | 'creator_micro_usd')
+                  }
+                >
+                  <option value="stars">النجوم ★ (Stars Balance)</option>
+                  <option value="viewer_micro_usd">مكافآت التصفح ($ USD)</option>
+                  <option value="creator_micro_usd">عوائد المبدع والصفحات ($ USD)</option>
+                </select>
+              </div>
+              <div className="form-field">
+                <label>
+                  القيمة المضافة أو المخصومة ({walletBucket === 'stars' ? 'عدد النجوم مثال: 500 أو -100' : 'دولار مثال: 5 أو -2.5'})
+                </label>
+                <input
+                  type="number"
+                  step={walletBucket === 'stars' ? '1' : '0.01'}
+                  dir="ltr"
+                  className="form-input tabular-nums"
+                  value={walletDeltaInput}
+                  onChange={(e) => setWalletDeltaInput(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="form-field">
+                <label>سبب التعديل الإداري (يُسجّل في سجل التدقيق)</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="مثال: تعويض حملة / منحة شريك / تسوية مالية"
+                  value={walletReason}
+                  onChange={(e) => setWalletReason(e.target.value)}
+                  required
+                />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button type="button" className="btn-secondary" onClick={() => setWalletTargetUser(null)}>
+                  إلغاء
+                </button>
+                <button type="submit" className="btn-primary" disabled={adjustingWallet}>
+                  {adjustingWallet ? 'جارٍ التنفيذ...' : 'اعتماد التعديل المالي'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

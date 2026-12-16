@@ -23,24 +23,39 @@ export type Database = {
           advertiser_name: string
           advertiser_type: string
           advertiser_user_id: string
+          age_range: string
+          app_store_url: string
           audience_interest: string
           audience_location: string
+          bid_strategy: string
           blocked_bots_count: number
           brand_domain: string
           budget_cents: number
+          budget_type: string
+          campaign_goal: string
+          clicks_count: number
+          conversions_count: number
           cpm_cents: number
           created_at: string
           creator_share_pct: number
           cta_label: string
+          destination_url: string
+          device_target: string
+          gender_target: string
           human_views_count: number
           id: string
           image_url: string | null
+          lead_form_fields: string[]
+          lead_form_title: string
+          leads_count: number
           objective: string
           placement: string
+          placements: string[]
           platform_share_pct: number
           post_id: string | null
           spent_cents: number
           status: string
+          target_countries: string[]
           title: string
           updated_at: string
           viewer_reward_cents: number
@@ -55,24 +70,39 @@ export type Database = {
           advertiser_name: string
           advertiser_type?: string
           advertiser_user_id: string
+          age_range?: string
+          app_store_url?: string
           audience_interest?: string
           audience_location?: string
+          bid_strategy?: string
           blocked_bots_count?: number
           brand_domain?: string
           budget_cents: number
+          budget_type?: string
+          campaign_goal?: string
+          clicks_count?: number
+          conversions_count?: number
           cpm_cents?: number
           created_at?: string
           creator_share_pct?: number
           cta_label?: string
+          destination_url?: string
+          device_target?: string
+          gender_target?: string
           human_views_count?: number
           id?: string
           image_url?: string | null
+          lead_form_fields?: string[]
+          lead_form_title?: string
+          leads_count?: number
           objective?: string
           placement?: string
+          placements?: string[]
           platform_share_pct?: number
           post_id?: string | null
           spent_cents?: number
           status?: string
+          target_countries?: string[]
           title: string
           updated_at?: string
           viewer_reward_cents?: number
@@ -86,24 +116,39 @@ export type Database = {
           advertiser_name?: string
           advertiser_type?: string
           advertiser_user_id?: string
+          age_range?: string
+          app_store_url?: string
           audience_interest?: string
           audience_location?: string
+          bid_strategy?: string
           blocked_bots_count?: number
           brand_domain?: string
           budget_cents?: number
+          budget_type?: string
+          campaign_goal?: string
+          clicks_count?: number
+          conversions_count?: number
           cpm_cents?: number
           created_at?: string
           creator_share_pct?: number
           cta_label?: string
+          destination_url?: string
+          device_target?: string
+          gender_target?: string
           human_views_count?: number
           id?: string
           image_url?: string | null
+          lead_form_fields?: string[]
+          lead_form_title?: string
+          leads_count?: number
           objective?: string
           placement?: string
+          placements?: string[]
           platform_share_pct?: number
           post_id?: string | null
           spent_cents?: number
           status?: string
+          target_countries?: string[]
           title?: string
           updated_at?: string
           viewer_reward_cents?: number
@@ -126,6 +171,58 @@ export type Database = {
           },
         ]
       }
+      ad_leads: {
+        Row: {
+          campaign_id: string
+          created_at: string
+          id: string
+          lead_email: string
+          lead_name: string
+          lead_note: string
+          lead_phone: string
+          status: string
+          submitter_user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          campaign_id: string
+          created_at?: string
+          id?: string
+          lead_email?: string
+          lead_name: string
+          lead_note?: string
+          lead_phone: string
+          status?: string
+          submitter_user_id?: string | null
+        }
+        Update: {
+          campaign_id?: string
+          created_at?: string
+          id?: string
+          lead_email?: string
+          lead_name?: string
+          lead_note?: string
+          lead_phone?: string
+          status?: string
+          submitter_user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ad_leads_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "ad_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_leads_submitter_user_id_fkey"
+            columns: ["submitter_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ad_verified_views: {
         Row: {
           attention_score: number
@@ -133,6 +230,7 @@ export type Database = {
           created_at: string
           id: string
           reward_cents: number
+          reward_micro_usd: number
           view_duration_ms: number
           view_window_key: string
           viewer_id: string
@@ -144,6 +242,7 @@ export type Database = {
           created_at?: string
           id?: string
           reward_cents: number
+          reward_micro_usd?: number
           view_duration_ms: number
           view_window_key: string
           viewer_id: string
@@ -154,6 +253,7 @@ export type Database = {
           created_at?: string
           id?: string
           reward_cents?: number
+          reward_micro_usd?: number
           view_duration_ms?: number
           view_window_key?: string
           viewer_id?: string
@@ -757,13 +857,18 @@ export type Database = {
           avatar_url: string | null
           bio: string
           category: string
+          cover_url: string
           created_at: string
           followers_count: number
           handle: string
+          headline: string
           id: string
+          location: string
           name: string
           owner_id: string
+          pinned_gift_id: string
           posts_count: number
+          social_links: NonNullable<Json>
           updated_at: string
           verified: boolean
         }
@@ -772,13 +877,18 @@ export type Database = {
           avatar_url?: string | null
           bio?: string
           category?: string
+          cover_url?: string
           created_at?: string
           followers_count?: number
           handle: string
+          headline?: string
           id?: string
+          location?: string
           name: string
           owner_id: string
+          pinned_gift_id?: string
           posts_count?: number
+          social_links?: NonNullable<Json>
           updated_at?: string
           verified?: boolean
         }
@@ -786,13 +896,18 @@ export type Database = {
           avatar_url?: string | null
           bio?: string
           category?: string
+          cover_url?: string
           created_at?: string
           followers_count?: number
           handle?: string
+          headline?: string
           id?: string
+          location?: string
           name?: string
           owner_id?: string
+          pinned_gift_id?: string
           posts_count?: number
+          social_links?: NonNullable<Json>
           updated_at?: string
           verified?: boolean
         }
@@ -916,6 +1031,55 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      platform_pricing_config: {
+        Row: {
+          auto_mod_keywords: string[]
+          base_cpm_micro_usd: number
+          click_multiplier: number
+          cpc_micro_usd: number
+          cpi_micro_usd: number
+          cpl_micro_usd: number
+          creator_share_bps: number
+          feature_flags: NonNullable<Json>
+          id: string
+          lead_multiplier: number
+          stars_usd_cents_per_100: number
+          updated_at: string
+          viewer_share_bps: number
+        }
+        ComputedFields: never
+        Insert: {
+          auto_mod_keywords?: string[]
+          base_cpm_micro_usd?: number
+          click_multiplier?: number
+          cpc_micro_usd?: number
+          cpi_micro_usd?: number
+          cpl_micro_usd?: number
+          creator_share_bps?: number
+          feature_flags?: NonNullable<Json>
+          id?: string
+          lead_multiplier?: number
+          stars_usd_cents_per_100?: number
+          updated_at?: string
+          viewer_share_bps?: number
+        }
+        Update: {
+          auto_mod_keywords?: string[]
+          base_cpm_micro_usd?: number
+          click_multiplier?: number
+          cpc_micro_usd?: number
+          cpi_micro_usd?: number
+          cpl_micro_usd?: number
+          creator_share_bps?: number
+          feature_flags?: NonNullable<Json>
+          id?: string
+          lead_multiplier?: number
+          stars_usd_cents_per_100?: number
+          updated_at?: string
+          viewer_share_bps?: number
+        }
+        Relationships: []
       }
       platform_settings: {
         Row: {
@@ -1116,17 +1280,22 @@ export type Database = {
           auto_subtitles: boolean
           avatar_url: string | null
           bio: string
+          cover_url: string
           created_at: string
           followers_count: number
           following_count: number
           full_name: string
           handle: string
+          headline: string
           id: string
           is_suspended: boolean
+          location: string
           online_status_visible: boolean
+          pinned_gift_id: string
           platform_role: string
           posts_count: number
           private_account: boolean
+          social_links: NonNullable<Json>
           two_factor_enabled: boolean
           updated_at: string
           verified: boolean
@@ -1137,17 +1306,22 @@ export type Database = {
           auto_subtitles?: boolean
           avatar_url?: string | null
           bio?: string
+          cover_url?: string
           created_at?: string
           followers_count?: number
           following_count?: number
           full_name: string
           handle: string
+          headline?: string
           id: string
           is_suspended?: boolean
+          location?: string
           online_status_visible?: boolean
+          pinned_gift_id?: string
           platform_role?: string
           posts_count?: number
           private_account?: boolean
+          social_links?: NonNullable<Json>
           two_factor_enabled?: boolean
           updated_at?: string
           verified?: boolean
@@ -1157,17 +1331,22 @@ export type Database = {
           auto_subtitles?: boolean
           avatar_url?: string | null
           bio?: string
+          cover_url?: string
           created_at?: string
           followers_count?: number
           following_count?: number
           full_name?: string
           handle?: string
+          headline?: string
           id?: string
           is_suspended?: boolean
+          location?: string
           online_status_visible?: boolean
+          pinned_gift_id?: string
           platform_role?: string
           posts_count?: number
           private_account?: boolean
+          social_links?: NonNullable<Json>
           two_factor_enabled?: boolean
           updated_at?: string
           verified?: boolean
@@ -1593,27 +1772,33 @@ export type Database = {
       wallet_accounts: {
         Row: {
           advertiser_credit_cents: number
+          creator_micro_usd: number
           creator_usd_cents: number
           stars_balance: number
           updated_at: string
           user_id: string
+          viewer_micro_usd: number
           viewer_usd_cents: number
         }
         ComputedFields: never
         Insert: {
           advertiser_credit_cents?: number
+          creator_micro_usd?: number
           creator_usd_cents?: number
           stars_balance?: number
           updated_at?: string
           user_id: string
+          viewer_micro_usd?: number
           viewer_usd_cents?: number
         }
         Update: {
           advertiser_credit_cents?: number
+          creator_micro_usd?: number
           creator_usd_cents?: number
           stars_balance?: number
           updated_at?: string
           user_id?: string
+          viewer_micro_usd?: number
           viewer_usd_cents?: number
         }
         Relationships: [
@@ -1631,6 +1816,15 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_adjust_user_wallet: {
+        Args: {
+          p_bucket: string
+          p_delta: number
+          p_reason: string
+          p_user_id: string
+        }
+        Returns: Json
+      }
       admin_get_dashboard_snapshot: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -1682,6 +1876,19 @@ export type Database = {
         }
         Returns: Json
       }
+      admin_update_pricing_and_flags: {
+        Args: {
+          p_auto_mod_keywords: string[]
+          p_base_cpm_micro_usd: number
+          p_cpc_micro_usd: number
+          p_cpi_micro_usd: number
+          p_cpl_micro_usd: number
+          p_creator_share_bps: number
+          p_feature_flags: Json
+          p_viewer_share_bps: number
+        }
+        Returns: Json
+      }
       admin_upsert_gift: {
         Args: {
           p_id: string
@@ -1728,6 +1935,33 @@ export type Database = {
           p_placement: string
           p_title: string
           p_viewer_reward_cents: number
+        }
+        Returns: Json
+      }
+      create_smart_ad_campaign: {
+        Args: {
+          p_ad_text: string
+          p_advertiser_avatar: string
+          p_advertiser_handle: string
+          p_advertiser_id: string
+          p_advertiser_name: string
+          p_advertiser_type: string
+          p_age_range: string
+          p_app_store_url?: string
+          p_audience_interest: string
+          p_brand_domain: string
+          p_budget_cents: number
+          p_budget_type: string
+          p_campaign_goal: string
+          p_cta_label: string
+          p_destination_url?: string
+          p_device_target: string
+          p_gender_target: string
+          p_image_url: string
+          p_lead_form_title?: string
+          p_placements: string[]
+          p_target_countries: string[]
+          p_title: string
         }
         Returns: Json
       }
@@ -1804,6 +2038,16 @@ export type Database = {
       start_direct_thread: {
         Args: { p_target_handle: string }
         Returns: string
+      }
+      submit_ad_lead: {
+        Args: {
+          p_campaign_id: string
+          p_lead_email?: string
+          p_lead_name: string
+          p_lead_note?: string
+          p_lead_phone: string
+        }
+        Returns: Json
       }
       submit_payout_request: {
         Args: {

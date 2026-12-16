@@ -1,9 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { MEDIA } from '../data/media';
-import type { Identity, PageMember, PageRole, UserSettings } from '../types/social';
+import { GIFT_CATALOG } from '../data/mockData';
+import type { Identity, PageMember, PageRole, SocialLinks, UserSettings } from '../types/social';
+import { Gift3DArtwork, Star3D } from './Gift3DVisual';
 import {
   CheckCircleIcon,
   DownloadIcon,
+  GlobeIcon,
   LogOutIcon,
   SettingsIcon,
   ShieldCheckIcon,
@@ -28,6 +31,7 @@ interface SettingsViewProps {
   onResetDemoData: () => void;
   isCloudSession?: boolean;
   onUploadAvatar?: (file: File) => Promise<string | null>;
+  onUploadCover?: (file: File) => Promise<string | null>;
   onRequestVerification?: (category: string, proofNote: string) => Promise<void> | void;
   canInstallPwa?: boolean;
   onInstallPwa?: () => void;
@@ -48,6 +52,24 @@ const AVATAR_PRESETS = [
   { label: 'مقهى', url: MEDIA.postCoffee },
 ];
 
+const COVER_PRESETS = [
+  { label: 'غروب النيل', url: MEDIA.postNile },
+  { label: 'مكتب عصري', url: MEDIA.postDesk },
+  { label: 'الساحل', url: MEDIA.reelCoast },
+  { label: 'قهوة مختصة', url: MEDIA.postCoffee },
+];
+
+const SOCIAL_FIELDS: { key: keyof SocialLinks; label: string; placeholder: string }[] = [
+  { key: 'website', label: 'الموقع الإلكتروني (Website)', placeholder: 'https://egygram.com' },
+  { key: 'instagram', label: 'Instagram', placeholder: 'https://instagram.com/username' },
+  { key: 'x', label: 'X (Twitter)', placeholder: 'https://x.com/username' },
+  { key: 'youtube', label: 'YouTube', placeholder: 'https://youtube.com/@channel' },
+  { key: 'tiktok', label: 'TikTok', placeholder: 'https://tiktok.com/@username' },
+  { key: 'linkedin', label: 'LinkedIn', placeholder: 'https://linkedin.com/in/username' },
+  { key: 'telegram', label: 'Telegram', placeholder: 'https://t.me/channel' },
+  { key: 'whatsapp', label: 'WhatsApp', placeholder: 'https://wa.me/201000000000' },
+];
+
 export const SettingsView: React.FC<SettingsViewProps> = ({
   identities,
   activeIdentity,
@@ -64,33 +86,46 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onResetDemoData,
   isCloudSession = false,
   onUploadAvatar,
+  onUploadCover,
   onRequestVerification,
   canInstallPwa = false,
   onInstallPwa,
   onOpenAdminPanel,
 }) => {
-  const [tab, setTab] = useState<'identity' | 'roles' | 'privacy'>('identity');
+  const [tab, setTab] = useState<'identity' | 'social' | 'roles' | 'privacy'>('identity');
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [uploadingCover, setUploadingCover] = useState(false);
   const [verifyCategory, setVerifyCategory] = useState('صانع محتوى رقمي');
   const [verifyNote, setVerifyNote] = useState('');
   const [sendingVerify, setSendingVerify] = useState(false);
 
-  // Form drafts keyed around activeIdentity via editable state
+  // Form drafts synced cleanly during render when activeIdentity changes
   const [editingId, setEditingId] = useState<string>(activeIdentity.id);
   const [draftName, setDraftName] = useState(activeIdentity.name);
   const [draftHandle, setDraftHandle] = useState(activeIdentity.handle);
   const [draftCategory, setDraftCategory] = useState(activeIdentity.category || '');
+  const [draftHeadline, setDraftHeadline] = useState(activeIdentity.headline || '');
+  const [draftLocation, setDraftLocation] = useState(activeIdentity.location || '');
   const [draftBio, setDraftBio] = useState(activeIdentity.bio);
   const [draftAvatar, setDraftAvatar] = useState(activeIdentity.avatar);
+  const [draftCover, setDraftCover] = useState(activeIdentity.coverUrl || MEDIA.postNile);
+  const [draftSocial, setDraftSocial] = useState<SocialLinks>(activeIdentity.socialLinks || {});
+  const [draftPinnedGift, setDraftPinnedGift] = useState(
+    activeIdentity.pinnedGiftId || 'gift-royal-crown'
+  );
 
-  // Sync draft state synchronously on identity switch event instead of useEffect
   if (editingId !== activeIdentity.id) {
     setEditingId(activeIdentity.id);
     setDraftName(activeIdentity.name);
     setDraftHandle(activeIdentity.handle);
     setDraftCategory(activeIdentity.category || '');
+    setDraftHeadline(activeIdentity.headline || '');
+    setDraftLocation(activeIdentity.location || '');
     setDraftBio(activeIdentity.bio);
     setDraftAvatar(activeIdentity.avatar);
+    setDraftCover(activeIdentity.coverUrl || MEDIA.postNile);
+    setDraftSocial(activeIdentity.socialLinks || {});
+    setDraftPinnedGift(activeIdentity.pinnedGiftId || 'gift-royal-crown');
   }
 
   const pages = identities.filter((i) => i.kind === 'page');
@@ -106,7 +141,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       return 'المعرّف يجب أن يحتوي أحرفاً إنجليزية أو أرقاماً أو (. / _) فقط.';
     }
     const taken = existingHandles.some(
-      (h) => h.toLowerCase() === cleanHandle && h.toLowerCase() !== activeIdentity.handle.toLowerCase()
+      (h) =>
+        h.toLowerCase() === cleanHandle &&
+        h.toLowerCase() !== activeIdentity.handle.toLowerCase()
     );
     if (taken) return 'هذا المعرّف مستخدم لدى حساب أو صفحة أخرى.';
     return '';
@@ -120,17 +157,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       setUploadingAvatar(true);
       const uploadedUrl = await onUploadAvatar(file);
       setUploadingAvatar(false);
-      if (uploadedUrl) {
-        setDraftAvatar(uploadedUrl);
-      }
+      if (uploadedUrl) setDraftAvatar(uploadedUrl);
       return;
     }
 
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setDraftAvatar(reader.result);
-      }
+      if (typeof reader.result === 'string') setDraftAvatar(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (onUploadCover || onUploadAvatar) {
+      setUploadingCover(true);
+      const uploader = onUploadCover || onUploadAvatar;
+      const uploadedUrl = uploader ? await uploader(file) : null;
+      setUploadingCover(false);
+      if (uploadedUrl) setDraftCover(uploadedUrl);
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') setDraftCover(reader.result);
     };
     reader.readAsDataURL(file);
   };
@@ -138,12 +191,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const handleSaveIdentity = (e: React.FormEvent) => {
     e.preventDefault();
     if (!draftName.trim() || handleError) return;
+    const cleanedLinks: SocialLinks = {};
+    for (const field of SOCIAL_FIELDS) {
+      const val = (draftSocial[field.key] || '').trim();
+      if (val) cleanedLinks[field.key] = val;
+    }
+
     onUpdateIdentity(activeIdentity.id, {
       name: draftName.trim(),
       handle: cleanHandle,
       category: activeIdentity.kind === 'page' ? draftCategory.trim() : activeIdentity.category,
+      headline: draftHeadline.trim(),
+      location: draftLocation.trim(),
       bio: draftBio.trim(),
       avatar: draftAvatar,
+      coverUrl: draftCover,
+      socialLinks: cleanedLinks,
+      pinnedGiftId: draftPinnedGift,
     });
   };
 
@@ -163,459 +227,637 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const currentPageMembers = pageMembers.filter((m) => m.pageId === selectedPageId);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Settings Header */}
-      <div className="metric-card" style={{ padding: '16px 18px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-          <SettingsIcon size={22} active />
-          <div>
-            <h1 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>إعدادات الحساب والصفحات والأمان</h1>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-              تعديل بيانات الملف الشخصي والصفحات، صلاحيات الفريق، والخصوصية
-            </div>
+    <div className="settings-v3-shell">
+      {/* Left Meta-style Accounts Center Sidebar */}
+      <aside className="settings-v3-nav" aria-label="أقسام مركز الحساب">
+        <div className="settings-v3-nav-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+            <SettingsIcon size={20} active />
+            <strong style={{ fontSize: 15 }}>مركز الحسابات والإعدادات</strong>
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
+            تحكّم كامل بالهوية، الغلاف، روابط التواصل، وفريق الصفحات.
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: 8, overflowX: 'auto' }}>
+        <div className="settings-v3-nav-list">
           <button
-            className={`mood-chip ${tab === 'identity' ? 'is-active' : ''}`}
+            type="button"
+            className={`settings-v3-nav-btn ${tab === 'identity' ? 'is-active' : ''}`}
             onClick={() => setTab('identity')}
           >
-            تعديل الحساب / الصفحة
+            <SettingsIcon size={17} />
+            <span>الهوية والغلاف والنبذة</span>
           </button>
           <button
-            className={`mood-chip ${tab === 'roles' ? 'is-active' : ''}`}
+            type="button"
+            className={`settings-v3-nav-btn ${tab === 'social' ? 'is-active' : ''}`}
+            onClick={() => setTab('social')}
+          >
+            <GlobeIcon size={17} />
+            <span>روابط التواصل والشارة 3D</span>
+          </button>
+          <button
+            type="button"
+            className={`settings-v3-nav-btn ${tab === 'roles' ? 'is-active' : ''}`}
             onClick={() => setTab('roles')}
           >
-            مشرفو وصلاحيات الصفحات ({pages.length})
+            <UserPlusIcon size={17} />
+            <span>فريق الصفحات ({pages.length})</span>
           </button>
           <button
-            className={`mood-chip ${tab === 'privacy' ? 'is-active' : ''}`}
+            type="button"
+            className={`settings-v3-nav-btn ${tab === 'privacy' ? 'is-active' : ''}`}
             onClick={() => setTab('privacy')}
           >
-            الخصوصية والأمان والجلسة
+            <ShieldCheckIcon size={17} />
+            <span>الخصوصية والأمان والتوثيق</span>
           </button>
         </div>
-      </div>
 
-      {tab === 'identity' && (
-        <form className="metric-card" onSubmit={handleSaveIdentity}>
-          <div style={{ marginBottom: 14 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 8 }}>
-              اختر الهوية المراد تعديلها:
-            </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {identities.map((item) => (
-                <button
-                  type="button"
-                  key={item.id}
-                  className={`page-pill ${item.id === activeIdentity.id ? 'is-active' : ''}`}
-                  onClick={() => onSwitchIdentity(item.id)}
-                >
-                  <img
-                    src={item.avatar}
-                    alt={item.name}
-                    className="avatar-circle"
-                    width={20}
-                    height={20}
-                    style={{ width: 20, height: 20 }}
-                  />
-                  <span>{item.name}</span>
-                </button>
-              ))}
-            </div>
+        <div className="settings-v3-identity-box">
+          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 8 }}>
+            الهوية قيد التعديل:
           </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {identities.map((item) => (
+              <button
+                type="button"
+                key={item.id}
+                className={`page-pill ${item.id === activeIdentity.id ? 'is-active' : ''}`}
+                style={{ width: '100%', justifyContent: 'flex-start' }}
+                onClick={() => onSwitchIdentity(item.id)}
+              >
+                <img
+                  src={item.avatar}
+                  alt={item.name}
+                  className="avatar-circle"
+                  width={20}
+                  height={20}
+                  style={{ width: 20, height: 20 }}
+                />
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {item.name}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </aside>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', marginBottom: 16 }}>
-            <img
-              src={draftAvatar}
-              alt={draftName}
-              className="avatar-circle"
-              width={72}
-              height={72}
-              style={{ width: 72, height: 72 }}
-            />
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <label className="btn-secondary" style={{ cursor: 'pointer', fontSize: 12 }}>
-                <UploadIcon size={15} />
-                <span>{uploadingAvatar ? 'جاري رفع الصورة للسحابة...' : 'تغيير الصورة الشخصية (من جهازك)'}</span>
-                <input type="file" accept="image/*" onChange={handleAvatarUpload} hidden disabled={uploadingAvatar} />
-              </label>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {AVATAR_PRESETS.map((p) => (
-                  <button
-                    type="button"
-                    key={p.label}
-                    className="mood-chip"
-                    style={{ padding: '4px 9px', fontSize: 11 }}
-                    onClick={() => setDraftAvatar(p.url)}
-                  >
-                    {p.label}
-                  </button>
-                ))}
+      {/* Main Content Area */}
+      <div className="settings-v3-panel">
+        {tab === 'identity' && (
+          <form className="metric-card settings-v3-card" onSubmit={handleSaveIdentity}>
+            <div className="settings-v3-section-head">
+              <h2>الهوية المرئية والغلاف والنبذة</h2>
+              <span>تظهر مباشرة على ملفك الشخصي في الخلاصة ونتائج البحث</span>
+            </div>
+
+            {/* Cover Photo Editor */}
+            <div className="settings-cover-editor">
+              <img src={draftCover} alt="معاينة الغلاف" className="settings-cover-preview" />
+              <div className="settings-cover-overlay">
+                <label className="btn-secondary" style={{ cursor: 'pointer', fontSize: 12 }}>
+                  <UploadIcon size={14} />
+                  <span>{uploadingCover ? 'جاري رفع الغلاف...' : 'تغيير صورة الغلاف'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleCoverUpload}
+                    hidden
+                    disabled={uploadingCover}
+                  />
+                </label>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {COVER_PRESETS.map((c) => (
+                    <button
+                      type="button"
+                      key={c.label}
+                      className="mood-chip"
+                      style={{ padding: '4px 9px', fontSize: 11 }}
+                      onClick={() => setDraftCover(c.url)}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
-          </div>
 
-          <div className="form-field">
-            <label>الاسم المعروض</label>
-            <input
-              type="text"
-              className="form-input"
-              value={draftName}
-              onChange={(e) => setDraftName(e.target.value)}
-              required
-            />
-          </div>
-
-          <div className="form-field">
-            <label>المعرّف الفريد (@handle)</label>
-            <input
-              type="text"
-              className="form-input"
-              dir="ltr"
-              value={draftHandle}
-              onChange={(e) => setDraftHandle(e.target.value)}
-              required
-            />
-            {handleError && (
-              <div style={{ fontSize: 12, color: 'var(--accent-red)', fontWeight: 600 }}>{handleError}</div>
-            )}
-          </div>
-
-          {activeIdentity.kind === 'page' && (
-            <div className="form-field">
-              <label>تصنيف الصفحة</label>
-              <input
-                type="text"
-                className="form-input"
-                value={draftCategory}
-                onChange={(e) => setDraftCategory(e.target.value)}
+            {/* Avatar Editor */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', marginBottom: 16 }}>
+              <img
+                src={draftAvatar}
+                alt={draftName}
+                className="avatar-circle"
+                width={76}
+                height={76}
+                style={{ width: 76, height: 76 }}
               />
-            </div>
-          )}
-
-          <div className="form-field">
-            <label>النبذة التعريفية (Bio)</label>
-            <textarea
-              rows={3}
-              className="form-textarea"
-              value={draftBio}
-              onChange={(e) => setDraftBio(e.target.value)}
-            />
-          </div>
-
-          <button type="submit" className="btn-primary" disabled={Boolean(handleError) || uploadingAvatar}>
-            <CheckCircleIcon size={16} />
-            <span>حفظ التعديلات على المنصة</span>
-          </button>
-        </form>
-      )}
-
-      {tab === 'roles' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div className="metric-card">
-            <div className="form-field" style={{ marginBottom: 12 }}>
-              <label>اختر الصفحة لإدارة فريقها وصلاحياتها:</label>
-              <select
-                className="form-input"
-                value={selectedPageId}
-                onChange={(e) => setSelectedPageId(e.target.value)}
-              >
-                {pages.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} (@{p.handle})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>
-              أعضاء الفريق الحاليون ({currentPageMembers.length})
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {currentPageMembers.map((member) => (
-                <div
-                  key={member.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    flexWrap: 'wrap',
-                    gap: 10,
-                    padding: '10px 12px',
-                    borderRadius: 10,
-                    background: 'var(--bg-elevated)',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <img
-                      src={member.avatar}
-                      alt={member.name}
-                      className="avatar-circle"
-                      width={36}
-                      height={36}
-                      style={{ width: 36, height: 36 }}
-                    />
-                    <div>
-                      <div style={{ fontSize: 13, fontWeight: 700 }}>{member.name}</div>
-                      <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                        <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>@{member.handle}</span> · أُضيف {member.addedAgo}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <select
-                      className="form-input"
-                      style={{ padding: '5px 8px', fontSize: 12, width: 'auto' }}
-                      value={member.role}
-                      disabled={member.role === 'owner'}
-                      onChange={(e) => onUpdatePageMemberRole(member.id, e.target.value as PageRole)}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <label className="btn-secondary" style={{ cursor: 'pointer', fontSize: 12 }}>
+                  <UploadIcon size={15} />
+                  <span>{uploadingAvatar ? 'جاري رفع الصورة للسحابة...' : 'تغيير الصورة الشخصية'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleAvatarUpload}
+                    hidden
+                    disabled={uploadingAvatar}
+                  />
+                </label>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {AVATAR_PRESETS.map((p) => (
+                    <button
+                      type="button"
+                      key={p.label}
+                      className="mood-chip"
+                      style={{ padding: '4px 9px', fontSize: 11 }}
+                      onClick={() => setDraftAvatar(p.url)}
                     >
-                      {(Object.keys(ROLE_LABELS) as PageRole[]).map((roleKey) => (
-                        <option key={roleKey} value={roleKey}>
-                          {ROLE_LABELS[roleKey]}
-                        </option>
-                      ))}
-                    </select>
-                    {member.role !== 'owner' && (
-                      <button
-                        type="button"
-                        className="btn-secondary"
-                        style={{ fontSize: 12, padding: '5px 10px', color: 'var(--accent-red)' }}
-                        onClick={() => onRemovePageMember(member.id)}
-                      >
-                        إزالة
-                      </button>
-                    )}
-                  </div>
+                      {p.label}
+                    </button>
+                  ))}
                 </div>
-              ))}
+              </div>
             </div>
-          </div>
 
-          <form className="metric-card" onSubmit={handleAddMemberSubmit}>
-            <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
-              <UserPlusIcon size={17} />
-              <span>تعيين مشرف أو محرر جديد للصفحة</span>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
+            <div className="form-grid-2">
               <div className="form-field">
-                <label>الاسم</label>
+                <label>الاسم المعروض</label>
                 <input
                   type="text"
                   className="form-input"
-                  placeholder="مثال: كريم نبيل"
-                  value={memberName}
-                  onChange={(e) => setMemberName(e.target.value)}
+                  value={draftName}
+                  onChange={(e) => setDraftName(e.target.value)}
                   required
                 />
               </div>
+
               <div className="form-field">
-                <label>المعرّف (@handle)</label>
+                <label>المعرّف الفريد (@handle)</label>
                 <input
                   type="text"
                   className="form-input"
                   dir="ltr"
-                  placeholder="kareem.ads"
-                  value={memberHandle}
-                  onChange={(e) => setMemberHandle(e.target.value)}
+                  value={draftHandle}
+                  onChange={(e) => setDraftHandle(e.target.value)}
                   required
                 />
-              </div>
-              <div className="form-field">
-                <label>الصلاحية</label>
-                <select
-                  className="form-input"
-                  value={memberRole}
-                  onChange={(e) => setMemberRole(e.target.value as PageRole)}
-                >
-                  <option value="admin">مدير كامل (Admin)</option>
-                  <option value="editor">محرر محتوى (Editor)</option>
-                  <option value="advertiser">مُعلن (Advertiser)</option>
-                </select>
+                {handleError && (
+                  <div style={{ fontSize: 12, color: 'var(--accent-red)', fontWeight: 600 }}>
+                    {handleError}
+                  </div>
+                )}
               </div>
             </div>
-            <button type="submit" className="btn-primary">
-              إضافة المشرف وتفعيل الصلاحيات
+
+            <div className="form-grid-2">
+              <div className="form-field">
+                <label>العنوان المهني / التخصص (Headline)</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="مثال: مؤسس ومدير منتجات رقمية"
+                  value={draftHeadline}
+                  onChange={(e) => setDraftHeadline(e.target.value)}
+                />
+              </div>
+
+              <div className="form-field">
+                <label>المدينة / الموقع الجغرافي</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="مثال: القاهرة، مصر"
+                  value={draftLocation}
+                  onChange={(e) => setDraftLocation(e.target.value)}
+                />
+              </div>
+            </div>
+
+            {activeIdentity.kind === 'page' && (
+              <div className="form-field">
+                <label>تصنيف الصفحة الرسمي</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={draftCategory}
+                  onChange={(e) => setDraftCategory(e.target.value)}
+                />
+              </div>
+            )}
+
+            <div className="form-field">
+              <label>النبذة التعريفية (Bio)</label>
+              <textarea
+                rows={3}
+                className="form-textarea"
+                value={draftBio}
+                onChange={(e) => setDraftBio(e.target.value)}
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="btn-primary"
+              disabled={Boolean(handleError) || uploadingAvatar || uploadingCover}
+            >
+              <CheckCircleIcon size={16} />
+              <span>حفظ بيانات الهوية والغلاف</span>
             </button>
           </form>
-        </div>
-      )}
+        )}
 
-      {tab === 'privacy' && (
-        <div className="metric-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-            <div style={{ fontSize: 15, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
-              <ShieldCheckIcon size={18} />
-              <span>خيارات الخصوصية وحماية الحساب</span>
+        {tab === 'social' && (
+          <form className="metric-card settings-v3-card" onSubmit={handleSaveIdentity}>
+            <div className="settings-v3-section-head">
+              <h2>روابط السوشيال ميديا والشارة المقتناة 3D</h2>
+              <span>تظهر كروابط موثقة أسفل البايو بجانب الشارة التفاعلية على صورتك</span>
             </div>
-            <span
-              style={{
-                fontSize: 11,
-                fontWeight: 700,
-                padding: '4px 10px',
-                borderRadius: 999,
-                background: 'var(--bg-elevated)',
-                color: isCloudSession ? 'var(--accent-green)' : 'var(--text-secondary)',
-              }}
-            >
-              {isCloudSession ? 'متصل بسحابة Egygram (Supabase)' : 'وضع المعاينة المحلية'}
-            </span>
-          </div>
 
-          {[
-            {
-              key: 'adRewardsEnabled' as const,
-              title: 'مشاركة أرباح مشاهدة الإعلانات (15% للمتصفح)',
-              desc: 'احتساب مكافآت حقيقية عند التفاعل البشري الموثّق مع الإعلانات.',
-            },
-            {
-              key: 'twoFactorAuth' as const,
-              title: 'تفعيل المصادقة الثنائية (2FA)',
-              desc: 'حماية إضافية برمز أمان عند تسجيل الدخول أو سحب الأرباح.',
-            },
-            {
-              key: 'privateAccount' as const,
-              title: 'حساب شخصي خاص',
-              desc: 'تظهر منشورات حسابك الشخصي للمتابعين المُعتمدين فقط (لا يشمل الصفحات العامة).',
-            },
-            {
-              key: 'onlineStatusVisible' as const,
-              title: 'إظهار حالة الاتصال في الرسائل والمجموعات',
-              desc: 'السماح لأصدقائك وأعضاء الجروبات برؤية آخر ظهور لك.',
-            },
-            {
-              key: 'autoSubtitles' as const,
-              title: 'تفعيل الترجمة التلقائية في الريلز',
-              desc: 'عرض النصوص التوضيحية التلقائية فوق مقاطع الفيديو القصيرة.',
-            },
-          ].map((opt) => (
-            <div key={opt.key} className="settings-toggle-row">
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 14, fontWeight: 600 }}>{opt.title}</div>
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>{opt.desc}</div>
+            <div className="form-grid-2" style={{ marginBottom: 16 }}>
+              {SOCIAL_FIELDS.map((field) => (
+                <div key={field.key} className="form-field" style={{ marginBottom: 0 }}>
+                  <label>{field.label}</label>
+                  <input
+                    type="url"
+                    dir="ltr"
+                    className="form-input"
+                    placeholder={field.placeholder}
+                    value={draftSocial[field.key] || ''}
+                    onChange={(e) =>
+                      setDraftSocial((prev) => ({
+                        ...prev,
+                        [field.key]: e.target.value,
+                      }))
+                    }
+                  />
+                </div>
+              ))}
+            </div>
+
+            <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 14, marginBottom: 16 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 10 }}>
+                <Star3D size={18} />
+                <strong style={{ fontSize: 14 }}>اختر شارة 3D المقتناة للعرض بجانب صورتك:</strong>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={settings[opt.key]}
-                className={`toggle-switch ${settings[opt.key] ? 'is-on' : ''}`}
-                onClick={() => onUpdateSettings({ [opt.key]: !settings[opt.key] })}
-              >
-                <span className="toggle-knob" />
-              </button>
-            </div>
-          ))}
-
-          <div
-            style={{
-              borderTop: '1px solid var(--border-subtle)',
-              paddingTop: 14,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 10,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 700 }}>
-                <VerifiedBadge size={16} />
-                <span>الشارة الزرقاء للهوية الحالية ({activeIdentity.name})</span>
+              <div className="pinned-gift-selector-grid">
+                {GIFT_CATALOG.map((gift) => {
+                  const selected = draftPinnedGift === gift.id;
+                  return (
+                    <button
+                      type="button"
+                      key={gift.id}
+                      className={`pinned-gift-option ${selected ? 'is-selected' : ''}`}
+                      onClick={() => setDraftPinnedGift(gift.id)}
+                    >
+                      <Gift3DArtwork
+                        giftId={gift.id}
+                        size={42}
+                        animated={gift.tier !== 'classic'}
+                      />
+                      <span style={{ fontSize: 11, fontWeight: 600 }}>{gift.name}</span>
+                    </button>
+                  );
+                })}
               </div>
-              {activeIdentity.verified && (
-                <span className="pill-badge" style={{ color: 'var(--accent-blue)' }}>موثق رسمياً</span>
-              )}
             </div>
-            {!activeIdentity.verified && onRequestVerification && (
-              <form
-                style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  setSendingVerify(true);
-                  Promise.resolve(onRequestVerification(verifyCategory, verifyNote)).finally(() => {
-                    setSendingVerify(false);
-                    setVerifyNote('');
-                  });
+
+            <button type="submit" className="btn-primary">
+              <CheckCircleIcon size={16} />
+              <span>حفظ الروابط والشارة على البروفايل</span>
+            </button>
+          </form>
+        )}
+
+        {tab === 'roles' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div className="metric-card settings-v3-card">
+              <div className="form-field" style={{ marginBottom: 12 }}>
+                <label>اختر الصفحة لإدارة فريقها وصلاحياتها:</label>
+                <select
+                  className="form-input"
+                  value={selectedPageId}
+                  onChange={(e) => setSelectedPageId(e.target.value)}
+                >
+                  {pages.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} (@{p.handle})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>
+                أعضاء الفريق الحاليون ({currentPageMembers.length})
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {currentPageMembers.map((member) => (
+                  <div
+                    key={member.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: 10,
+                      padding: '10px 12px',
+                      borderRadius: 10,
+                      background: 'var(--bg-elevated)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <img
+                        src={member.avatar}
+                        alt={member.name}
+                        className="avatar-circle"
+                        width={36}
+                        height={36}
+                        style={{ width: 36, height: 36 }}
+                      />
+                      <div>
+                        <div style={{ fontSize: 13, fontWeight: 700 }}>{member.name}</div>
+                        <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                          <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                            @{member.handle}
+                          </span>{' '}
+                          · أُضيف {member.addedAgo}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <select
+                        className="form-input"
+                        style={{ padding: '5px 8px', fontSize: 12, width: 'auto' }}
+                        value={member.role}
+                        disabled={member.role === 'owner'}
+                        onChange={(e) => onUpdatePageMemberRole(member.id, e.target.value as PageRole)}
+                      >
+                        {(Object.keys(ROLE_LABELS) as PageRole[]).map((roleKey) => (
+                          <option key={roleKey} value={roleKey}>
+                            {ROLE_LABELS[roleKey]}
+                          </option>
+                        ))}
+                      </select>
+                      {member.role !== 'owner' && (
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          style={{ fontSize: 12, padding: '5px 10px', color: 'var(--accent-red)' }}
+                          onClick={() => onRemovePageMember(member.id)}
+                        >
+                          إزالة
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <form className="metric-card settings-v3-card" onSubmit={handleAddMemberSubmit}>
+              <div
+                style={{
+                  fontSize: 14,
+                  fontWeight: 700,
+                  marginBottom: 12,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
                 }}
               >
-                <div className="form-grid-2">
+                <UserPlusIcon size={17} />
+                <span>تعيين مشرف أو محرر جديد للصفحة</span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
+                <div className="form-field">
+                  <label>الاسم</label>
                   <input
+                    type="text"
                     className="form-input"
-                    value={verifyCategory}
-                    onChange={(e) => setVerifyCategory(e.target.value)}
-                    placeholder="التصنيف (مثال: علامة تجارية، إعلام، تقنية)"
-                    required
-                  />
-                  <input
-                    className="form-input"
-                    value={verifyNote}
-                    onChange={(e) => setVerifyNote(e.target.value)}
-                    placeholder="رابط الموقع أو نبذة إثبات الهوية"
+                    placeholder="مثال: كريم نبيل"
+                    value={memberName}
+                    onChange={(e) => setMemberName(e.target.value)}
                     required
                   />
                 </div>
-                <button type="submit" className="btn-secondary" disabled={sendingVerify} style={{ alignSelf: 'flex-start' }}>
-                  {sendingVerify ? 'جارٍ إرسال الطلب...' : 'تقديم طلب التوثيق الأزرق'}
-                </button>
-              </form>
-            )}
+                <div className="form-field">
+                  <label>المعرّف (@handle)</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    dir="ltr"
+                    placeholder="kareem.ads"
+                    value={memberHandle}
+                    onChange={(e) => setMemberHandle(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="form-field">
+                  <label>الصلاحية</label>
+                  <select
+                    className="form-input"
+                    value={memberRole}
+                    onChange={(e) => setMemberRole(e.target.value as PageRole)}
+                  >
+                    <option value="admin">مدير كامل (Admin)</option>
+                    <option value="editor">محرر محتوى (Editor)</option>
+                    <option value="advertiser">مُعلن (Advertiser)</option>
+                  </select>
+                </div>
+              </div>
+              <button type="submit" className="btn-primary">
+                إضافة المشرف وتفعيل الصلاحيات
+              </button>
+            </form>
           </div>
+        )}
 
-          <div
-            style={{
-              borderTop: '1px solid var(--border-subtle)',
-              paddingTop: 14,
-              display: 'flex',
-              flexWrap: 'wrap',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 10,
-            }}
-          >
-            <div>
-              <div style={{ fontSize: 14, fontWeight: 700 }}>تطبيق الويب التقدمي (PWA) ولوحة الإدارة</div>
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-                تثبيت إيجي غرام كتطبيق مستقل أو فتح بوابة الإشراف{' '}
-                <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>/admin</span>
+        {tab === 'privacy' && (
+          <div className="metric-card settings-v3-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <div style={{ fontSize: 15, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <ShieldCheckIcon size={18} />
+                <span>خيارات الخصوصية وحماية الحساب</span>
+              </div>
+              <span
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  padding: '4px 10px',
+                  borderRadius: 999,
+                  background: 'var(--bg-elevated)',
+                  color: isCloudSession ? 'var(--accent-green)' : 'var(--text-secondary)',
+                }}
+              >
+                {isCloudSession ? 'متصل بسحابة Egygram (Supabase)' : 'وضع المعاينة المحلية'}
+              </span>
+            </div>
+
+            {[
+              {
+                key: 'adRewardsEnabled' as const,
+                title: 'تفعيل مكافآت التصفح والتفاعل الموثّق',
+                desc: 'احتساب مكافآت حقيقية في محفظتك عند التفاعل البشري الموثّق مع الإعلانات.',
+              },
+              {
+                key: 'twoFactorAuth' as const,
+                title: 'تفعيل المصادقة الثنائية (2FA)',
+                desc: 'حماية إضافية برمز أمان عند تسجيل الدخول أو سحب الأرباح.',
+              },
+              {
+                key: 'privateAccount' as const,
+                title: 'حساب شخصي خاص',
+                desc: 'تظهر منشورات حسابك الشخصي للمتابعين المُعتمدين فقط (لا يشمل الصفحات العامة).',
+              },
+              {
+                key: 'onlineStatusVisible' as const,
+                title: 'إظهار حالة الاتصال في الرسائل والمجموعات',
+                desc: 'السماح لأصدقائك وأعضاء الجروبات برؤية آخر ظهور لك.',
+              },
+              {
+                key: 'autoSubtitles' as const,
+                title: 'تفعيل الترجمة التلقائية في الريلز',
+                desc: 'عرض النصوص التوضيحية التلقائية فوق مقاطع الفيديو القصيرة.',
+              },
+            ].map((opt) => (
+              <div key={opt.key} className="settings-toggle-row">
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 14, fontWeight: 600 }}>{opt.title}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                    {opt.desc}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings[opt.key]}
+                  className={`toggle-switch ${settings[opt.key] ? 'is-on' : ''}`}
+                  onClick={() => onUpdateSettings({ [opt.key]: !settings[opt.key] })}
+                >
+                  <span className="toggle-knob" />
+                </button>
+              </div>
+            ))}
+
+            <div
+              style={{
+                borderTop: '1px solid var(--border-subtle)',
+                paddingTop: 14,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 700 }}>
+                  <VerifiedBadge size={16} />
+                  <span>الشارة الزرقاء للهوية الحالية ({activeIdentity.name})</span>
+                </div>
+                {activeIdentity.verified && (
+                  <span className="pill-badge" style={{ color: 'var(--accent-blue)' }}>
+                    موثق رسمياً
+                  </span>
+                )}
+              </div>
+              {!activeIdentity.verified && onRequestVerification && (
+                <form
+                  style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    setSendingVerify(true);
+                    Promise.resolve(onRequestVerification(verifyCategory, verifyNote)).finally(() => {
+                      setSendingVerify(false);
+                      setVerifyNote('');
+                    });
+                  }}
+                >
+                  <div className="form-grid-2">
+                    <input
+                      className="form-input"
+                      value={verifyCategory}
+                      onChange={(e) => setVerifyCategory(e.target.value)}
+                      placeholder="التصنيف (مثال: علامة تجارية، إعلام، تقنية)"
+                      required
+                    />
+                    <input
+                      className="form-input"
+                      value={verifyNote}
+                      onChange={(e) => setVerifyNote(e.target.value)}
+                      placeholder="رابط الموقع أو نبذة إثبات الهوية"
+                      required
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="btn-secondary"
+                    disabled={sendingVerify}
+                    style={{ alignSelf: 'flex-start' }}
+                  >
+                    {sendingVerify ? 'جارٍ إرسال الطلب...' : 'تقديم طلب التوثيق الأزرق'}
+                  </button>
+                </form>
+              )}
+            </div>
+
+            <div
+              style={{
+                borderTop: '1px solid var(--border-subtle)',
+                paddingTop: 14,
+                display: 'flex',
+                flexWrap: 'wrap',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 10,
+              }}
+            >
+              <div>
+                <div style={{ fontSize: 14, fontWeight: 700 }}>تطبيق الويب التقدمي (PWA) ولوحة الإدارة</div>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                  تثبيت إيجي غرام كتطبيق مستقل أو فتح بوابة الإشراف{' '}
+                  <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>/admin</span>
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {canInstallPwa && onInstallPwa && (
+                  <button type="button" className="btn-primary" onClick={onInstallPwa}>
+                    <DownloadIcon size={15} />
+                    <span>تثبيت التطبيق الآن</span>
+                  </button>
+                )}
+                {onOpenAdminPanel && (
+                  <button type="button" className="btn-secondary" onClick={onOpenAdminPanel}>
+                    <ShieldCheckIcon size={15} />
+                    <span>فتح لوحة الإدارة</span>
+                  </button>
+                )}
               </div>
             </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {canInstallPwa && onInstallPwa && (
-                <button type="button" className="btn-primary" onClick={onInstallPwa}>
-                  <DownloadIcon size={15} />
-                  <span>تثبيت التطبيق الآن</span>
-                </button>
-              )}
-              {onOpenAdminPanel && (
-                <button type="button" className="btn-secondary" onClick={onOpenAdminPanel}>
-                  <ShieldCheckIcon size={15} />
-                  <span>فتح لوحة الإدارة</span>
-                </button>
-              )}
+
+            <div
+              style={{
+                borderTop: '1px solid var(--border-subtle)',
+                paddingTop: 14,
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: 10,
+              }}
+            >
+              <button type="button" className="btn-primary" onClick={onSignOutToAuth}>
+                <LogOutIcon size={16} />
+                <span>تسجيل الخروج والانتقال لبوابة الحسابات</span>
+              </button>
+              <button type="button" className="btn-secondary" onClick={onResetDemoData}>
+                إعادة ضبط البيانات الافتراضية للمعاينة
+              </button>
             </div>
           </div>
-
-          <div
-            style={{
-              borderTop: '1px solid var(--border-subtle)',
-              paddingTop: 14,
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: 10,
-            }}
-          >
-            <button type="button" className="btn-primary" onClick={onSignOutToAuth}>
-              <LogOutIcon size={16} />
-              <span>تسجيل الخروج والانتقال لبوابة الحسابات</span>
-            </button>
-            <button type="button" className="btn-secondary" onClick={onResetDemoData}>
-              إعادة ضبط البيانات الافتراضية للمعاينة
-            </button>
-          </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 };

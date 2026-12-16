@@ -76,7 +76,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [signupEmail, setSignupEmail] = useState('');
   const [signupPassword, setSignupPassword] = useState('');
   const [showSignupPass, setShowSignupPass] = useState(false);
-  const [userGoal, setUserGoal] = useState('صانع محتوى وكسب من الإعلانات (50%+)');
+  const [userGoal, setUserGoal] = useState('صانع محتوى وبناء جمهور وكسب الهدايا');
 
   // Recovery / OTP state
   const [recoveryEmail, setRecoveryEmail] = useState('');
@@ -328,8 +328,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             <div className="auth-value-item">
               <ShieldCheckIcon size={18} />
               <div>
-                <strong>تقسيم أرباح عادل وموثّق:</strong>
-                <span> 50%–55% لصانع المحتوى · 15% للمتصفح البشري · حماية Anti-Bot.</span>
+                <strong>اقتصاد مبدعين ومكافآت موثّقة:</strong>
+                <span> حقّق عوائد النجوم والهدايا الرقمية ومكافآت التفاعل البشري بحماية Anti-Bot.</span>
               </div>
             </div>
             <div className="auth-value-item">
@@ -664,14 +664,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   value={userGoal}
                   onChange={(e) => setUserGoal(e.target.value)}
                 >
-                  <option value="صانع محتوى وكسب من الإعلانات (50%+)">
-                    صانع محتوى وكسب من الإعلانات والنجوم (50%+)
+                  <option value="صانع محتوى وبناء جمهور وكسب الهدايا">
+                    صانع محتوى وبناء جمهور وكسب الهدايا والنجوم
                   </option>
                   <option value="إنشاء صفحة علامة تجارية وإطلاق حملات إعلانية">
                     إنشاء صفحة علامة تجارية وإطلاق حملات إعلانية
                   </option>
-                  <option value="متابعة القنوات والربح من مشاهدة الإعلانات (15%)">
-                    متابعة القنوات والربح من مشاهدة الإعلانات (15%)
+                  <option value="متابعة القنوات والمحتوى وكسب مكافآت التصفح">
+                    متابعة القنوات والمحتوى وكسب مكافآت التصفح
                   </option>
                 </select>
               </div>

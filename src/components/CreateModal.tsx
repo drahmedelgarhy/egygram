@@ -342,7 +342,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
                 )}
               </div>
               <button type="submit" className="btn-primary" style={{ width: '100%' }} disabled={isUploading}>
-                نشر الريلز وتفعيل عائد المبدعين (55%)
+                نشر الريلز في الخلاصة العمودية
               </button>
             </form>
           )}

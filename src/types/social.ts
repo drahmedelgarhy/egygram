@@ -12,15 +12,31 @@ export type AppTab =
 
 export type FeedMood = 'all' | 'following' | 'text' | 'pages' | 'sponsored';
 
+export interface SocialLinks {
+  website?: string;
+  instagram?: string;
+  x?: string;
+  youtube?: string;
+  tiktok?: string;
+  linkedin?: string;
+  telegram?: string;
+  whatsapp?: string;
+}
+
 export interface Identity {
   id: string;
   kind: 'personal' | 'page';
   name: string;
   handle: string;
   avatar: string;
+  coverUrl?: string;
   verified: boolean;
   category?: string;
+  headline?: string;
+  location?: string;
   bio: string;
+  socialLinks?: SocialLinks;
+  pinnedGiftId?: string;
   followersCount: number;
   followingCount: number;
   postsCount: number;
@@ -79,9 +95,11 @@ export interface PostItem {
     ctaLabel: string;
     brandDomain: string;
     viewerRewardUsd: number;
-    creatorSharePct: number;
-    viewerSharePct: number;
-    platformSharePct: number;
+    campaignGoal?: AdObjective;
+    destinationUrl?: string;
+    appStoreUrl?: string;
+    leadFormTitle?: string;
+    leadSubmittedByMe?: boolean;
     claimedByMe: boolean;
   };
 }
@@ -203,6 +221,26 @@ export interface PageMember {
   addedAgo: string;
 }
 
+export type AdObjective =
+  | 'conversions'
+  | 'traffic'
+  | 'messages'
+  | 'leads'
+  | 'app_installs'
+  | 'awareness';
+
+export interface AdLeadItem {
+  id: string;
+  campaignId: string;
+  campaignTitle: string;
+  leadName: string;
+  leadPhone: string;
+  leadEmail: string;
+  leadNote: string;
+  status: 'new' | 'contacted' | 'qualified' | 'archived';
+  createdAt: string;
+}
+
 export interface AdCampaign {
   id: string;
   advertiserId: string;
@@ -214,14 +252,28 @@ export interface AdCampaign {
   image?: string;
   brandDomain: string;
   ctaLabel: string;
-  objective: 'traffic' | 'reels' | 'channel';
+  objective: 'traffic' | 'reels' | 'channel' | AdObjective;
+  campaignGoal?: AdObjective;
+  budgetType?: 'daily' | 'lifetime';
+  bidStrategy?: 'auto_lowest_cost' | 'cost_cap' | 'bid_cap';
   audienceLocation: string;
+  targetCountries?: string[];
+  ageRange?: string;
+  genderTarget?: 'all' | 'male' | 'female';
+  deviceTarget?: 'all' | 'mobile' | 'desktop';
   audienceInterest: string;
   placement: 'feed' | 'reels' | 'channels';
+  placements?: string[];
+  destinationUrl?: string;
+  appStoreUrl?: string;
+  leadFormTitle?: string;
   budgetUsd: number;
   spentUsd: number;
   humanViews: number;
   blockedBots: number;
+  clicksCount?: number;
+  leadsCount?: number;
+  conversionsCount?: number;
   viewerRewardUsd: number;
   status: 'active' | 'paused';
   createdAt: string;
@@ -319,10 +371,14 @@ export interface AdminCampaignRow {
   title: string;
   brandDomain: string;
   placement: string;
+  campaignGoal?: AdObjective;
   budgetUsd: number;
   spentUsd: number;
   humanViews: number;
   blockedBots: number;
+  clicksCount?: number;
+  leadsCount?: number;
+  conversionsCount?: number;
   status: 'pending_review' | 'active' | 'paused' | 'exhausted' | 'rejected';
   createdAt: string;
 }
@@ -353,7 +409,32 @@ export interface AdminUserRow {
   isSuspended: boolean;
   followersCount: number;
   postsCount: number;
+  starsBalance?: number;
+  viewerMicroUsd?: number;
+  creatorMicroUsd?: number;
   createdAt?: string;
+}
+
+export interface AdminPricingConfig {
+  baseCpmMicroUsd: number;
+  cpcMicroUsd: number;
+  cplMicroUsd: number;
+  cpiMicroUsd: number;
+  viewerShareBps: number;
+  creatorShareBps: number;
+  autoModKeywords: string[];
+  featureFlags: Record<string, boolean>;
+}
+
+export interface AdminLeadRow {
+  id: string;
+  campaignId: string;
+  campaignTitle: string;
+  leadName: string;
+  leadPhone: string;
+  leadEmail: string;
+  status: string;
+  createdAt: string;
 }
 
 export interface AdminPageRow {
@@ -450,4 +531,6 @@ export interface AdminSnapshot {
   recentPosts: AdminPostRow[];
   platformSettings: PlatformSettingsConfig;
   dailyMetrics: AdminDailyMetric[];
+  pricingConfig?: AdminPricingConfig;
+  recentLeads?: AdminLeadRow[];
 }
