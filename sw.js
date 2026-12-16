@@ -1,4 +1,4 @@
-const CACHE_NAME = 'egygram-shell-v8';
+const CACHE_NAME = 'egygram-shell-v9';
 const SHELL_ASSETS = ['./', './index.html', './manifest.webmanifest', './favicon.png', './favicon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -28,7 +28,7 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetch(new Request(request, { cache: 'no-cache' }))
         .then((response) => {
           if (response.ok) {
             const copy = response.clone();
