@@ -76,7 +76,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [signupEmail, setSignupEmail] = useState('');
   const [signupPassword, setSignupPassword] = useState('');
   const [showSignupPass, setShowSignupPass] = useState(false);
-  const [userGoal, setUserGoal] = useState('صانع محتوى وبناء جمهور وكسب الهدايا');
+  const [userGoal, setUserGoal] = useState('إنشاء محتوى وبناء جمهور والهدايا');
 
   // Recovery / OTP state
   const [recoveryEmail, setRecoveryEmail] = useState('');
@@ -318,18 +318,18 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             <EgygramLockup size="lg" theme={theme} showArabicTag />
           </div>
           <h1 style={{ fontSize: 24, fontWeight: 700, lineHeight: 1.35, margin: '0 0 10px' }}>
-            منصة التواصل المتكاملة: صفحتك، قنواتك، وعوائدك في مكان واحد
+            منصة التواصل المتكاملة: صفحتك، قنواتك، ومجتمعاتك في مكان واحد
           </h1>
           <p style={{ fontSize: 15, lineHeight: 1.55, color: 'var(--text-secondary)', margin: '0 0 18px' }}>
-            اجمع بين بساطة التصفح اليومي ووضوح الخط في المنشورات، وأطلق صفحات أعمال ومجموعات وقنوات بث مع مشاركة أرباح الإعلانات والنجوم بشفافية كاملة.
+            اجمع بين بساطة التصفح اليومي ووضوح الخط في المنشورات، وأطلق صفحات أعمال ومجموعات نقاش وقنوات بث حصرية ومقاطع ريلز سريعة.
           </p>
 
           <div className="auth-value-list">
             <div className="auth-value-item">
               <ShieldCheckIcon size={18} />
               <div>
-                <strong>اقتصاد مبدعين ومكافآت موثّقة:</strong>
-                <span> حقّق عوائد النجوم والهدايا الرقمية ومكافآت التفاعل البشري بحماية Anti-Bot.</span>
+                <strong>بيئة موثّقة خالية من البوتات:</strong>
+                <span> التحقق الذكي من الحسابات الحقيقية وحماية Anti-Bot متقدمة للتفاعلات.</span>
               </div>
             </div>
             <div className="auth-value-item">
@@ -664,14 +664,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   value={userGoal}
                   onChange={(e) => setUserGoal(e.target.value)}
                 >
-                  <option value="صانع محتوى وبناء جمهور وكسب الهدايا">
-                    صانع محتوى وبناء جمهور وكسب الهدايا والنجوم
+                  <option value="إنشاء محتوى وبناء جمهور والهدايا">
+                    إنشاء محتوى وبناء جمهور والهدايا والنجوم
                   </option>
                   <option value="إنشاء صفحة علامة تجارية وإطلاق حملات إعلانية">
                     إنشاء صفحة علامة تجارية وإطلاق حملات إعلانية
                   </option>
-                  <option value="متابعة القنوات والمحتوى وكسب مكافآت التصفح">
-                    متابعة القنوات والمحتوى وكسب مكافآت التصفح
+                  <option value="متابعة القنوات والمحتوى والمجتمعات">
+                    متابعة القنوات والمحتوى والمجتمعات الحصرية
                   </option>
                 </select>
               </div>

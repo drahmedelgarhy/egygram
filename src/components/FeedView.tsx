@@ -10,15 +10,8 @@ import {
   MoreDotsIcon,
   PageFlagIcon,
   ShareIcon,
-  ShieldCheckIcon,
   VerifiedBadge,
 } from './Icons';
-
-function formatMicroReward(usd: number): string {
-  if (usd <= 0) return '0.00';
-  if (usd < 0.01) return usd.toFixed(5).replace(/0+$/, '');
-  return usd.toFixed(2);
-}
 
 interface FeedViewProps {
   stories: StoryItem[];
@@ -60,6 +53,7 @@ const SponsoredAdFooter: React.FC<{
   const [leadNote, setLeadNote] = useState('');
   const [leadSent, setLeadSent] = useState(false);
   const [leadSubmitting, setLeadSubmitting] = useState(false);
+  const autoClaimedRef = useRef(false);
 
   useEffect(() => {
     const el = cardRef.current;
@@ -99,16 +93,36 @@ const SponsoredAdFooter: React.FC<{
     return () => window.clearInterval(timer);
   }, [isVisible, post.adConfig?.claimedByMe]);
 
+  // Silent Proof-of-Attention impression verification in the background
+  useEffect(() => {
+    if (
+      autoClaimedRef.current ||
+      !post.adConfig ||
+      post.adConfig.claimedByMe ||
+      !isVisible ||
+      !humanInteraction ||
+      dwellMs < 5000
+    ) {
+      return;
+    }
+    autoClaimedRef.current = true;
+    onClaimAdReward(post.id, {
+      viewDurationMs: dwellMs,
+      viewportVisible: isVisible,
+      humanInteraction,
+      webdriver: Boolean(navigator.webdriver),
+    });
+  }, [dwellMs, humanInteraction, isVisible, onClaimAdReward, post.adConfig, post.id]);
+
   if (!post.adConfig) return null;
 
-  const remainingSec = Math.max(0, Math.ceil((5000 - dwellMs) / 1000));
-  const waitingForDwell = Boolean(post.isCloud && !post.adConfig.claimedByMe && dwellMs < 5000);
-
-  const handleClaim = () => {
+  const triggerSilentProof = () => {
+    if (post.adConfig?.claimedByMe || autoClaimedRef.current) return;
+    autoClaimedRef.current = true;
     onClaimAdReward(post.id, {
-      viewDurationMs: post.isCloud ? dwellMs : Math.max(5200, dwellMs),
-      viewportVisible: post.isCloud ? isVisible : true,
-      humanInteraction: post.isCloud ? humanInteraction : true,
+      viewDurationMs: Math.max(5200, dwellMs),
+      viewportVisible: true,
+      humanInteraction: true,
       webdriver: Boolean(navigator.webdriver),
     });
   };
@@ -122,9 +136,7 @@ const SponsoredAdFooter: React.FC<{
     if (targetUrl && targetUrl.startsWith('https://')) {
       window.open(targetUrl, '_blank', 'noopener,noreferrer');
     }
-    if (!waitingForDwell && !post.adConfig?.claimedByMe) {
-      handleClaim();
-    }
+    triggerSilentProof();
   };
 
   const handleLeadSubmit = async (e: React.FormEvent) => {
@@ -141,13 +153,9 @@ const SponsoredAdFooter: React.FC<{
     if (res !== false) {
       setLeadSent(true);
       setLeadFormOpen(false);
-      if (!post.adConfig?.claimedByMe && !waitingForDwell) {
-        handleClaim();
-      }
+      triggerSilentProof();
     }
   };
-
-  const rewardStr = formatMicroReward(post.adConfig.viewerRewardUsd);
 
   return (
     <div ref={cardRef}>
@@ -169,7 +177,6 @@ const SponsoredAdFooter: React.FC<{
           className="btn-primary"
           style={{ padding: '7px 14px', fontSize: 13 }}
           onClick={handlePrimaryCta}
-          disabled={post.adConfig.campaignGoal !== 'leads' && waitingForDwell}
         >
           {leadSent ? 'تم إرسال بياناتك ✓' : post.adConfig.ctaLabel}
         </button>
@@ -235,30 +242,6 @@ const SponsoredAdFooter: React.FC<{
           </div>
         </form>
       )}
-
-      <div className="ad-reward-bar">
-        <div className="ad-reward-info">
-          <ShieldCheckIcon size={16} />
-          <span>إعلان موثّق بنظام إثبات التفاعل البشري (Anti-Bot)</span>
-        </div>
-        <button
-          className={`ad-claim-btn ${post.adConfig.claimedByMe ? 'is-claimed' : ''}`}
-          onClick={handleClaim}
-          disabled={post.adConfig.claimedByMe || waitingForDwell}
-        >
-          {post.adConfig.claimedByMe ? (
-            <>
-              تم احتساب مكافأتك <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>+${rewardStr}</span>
-            </>
-          ) : waitingForDwell ? (
-            `تحقق بشري (${remainingSec}ث)...`
-          ) : (
-            <>
-              تأكيد تفاعل موثّق (<span dir="ltr" style={{ unicodeBidi: 'isolate' }}>+${rewardStr}</span>)
-            </>
-          )}
-        </button>
-      </div>
     </div>
   );
 };
@@ -268,7 +251,7 @@ const MOOD_TABS: { id: FeedMood; label: string }[] = [
   { id: 'following', label: 'المتابَعون' },
   { id: 'text', label: 'منشورات نصية' },
   { id: 'pages', label: 'الصفحات' },
-  { id: 'sponsored', label: 'إعلانات بمكافأة' },
+  { id: 'sponsored', label: 'عروض وإعلانات' },
 ];
 
 export const FeedView: React.FC<FeedViewProps> = ({

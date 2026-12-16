@@ -39,7 +39,7 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
   onToggleLike,
   onToggleFollow,
   onAddReelComment,
-  onClaimReelReward,
+  onClaimReelReward: _onClaimReelReward,
   onShareReel,
   onOpenGiftModal,
 }) => {
@@ -287,52 +287,23 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
                 </span>
               </div>
 
-              {/* Sponsored Reel Viewer Reward Pill OR Creator Revenue Share Pill */}
+              {/* Subtle Verified Tag */}
               <div style={{ marginTop: 8 }} onClick={(e) => e.stopPropagation()}>
-                {current.adRewardUsd ? (
-                  <button
-                    type="button"
-                    onClick={() => onClaimReelReward(current.id)}
-                    disabled={Boolean(current.adClaimed)}
-                    style={{
-                      background: current.adClaimed ? 'rgba(30, 158, 84, 0.85)' : 'rgba(229, 160, 13, 0.92)',
-                      color: '#FFFFFF',
-                      padding: '5px 11px',
-                      borderRadius: 999,
-                      fontSize: 12,
-                      fontWeight: 700,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 5,
-                    }}
-                  >
-                    <ShieldCheckIcon size={14} />
-                    <span>
-                      {current.adClaimed ? (
-                        'تم استلام مكافأة المشاهدة ✓'
-                      ) : (
-                        <>
-                          ريلز مموّل · مكافأة تفاعل{' '}
-                          <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-                            +{current.adRewardUsd < 0.01 ? current.adRewardUsd.toFixed(5).replace(/0+$/, '') : current.adRewardUsd.toFixed(2)}
-                          </span>
-                        </>
-                      )}
-                    </span>
-                  </button>
-                ) : (
-                  <span
-                    style={{
-                      background: 'rgba(0,0,0,0.52)',
-                      padding: '4px 10px',
-                      borderRadius: 999,
-                      fontSize: 12,
-                      fontWeight: 600,
-                    }}
-                  >
-                    محتوى ريلز موثّق · يدعم الهدايا والنجوم 3D
-                  </span>
-                )}
+                <span
+                  style={{
+                    background: 'rgba(0,0,0,0.52)',
+                    padding: '4px 10px',
+                    borderRadius: 999,
+                    fontSize: 12,
+                    fontWeight: 600,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                  }}
+                >
+                  <ShieldCheckIcon size={13} />
+                  <span>{current.adRewardUsd ? 'عرض وإعلان مدعوم' : 'محتوى ريلز موثّق'}</span>
+                </span>
               </div>
             </div>
 

@@ -168,7 +168,7 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
-const STORAGE_KEY = 'egygram_phase2_state_v1';
+const STORAGE_KEY = 'egygram_v3_launch_state_v1';
 
 function formatMicroCash(usd: number): string {
   if (usd <= 0) return '0.00';
@@ -1113,14 +1113,8 @@ export function App() {
                 : p
             )
           );
-          showToast('تم احتساب مكافأة هذا الإعلان مسبقاً اليوم');
           return;
         }
-        if (res.reason === 'BOT_OR_LOW_ATTENTION') {
-          showToast('فشل التحقق البشري (Anti-Bot): يرجى البقاء 5 ثوانٍ مع تفاعل حقيقي');
-          return;
-        }
-        showToast(res.error || 'تعذر احتساب مكافأة الإعلان');
         return;
       }
 
@@ -1135,20 +1129,19 @@ export function App() {
       if (typeof res.newViewerUsd === 'number') {
         setViewerUsd(res.newViewerUsd);
       } else {
-        setViewerUsd((v) => +(v + reward).toFixed(2));
+        setViewerUsd((v) => +(v + reward).toFixed(6));
       }
       setLedger((prev) => [
         {
           id: `l-${Date.now()}`,
-          title: `مكافأة تفاعل موثّق مع إعلان ${target.authorName}`,
-          source: 'تحقق بشري موثّق (Server Anti-Bot)',
+          title: `تفاعل موثّق — ${target.authorName}`,
+          source: 'السجل المالي الداخلي',
           amountLabel: `+$${formatMicroCash(reward)}`,
           isPositive: true,
           timeAgo: 'الآن',
         },
         ...prev,
       ]);
-      showToast(`تمت إضافة +$${formatMicroCash(reward)} إلى رصيدك بعد التحقق البشري`);
       return;
     }
 
@@ -1161,18 +1154,6 @@ export function App() {
       )
     );
     setViewerUsd((v) => +(v + reward).toFixed(6));
-    setLedger((prev) => [
-      {
-        id: `l-${Date.now()}`,
-        title: `مكافأة تفاعل موثّق مع إعلان ${target.authorName}`,
-        source: 'إثبات التفاعل البشري',
-        amountLabel: `+$${formatMicroCash(reward)}`,
-        isPositive: true,
-        timeAgo: 'الآن',
-      },
-      ...prev,
-    ]);
-    showToast(`تمت إضافة +$${formatMicroCash(reward)} إلى رصيد التصفح الخاص بك`);
   };
 
   const handleSubmitAdLead = async (
@@ -1566,7 +1547,7 @@ export function App() {
           views: kind === 'channel' ? '1' : undefined,
           text:
             kind === 'channel'
-              ? `مرحباً بكم في ${title}! تم تفعيل مشاركة عوائد الإعلانات والهدايا بالنجوم في القناة.`
+              ? `مرحباً بكم في قناة ${title}! يسعدنا انضمامكم لمتابعة أحدث المنشورات والمحتوى الحصري.`
               : `تم تأسيس مجموعة ${title} بنجاح!`,
           time: 'الآن',
         },
@@ -1706,18 +1687,6 @@ export function App() {
       prev.map((r) => (r.id === reelId ? { ...r, adClaimed: true } : r))
     );
     setViewerUsd((v) => +(v + reward).toFixed(6));
-    setLedger((prev) => [
-      {
-        id: `l-${Date.now()}`,
-        title: `مكافأة تفاعل مع ريلز مموّل — ${reel.authorName}`,
-        source: 'إثبات المشاهدة البشرية (Anti-Bot)',
-        amountLabel: `+$${formatMicroCash(reward)}`,
-        isPositive: true,
-        timeAgo: 'الآن',
-      },
-      ...prev,
-    ]);
-    showToast(`تمت إضافة +$${formatMicroCash(reward)} من تفاعل الريلز المموّل`);
   };
 
   const handleShareReel = (reelTitle: string) => {
@@ -2758,7 +2727,7 @@ export function App() {
               onClick={() => setActiveTab('wallet')}
             >
               <WalletIcon size={22} active={activeTab === 'wallet'} />
-              <span className="sidebar-label">المحفظة والأرباح</span>
+              <span className="sidebar-label">النجوم والهدايا</span>
               <span className="sidebar-badge-gold tabular-nums" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <Star3D size={14} />
                 <span>{starsBalance}</span>
@@ -2896,14 +2865,10 @@ export function App() {
           </div>
 
           <div className="header-actions">
-            <button className="wallet-pill" onClick={() => setActiveTab('wallet')} title="رصيدك ومكافآت التفاعل">
-              <span className="wallet-pill-cash tabular-nums">
-                <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>${formatMicroCash(viewerUsd)}</span> تصفح
-              </span>
-              <span className="wallet-divider" />
+            <button className="wallet-pill" onClick={() => setActiveTab('wallet')} title="محفظة النجوم 3D والهدايا">
               <span className="wallet-pill-stars tabular-nums">
                 <Star3D size={15} />
-                {starsBalance}
+                <span>{starsBalance.toLocaleString('en-US')}</span>
               </span>
             </button>
 
@@ -2985,16 +2950,13 @@ export function App() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
             <button
               className="wallet-pill"
-              style={{ padding: '4px 8px', fontSize: 11, gap: 5 }}
+              style={{ padding: '4px 9px', fontSize: 11, gap: 4 }}
               onClick={() => setActiveTab('wallet')}
+              aria-label="النجوم والهدايا"
             >
-              <span className="wallet-pill-cash tabular-nums" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-                ${formatMicroCash(viewerUsd)}
-              </span>
-              <span className="wallet-divider" />
-              <span className="wallet-pill-stars tabular-nums" style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                <Star3D size={12} />
-                <span>{starsBalance}</span>
+              <span className="wallet-pill-stars tabular-nums" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <Star3D size={13} />
+                <span>{starsBalance.toLocaleString('en-US')}</span>
               </span>
             </button>
             <button
@@ -3104,45 +3066,51 @@ export function App() {
                     </div>
                   </div>
 
-                  {/* Viewer + Creator Earnings Summary Card */}
+                  {/* Suggested Accounts & Creators (Arabic & English) */}
                   <div className="rail-card">
                     <div className="rail-header">
-                      <span className="rail-title">عوائدك اليوم من الإعلانات والنجوم</span>
+                      <span className="rail-title">مقترحات قد تعجبك</span>
                       <button
                         style={{ color: 'var(--accent-blue)', fontSize: 12, fontWeight: 600 }}
-                        onClick={() => setActiveTab('wallet')}
+                        onClick={() => setActiveTab('explore')}
                       >
-                        المحفظة
+                        عرض الكل
                       </button>
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: 13 }}>
-                      <span style={{ color: 'var(--text-secondary)' }}>رصيد التصفح الموثّق</span>
-                      <strong className="tabular-nums" style={{ color: 'var(--accent-green)' }}>
-                        <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>${formatMicroCash(viewerUsd)}</span>
-                      </strong>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12, fontSize: 13 }}>
-                      <span style={{ color: 'var(--text-secondary)' }}>أرباح المبدع والصفحات</span>
-                      <strong className="tabular-nums">
-                        <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>${formatMicroCash(creatorUsd)}</span>
-                      </strong>
-                    </div>
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <button
-                        className="btn-secondary"
-                        style={{ flex: 1, fontSize: 12 }}
-                        onClick={() => setActiveTab('ads')}
-                      >
-                        إطلاق إعلان
-                      </button>
-                      <button
-                        className="btn-secondary"
-                        style={{ flex: 1, fontSize: 12 }}
-                        onClick={() => setActiveTab('wallet')}
-                      >
-                        المحفظة
-                      </button>
-                    </div>
+                    {discoverPeople.slice(0, 4).map((person) => (
+                      <div key={person.id} className="rail-row">
+                        <div className="rail-row-info">
+                          <img
+                            src={person.avatar}
+                            alt={person.name}
+                            className="avatar-circle"
+                            width={36}
+                            height={36}
+                            style={{ width: 36, height: 36 }}
+                          />
+                          <div style={{ minWidth: 0 }}>
+                            <div className="rail-name" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                              <span>{person.name}</span>
+                              {person.verified && <VerifiedBadge size={12} />}
+                            </div>
+                            <div className="rail-sub" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                              @{person.handle}
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          style={{
+                            color: person.following ? 'var(--text-secondary)' : 'var(--accent-blue)',
+                            fontSize: 12,
+                            fontWeight: 600,
+                          }}
+                          onClick={() => handleToggleFollowPerson(person.id)}
+                        >
+                          {person.following ? 'متابَع' : 'متابعة'}
+                        </button>
+                      </div>
+                    ))}
                   </div>
 
                   {/* Managed Pages & Active Channels */}

@@ -12,7 +12,7 @@ interface NotificationsViewProps {
 const FILTER_TABS: { id: 'all' | NotificationCategory; label: string }[] = [
   { id: 'all', label: 'الكل' },
   { id: 'social', label: 'التفاعلات والمتابعات' },
-  { id: 'earnings', label: 'عوائد الإعلانات والنجوم' },
+  { id: 'earnings', label: 'النجوم والهدايا' },
   { id: 'pages', label: 'الصفحات والقنوات' },
 ];
 
