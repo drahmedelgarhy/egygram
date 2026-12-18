@@ -301,6 +301,20 @@ export const FeedView: React.FC<FeedViewProps> = ({
   const [reportMenuPostId, setReportMenuPostId] = useState<string | null>(null);
   const [reportReason, setReportReason] = useState<ReportReason>('spam');
   const [reportDetails, setReportDetails] = useState('');
+  const [expandedPosts, setExpandedPosts] = useState<Record<string, boolean>>({});
+
+  const getCompactCopy = (postId: string, rawText: string, maxLen = 88) => {
+    const clean = rawText.trim();
+    const isLong = clean.length > maxLen;
+    const isExpanded = Boolean(expandedPosts[postId]);
+    if (!isLong || isExpanded) {
+      return { text: clean, isLong, isExpanded };
+    }
+    const sliced = clean.slice(0, maxLen);
+    const lastSpace = sliced.lastIndexOf(' ');
+    const short = (lastSpace > 45 ? sliced.slice(0, lastSpace) : sliced).trimEnd();
+    return { text: `${short}...`, isLong, isExpanded };
+  };
 
   const visiblePosts = posts.filter((p) => mood === 'all' || p.moodTags.includes(mood));
 
@@ -458,12 +472,31 @@ export const FeedView: React.FC<FeedViewProps> = ({
           </div>
 
           {/* Text-Only Post Body (100% Facebook Typography) */}
-          {post.kind === 'text' && (
-            <div className="post-text-card-featured">{post.text}</div>
-          )}
+          {post.kind === 'text' && (() => {
+            const copy = getCompactCopy(post.id, post.text, 130);
+            return (
+              <div className="post-text-card-featured">
+                <span dir="auto" style={{ unicodeBidi: 'isolate' }}>{copy.text}</span>
+                {copy.isLong && (
+                  <>
+                    {' '}
+                    <button
+                      type="button"
+                      className="post-more-btn"
+                      onClick={() =>
+                        setExpandedPosts((prev) => ({ ...prev, [post.id]: !copy.isExpanded }))
+                      }
+                    >
+                      {copy.isExpanded ? 'عرض أقل' : 'المزيد'}
+                    </button>
+                  </>
+                )}
+              </div>
+            );
+          })()}
 
-          {/* Read Mode trigger for long posts */}
-          {post.text.length >= 140 && (
+          {/* Read Mode trigger for genuinely long text-only posts */}
+          {post.kind === 'text' && post.text.length >= 260 && (
             <div style={{ padding: '0 14px 8px', display: 'flex', justifyContent: 'flex-end' }}>
               <button
                 type="button"
@@ -760,19 +793,42 @@ export const FeedView: React.FC<FeedViewProps> = ({
 
           {/* Caption & Comments */}
           <div className="post-caption-area">
-            {post.kind !== 'text' && (
-              <div>
-                <span style={{ fontWeight: 600, marginInlineEnd: 6 }}>{post.authorName}</span>
-                <span>{post.text}</span>
-              </div>
-            )}
+            {post.kind !== 'text' && (() => {
+              const copy = getCompactCopy(post.id, post.text, 84);
+              return (
+                <div style={{ marginBottom: 4 }}>
+                  <strong style={{ fontWeight: 600, marginInlineEnd: 6, unicodeBidi: 'isolate' }}>
+                    {post.authorName}
+                  </strong>
+                  {' '}
+                  <span dir="auto" style={{ unicodeBidi: 'isolate' }}>{copy.text}</span>
+                  {copy.isLong && (
+                    <>
+                      {' '}
+                      <button
+                        type="button"
+                        className="post-more-btn"
+                        onClick={() =>
+                          setExpandedPosts((prev) => ({ ...prev, [post.id]: !copy.isExpanded }))
+                        }
+                      >
+                        {copy.isExpanded ? 'عرض أقل' : 'المزيد'}
+                      </button>
+                    </>
+                  )}
+                </div>
+              );
+            })()}
 
             {post.comments.slice(-4).map((c) => (
               <div key={c.id} className="post-comment-preview">
                 <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
-                  <div>
-                    <strong style={{ color: 'var(--text-primary)', marginInlineEnd: 6 }}>{c.author}</strong>
-                    <span>{c.text}</span>
+                  <div style={{ minWidth: 0 }}>
+                    <strong style={{ color: 'var(--text-primary)', marginInlineEnd: 6, unicodeBidi: 'isolate' }}>
+                      {c.author}
+                    </strong>
+                    {' '}
+                    <span dir="auto" style={{ unicodeBidi: 'isolate' }}>{c.text}</span>
                   </div>
                   <button
                     type="button"

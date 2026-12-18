@@ -1,51 +1,98 @@
-import giftCairoCoffee from '../assets/gifts/gift-cairo-coffee.jpg?inline';
-import giftCrystalLotus from '../assets/gifts/gift-crystal-lotus.jpg?inline';
-import giftEliteDiamond from '../assets/gifts/gift-elite-diamond.jpg?inline';
-import giftPharaohMask from '../assets/gifts/gift-pharaoh-mask.jpg?inline';
-import giftPrismPyramid from '../assets/gifts/gift-prism-pyramid.jpg?inline';
-import giftRoyalCrown from '../assets/gifts/gift-royal-crown.jpg?inline';
-import giftRubyHeart from '../assets/gifts/gift-ruby-heart.jpg?inline';
-import giftWingedMedallion from '../assets/gifts/gift-winged-medallion.jpg?inline';
-import star3dImg from '../assets/gifts/star-3d.jpg?inline';
+export type GiftVisualKind =
+  | 'coffee'
+  | 'lotus'
+  | 'heart'
+  | 'medallion'
+  | 'crown'
+  | 'prism'
+  | 'diamond'
+  | 'pharaoh'
+  | 'star';
 
-export const STAR_3D_ARTWORK = star3dImg;
+export interface GiftThemeMeta {
+  kind: GiftVisualKind;
+  accent: string;
+  glow: string;
+  badgeText: string;
+}
 
-export const GIFT_3D_ARTWORKS: Record<string, string> = {
-  'gift-cairo-coffee': giftCairoCoffee,
-  'gift-coffee': giftCairoCoffee,
-  'gift-crystal-lotus': giftCrystalLotus,
-  'gift-nile-star': giftWingedMedallion,
-  'gift-ruby-heart': giftRubyHeart,
-  'gift-winged-medallion': giftWingedMedallion,
-  'gift-royal-crown': giftRoyalCrown,
-  'gift-crown': giftRoyalCrown,
-  'gift-prism-pyramid': giftPrismPyramid,
-  'gift-elite-diamond': giftEliteDiamond,
-  'gift-diamond': giftEliteDiamond,
-  'gift-pharaoh-mask': giftPharaohMask,
-};
+export function getGiftThemeMeta(giftIdOrName?: string): GiftThemeMeta {
+  const key = (giftIdOrName || '').toLowerCase();
 
-export function resolveGiftArtwork(giftIdOrName?: string): string {
-  if (!giftIdOrName) return giftRoyalCrown;
-  if (GIFT_3D_ARTWORKS[giftIdOrName]) return GIFT_3D_ARTWORKS[giftIdOrName];
-  const lower = giftIdOrName.toLowerCase();
-  if (lower.includes('قهوة') || lower.includes('coffee')) return giftCairoCoffee;
-  if (lower.includes('لوتس') || lower.includes('lotus')) return giftCrystalLotus;
-  if (lower.includes('قلب') || lower.includes('heart')) return giftRubyHeart;
+  if (key.includes('pharaoh') || key.includes('mask') || key.includes('فرعون') || key.includes('قناع')) {
+    return {
+      kind: 'pharaoh',
+      accent: '#F59E0B',
+      glow: 'rgba(245, 158, 11, 0.36)',
+      badgeText: 'أسطوري · توهج ملكي',
+    };
+  }
+  if (key.includes('diamond') || key.includes('ماسة')) {
+    return {
+      kind: 'diamond',
+      accent: '#38BDF8',
+      glow: 'rgba(56, 189, 248, 0.38)',
+      badgeText: 'انكسار كريستالي',
+    };
+  }
+  if (key.includes('prism') || key.includes('pyramid') || key.includes('هرم') || key.includes('موشور')) {
+    return {
+      kind: 'prism',
+      accent: '#3B82F6',
+      glow: 'rgba(59, 130, 246, 0.38)',
+      badgeText: 'نبض ضوئي حي',
+    };
+  }
+  if (key.includes('crown') || key.includes('تاج')) {
+    return {
+      kind: 'crown',
+      accent: '#FBBF24',
+      glow: 'rgba(251, 191, 36, 0.38)',
+      badgeText: 'بريق ملكي 24K',
+    };
+  }
   if (
-    lower.includes('ميدالية') ||
-    lower.includes('نسر') ||
-    lower.includes('وسام') ||
-    lower.includes('أجنح') ||
-    lower.includes('medallion')
+    key.includes('wing') ||
+    key.includes('falcon') ||
+    key.includes('medallion') ||
+    key.includes('ميدالية') ||
+    key.includes('نسر')
   ) {
-    return giftWingedMedallion;
+    return {
+      kind: 'medallion',
+      accent: '#F97316',
+      glow: 'rgba(249, 115, 22, 0.35)',
+      badgeText: 'انطلاق ثلاثي الأبعاد',
+    };
   }
-  if (lower.includes('تاج') || lower.includes('crown')) return giftRoyalCrown;
-  if (lower.includes('هرم') || lower.includes('موشور') || lower.includes('prism')) {
-    return giftPrismPyramid;
+  if (key.includes('heart') || key.includes('قلب')) {
+    return {
+      kind: 'heart',
+      accent: '#FB7185',
+      glow: 'rgba(251, 113, 133, 0.38)',
+      badgeText: 'نبض قلبي متفاعل',
+    };
   }
-  if (lower.includes('ماس') || lower.includes('diamond')) return giftEliteDiamond;
-  if (lower.includes('فرعون') || lower.includes('pharaoh')) return giftPharaohMask;
-  return giftRoyalCrown;
+  if (key.includes('lotus') || key.includes('rose') || key.includes('وردة') || key.includes('لوتس') || key.includes('زهرة')) {
+    return {
+      kind: 'lotus',
+      accent: '#22D3EE',
+      glow: 'rgba(34, 211, 238, 0.35)',
+      badgeText: 'تفتح زجاجي ناعم',
+    };
+  }
+  if (key.includes('coffee') || key.includes('قهوة')) {
+    return {
+      kind: 'coffee',
+      accent: '#D97706',
+      glow: 'rgba(217, 119, 6, 0.32)',
+      badgeText: 'بخار دافئ متحرك',
+    };
+  }
+  return {
+    kind: 'star',
+    accent: '#F59E0B',
+    glow: 'rgba(245, 158, 11, 0.36)',
+    badgeText: 'بريق النجوم',
+  };
 }

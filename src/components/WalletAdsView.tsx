@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { getGiftThemeMeta } from '../data/giftArtworks';
 import { GIFT_CATALOG } from '../data/mockData';
 import type {
   GiftItem,
@@ -9,7 +10,7 @@ import type {
   PayoutRequestItem,
 } from '../types/social';
 import { Gift3DArtwork, Star3D } from './Gift3DVisual';
-import { ChartBarIcon, ShieldCheckIcon, WalletIcon } from './Icons';
+import { ChartBarIcon, ShieldCheckIcon, SparklesIcon, WalletIcon } from './Icons';
 
 export type StarPackId = 'stars_250' | 'stars_1000' | 'stars_2500';
 
@@ -39,6 +40,7 @@ interface WalletAdsViewProps {
     kycDocumentLast4: string;
   }) => Promise<void> | void;
   onOpenAdsManager: () => void;
+  onPreviewGift?: (gift: GiftItem) => void;
 }
 
 const STAR_PACKS: {
@@ -79,6 +81,7 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
   onSendSelfShowcaseGift,
   onSubmitPayout,
   onOpenAdsManager,
+  onPreviewGift,
 }) => {
   const [provider, setProvider] = useState<PaymentProvider>('paypal');
   const [sourceBucket, setSourceBucket] = useState<'viewer_usd' | 'creator_usd'>('viewer_usd');
@@ -256,43 +259,52 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Star3D size={20} />
-            <strong style={{ fontSize: 15 }}>متجر الهدايا والمقتنيات ثلاثية الأبعاد 3D ({gifts.length})</strong>
+            <strong style={{ fontSize: 15 }}>متجر الهدايا التفاعلية والمقتنيات ({gifts.length})</strong>
           </div>
           <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-            هدايا مرقّمة ومتحركة تُعرض على بروفايلك وتزيد تفاعل جمهورك
+            اضغط على أي هدية لمعاينة تفاعلها الحركي أو أرسلها فورياً مع تأثير احتفالي
           </span>
         </div>
 
         <div className="gifts-3d-modal-grid">
           {gifts.map((gift) => {
             const soldOut = gift.remaining !== undefined && gift.remaining <= 0;
-            const isAnimated = gift.tier === 'limited' || gift.tier === 'premium';
+            const isPremium = gift.tier === 'limited' || gift.tier === 'premium';
+            const meta = getGiftThemeMeta(gift.id || gift.name);
             return (
               <div
                 key={gift.id}
-                className={`gift-3d-card ${isAnimated ? 'is-premium-card' : ''}`}
+                className={`gift-3d-card ${isPremium ? 'is-premium-card' : ''}`}
+                style={{ ['--card-accent' as string]: meta.accent }}
               >
                 <div className="gift-3d-card-top">
                   <span className={`gift-tier-pill tier-${gift.tier}`}>
                     {gift.tier === 'premium'
                       ? 'أسطوري متحرك'
                       : gift.tier === 'limited'
-                        ? 'محدود 3D'
-                        : 'كلاسيكي 3D'}
+                        ? 'إصدار محدود'
+                        : 'تفاعلي'}
                   </span>
                   {gift.totalEdition ? (
                     <span className="gift-edition-badge tabular-nums">
                       {gift.remaining ?? 0}/{gift.totalEdition}
                     </span>
-                  ) : null}
+                  ) : (
+                    <span className="gift-edition-badge">{meta.badgeText}</span>
+                  )}
                 </div>
 
-                <div className="gift-3d-artwork-stage">
+                <div
+                  className="gift-3d-artwork-stage"
+                  onClick={() => onPreviewGift?.(gift)}
+                  title="اضغط لمعاينة التفاعل الحركي"
+                  style={{ cursor: onPreviewGift ? 'pointer' : 'default' }}
+                >
                   <Gift3DArtwork
                     giftId={gift.id}
                     giftName={gift.name}
-                    size={70}
-                    animated={isAnimated}
+                    size={74}
+                    animated
                   />
                 </div>
 
@@ -300,20 +312,33 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
                 <div className="gift-3d-card-sub">
                   {gift.totalEdition
                     ? `متبقي ${gift.remaining ?? 0} من أصل ${gift.totalEdition} تحفة مرقّمة`
-                    : 'هدية رقمية فورية للمنشورات والريلز والملف الشخصي'}
+                    : 'تأثير تفاعلي فوري على المنشورات والريلز والملف الشخصي'}
                 </div>
 
-                <button
-                  type="button"
-                  className="btn-gold gift-3d-send-btn"
-                  disabled={soldOut}
-                  onClick={() => onSendSelfShowcaseGift(gift.name, gift.starsCost, gift.id)}
-                >
-                  <Star3D size={14} />
-                  <span className="tabular-nums">
-                    {soldOut ? 'نفدت النسخ' : `اقتناء / إهداء (${gift.starsCost.toLocaleString('en-US')})`}
-                  </span>
-                </button>
+                <div style={{ display: 'flex', gap: 6, marginTop: 'auto' }}>
+                  {onPreviewGift && (
+                    <button
+                      type="button"
+                      className="btn-secondary gift-preview-mini-btn"
+                      onClick={() => onPreviewGift(gift)}
+                      aria-label={`معاينة ${gift.name}`}
+                      title="معاينة التفاعل"
+                    >
+                      <SparklesIcon size={14} />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn-gold gift-3d-send-btn"
+                    disabled={soldOut}
+                    onClick={() => onSendSelfShowcaseGift(gift.name, gift.starsCost, gift.id)}
+                  >
+                    <Star3D size={14} />
+                    <span className="tabular-nums">
+                      {soldOut ? 'نفدت النسخ' : `اقتناء / إهداء (${gift.starsCost.toLocaleString('en-US')})`}
+                    </span>
+                  </button>
+                </div>
               </div>
             );
           })}

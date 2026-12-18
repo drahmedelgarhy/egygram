@@ -21,8 +21,8 @@ export const EgygramMark: React.FC<MarkProps> = ({ size = 32 }) => {
         objectFit: 'cover',
         flexShrink: 0,
         display: 'block',
-        border: '1px solid rgba(255, 255, 255, 0.14)',
-        boxShadow: '0 2px 6px rgba(0, 0, 0, 0.16)',
+        border: 'none',
+        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.22)',
         userSelect: 'none',
       }}
     />
@@ -51,7 +51,10 @@ export const EgygramWordmark: React.FC<WordmarkProps> = ({
         display: 'block',
         flexShrink: 0,
         userSelect: 'none',
-        filter: theme === 'dark' ? 'brightness(1.24) contrast(1.06) drop-shadow(0 0 6px rgba(92, 225, 255, 0.2))' : 'none',
+        filter:
+          theme === 'dark'
+            ? 'brightness(1.88) contrast(1.22) saturate(1.15) drop-shadow(0 0 10px rgba(92, 225, 255, 0.42))'
+            : 'none',
       }}
     />
   );

@@ -8,14 +8,18 @@ import {
   DownloadIcon,
   GlobeIcon,
   LogOutIcon,
+  MoonIcon,
   SettingsIcon,
   ShieldCheckIcon,
+  SunIcon,
   UploadIcon,
   UserPlusIcon,
   VerifiedBadge,
 } from './Icons';
 
 interface SettingsViewProps {
+  theme: 'light' | 'dark';
+  onChangeTheme: (next: 'light' | 'dark') => void;
   identities: Identity[];
   activeIdentity: Identity;
   onSwitchIdentity: (id: string) => void;
@@ -71,6 +75,8 @@ const SOCIAL_FIELDS: { key: keyof SocialLinks; label: string; placeholder: strin
 ];
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
+  theme,
+  onChangeTheme,
   identities,
   activeIdentity,
   onSwitchIdentity,
@@ -236,7 +242,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <strong style={{ fontSize: 15 }}>مركز الحسابات والإعدادات</strong>
           </div>
           <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
-            تحكّم كامل بالهوية، الغلاف، روابط التواصل، وفريق الصفحات.
+            تحكّم كامل بالهوية، المظهر، روابط التواصل، وفريق الصفحات.
+          </div>
+          <div className="settings-quick-theme">
+            <button
+              type="button"
+              className={`settings-quick-theme-btn ${theme === 'light' ? 'is-active' : ''}`}
+              onClick={() => onChangeTheme('light')}
+            >
+              <SunIcon size={14} />
+              <span>نهاري</span>
+            </button>
+            <button
+              type="button"
+              className={`settings-quick-theme-btn ${theme === 'dark' ? 'is-active' : ''}`}
+              onClick={() => onChangeTheme('dark')}
+            >
+              <MoonIcon size={14} />
+              <span>ليلي</span>
+            </button>
           </div>
         </div>
 
@@ -271,7 +295,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             onClick={() => setTab('privacy')}
           >
             <ShieldCheckIcon size={17} />
-            <span>الخصوصية والأمان والتوثيق</span>
+            <span>المظهر والخصوصية والأمان</span>
           </button>
         </div>
 
@@ -679,6 +703,34 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         {tab === 'privacy' && (
           <div className="metric-card settings-v3-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {/* Personal Theme Switcher (Only inside User Settings) */}
+            <div className="settings-appearance-box">
+              <div>
+                <div style={{ fontSize: 15, fontWeight: 700 }}>مظهر العرض الشخصي</div>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                  اختر بين الوضع النهاري المشرق أو الوضع الليلي الكامل (OLED Dark) لحسابك.
+                </div>
+              </div>
+              <div className="settings-theme-grid">
+                <button
+                  type="button"
+                  className={`settings-theme-option ${theme === 'light' ? 'is-active' : ''}`}
+                  onClick={() => onChangeTheme('light')}
+                >
+                  <SunIcon size={18} />
+                  <span>الوضع النهاري (Light)</span>
+                </button>
+                <button
+                  type="button"
+                  className={`settings-theme-option ${theme === 'dark' ? 'is-active' : ''}`}
+                  onClick={() => onChangeTheme('dark')}
+                >
+                  <MoonIcon size={18} />
+                  <span>الوضع الليلي (OLED Dark)</span>
+                </button>
+              </div>
+            </div>
+
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
               <div style={{ fontSize: 15, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <ShieldCheckIcon size={18} />

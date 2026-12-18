@@ -11,6 +11,8 @@ import type { CreateMode } from './components/CreateModal';
 import { ExploreView } from './components/ExploreView';
 import { FeedView } from './components/FeedView';
 import { Star3D } from './components/Gift3DVisual';
+import { GiftBurstOverlay } from './components/GiftBurstOverlay';
+import type { ActiveGiftBurst } from './components/GiftBurstOverlay';
 import { GiftModal } from './components/GiftModal';
 import {
   BellIcon,
@@ -19,7 +21,6 @@ import {
   HomeIcon,
   LogOutIcon,
   MessagesIcon,
-  MoonIcon,
   PageFlagIcon,
   PaletteIcon,
   PhoneIcon,
@@ -28,7 +29,6 @@ import {
   SearchIcon,
   SettingsIcon,
   ShieldCheckIcon,
-  SunIcon,
   VerifiedBadge,
   WalletIcon,
 } from './components/Icons';
@@ -335,6 +335,7 @@ export function App() {
     open: false,
     targetName: '',
   });
+  const [activeGiftBurst, setActiveGiftBurst] = useState<ActiveGiftBurst | null>(null);
   const [toast, setToast] = useState<string>('');
 
   const activeIdentity = identities.find((i) => i.id === activeIdentityId) || identities[0];
@@ -705,7 +706,8 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-  }, [theme]);
+    document.documentElement.style.setProperty('--studio-bar-h', showStudioTopbar ? '48px' : '0px');
+  }, [theme, showStudioTopbar]);
 
   useEffect(() => {
     const iconLink = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
@@ -765,7 +767,36 @@ export function App() {
     }, 3200);
   };
 
-  const toggleTheme = () => setTheme((t) => (t === 'light' ? 'dark' : 'light'));
+  const closeGiftBurst = useCallback(() => {
+    setActiveGiftBurst(null);
+  }, []);
+
+  const triggerGiftBurst = (payload: {
+    giftId?: string;
+    giftName: string;
+    starsCost: number;
+    targetName: string;
+    isPreviewOnly?: boolean;
+  }) => {
+    setActiveGiftBurst((prev) => {
+      const sameGiftCombo =
+        prev &&
+        !payload.isPreviewOnly &&
+        !prev.isPreviewOnly &&
+        prev.giftName === payload.giftName &&
+        prev.targetName === payload.targetName;
+      return {
+        burstKey: Date.now() + Math.random(),
+        giftId: payload.giftId,
+        giftName: payload.giftName,
+        starsCost: payload.starsCost,
+        senderName: activeIdentity.name,
+        targetName: payload.targetName,
+        combo: sameGiftCombo ? prev.combo + 1 : 1,
+        isPreviewOnly: payload.isPreviewOnly,
+      };
+    });
+  };
 
   // Auth Gate Handlers (Dual-Engine: Firebase Auth + Firestore -> Supabase Bridge)
   const finishAuthenticatedLanding = (msg: string) => {
@@ -1593,6 +1624,12 @@ export function App() {
         ...prev,
       ]);
       showToast(`تم إرسال "${giftName}" ${res.editionLabel || ''} (${starsCost} ★)`);
+      triggerGiftBurst({
+        giftId,
+        giftName,
+        starsCost,
+        targetName: giftModalState.targetName,
+      });
       return;
     }
 
@@ -1622,6 +1659,12 @@ export function App() {
       ...prev,
     ]);
     showToast(`تم إرسال "${giftName}" (${starsCost} ★) إلى ${giftModalState.targetName}`);
+    triggerGiftBurst({
+      giftId,
+      giftName,
+      starsCost,
+      targetName: giftModalState.targetName,
+    });
   };
 
   // Creation Studio Handlers
@@ -2441,6 +2484,12 @@ export function App() {
         ...prev,
       ]);
       showToast(`تمت إضافة "${giftName}" ${edition} إلى مقتنياتك`);
+      triggerGiftBurst({
+        giftId,
+        giftName,
+        starsCost,
+        targetName: activeIdentity.name,
+      });
       return;
     }
 
@@ -2465,6 +2514,12 @@ export function App() {
       ...prev,
     ]);
     showToast(`تمت إضافة "${giftName}" إلى مقتنيات ملفك الشخصي`);
+    triggerGiftBurst({
+      giftId,
+      giftName,
+      starsCost,
+      targetName: activeIdentity.name,
+    });
   };
 
   const handleSubmitPayout = async (payload: {
@@ -2961,7 +3016,6 @@ export function App() {
       <>
         <AuthScreen
           theme={theme}
-          onToggleTheme={toggleTheme}
           existingHandles={existingHandles}
           isCloudEnabled={isSupabaseConfigured}
           isFirebaseEnabled={isFirebaseConfigured}
@@ -3129,7 +3183,7 @@ export function App() {
             >
               <WalletIcon size={22} active={activeTab === 'wallet'} />
               <span className="sidebar-label">النجوم والهدايا</span>
-              <span className="sidebar-badge-gold tabular-nums" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <span className="sidebar-badge-gold tabular-nums">
                 <Star3D size={14} />
                 <span>{starsBalance}</span>
               </span>
@@ -3305,16 +3359,7 @@ export function App() {
             </button>
 
             <button className="icon-btn" onClick={() => setActiveTab('messages')} aria-label="الرسائل" title="الرسائل">
-              <MessagesIcon size={20} />
-            </button>
-
-            <button
-              className="icon-btn"
-              onClick={toggleTheme}
-              aria-label={theme === 'light' ? 'الوضع الليلي' : 'الوضع النهاري'}
-              title={theme === 'light' ? 'الوضع الليلي' : 'الوضع النهاري'}
-            >
-              {theme === 'light' ? <MoonIcon size={19} /> : <SunIcon size={19} />}
+              <MessagesIcon size={20} active={activeTab === 'messages'} />
             </button>
 
             <button
@@ -3388,14 +3433,6 @@ export function App() {
                   }}
                 />
               )}
-            </button>
-            <button
-              className="icon-btn"
-              style={{ width: 30, height: 30 }}
-              onClick={toggleTheme}
-              aria-label="تبديل المظهر"
-            >
-              {theme === 'light' ? <MoonIcon size={17} /> : <SunIcon size={17} />}
             </button>
           </div>
         </header>
@@ -3719,11 +3756,22 @@ export function App() {
                 }}
                 onSubmitPayout={handleSubmitPayout}
                 onOpenAdsManager={() => setActiveTab('ads')}
+                onPreviewGift={(gift) =>
+                  triggerGiftBurst({
+                    giftId: gift.id,
+                    giftName: gift.name,
+                    starsCost: gift.starsCost,
+                    targetName: activeIdentity.name,
+                    isPreviewOnly: true,
+                  })
+                }
               />
             )}
 
             {activeTab === 'settings' && (
               <SettingsView
+                theme={theme}
+                onChangeTheme={setTheme}
                 identities={identities}
                 activeIdentity={activeIdentity}
                 onSwitchIdentity={(id) => setActiveIdentityId(id)}
@@ -3852,11 +3900,6 @@ export function App() {
               </button>
             </div>
 
-            <button className="studio-action-btn" onClick={toggleTheme}>
-              {theme === 'light' ? <MoonIcon size={15} /> : <SunIcon size={15} />}
-              <span>{theme === 'light' ? 'الوضع الليلي' : 'الوضع النهاري'}</span>
-            </button>
-
             <button
               className="studio-action-btn"
               onClick={() => {
@@ -3924,6 +3967,34 @@ export function App() {
         onClose={() => setGiftModalState((s) => ({ ...s, open: false }))}
         onSendGift={(giftName, starsCost, giftId) => {
           void handleSendGift(giftName, starsCost, giftId);
+        }}
+        onPreviewGift={(gift) =>
+          triggerGiftBurst({
+            giftId: gift.id,
+            giftName: gift.name,
+            starsCost: gift.starsCost,
+            targetName: giftModalState.targetName || activeIdentity.name,
+            isPreviewOnly: true,
+          })
+        }
+      />
+
+      <GiftBurstOverlay
+        burst={activeGiftBurst}
+        starsBalance={starsBalance}
+        onClose={closeGiftBurst}
+        onComboResend={(b) => {
+          void handleSendGift(b.giftName, b.starsCost, b.giftId);
+        }}
+        onReplayPreview={() => {
+          if (!activeGiftBurst) return;
+          triggerGiftBurst({
+            giftId: activeGiftBurst.giftId,
+            giftName: activeGiftBurst.giftName,
+            starsCost: activeGiftBurst.starsCost,
+            targetName: activeGiftBurst.targetName,
+            isPreviewOnly: true,
+          });
         }}
       />
 

@@ -6,16 +6,13 @@ import {
   EyeIcon,
   GoogleIcon,
   LockIcon,
-  MoonIcon,
   PhoneIcon,
   ShieldCheckIcon,
   StarIcon,
-  SunIcon,
 } from './Icons';
 
 interface AuthScreenProps {
   theme: 'light' | 'dark';
-  onToggleTheme: () => void;
   existingHandles: string[];
   isCloudEnabled?: boolean;
   isFirebaseEnabled?: boolean;
@@ -43,7 +40,6 @@ type AuthSubView = 'login' | 'signup' | 'forgot' | 'otp' | 'phone';
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({
   theme,
-  onToggleTheme,
   existingHandles,
   isCloudEnabled = false,
   isFirebaseEnabled = false,
@@ -296,20 +292,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   return (
     <div className="auth-stage">
       {/* Compact top bar on Auth Screen */}
-      <div className="auth-topbar">
-        {onCancelPreview ? (
+      {onCancelPreview && (
+        <div className="auth-topbar">
           <button className="btn-secondary" style={{ fontSize: 13 }} onClick={onCancelPreview}>
             <ChevronRightIcon size={16} />
             <span>العودة للمنصة كزائر مسجّل</span>
           </button>
-        ) : (
-          <div />
-        )}
-        <button className="studio-action-btn" onClick={onToggleTheme}>
-          {theme === 'light' ? <MoonIcon size={15} /> : <SunIcon size={15} />}
-          <span>{theme === 'light' ? 'الوضع الليلي' : 'الوضع النهاري'}</span>
-        </button>
-      </div>
+        </div>
+      )}
 
       <div className="auth-layout-grid">
         {/* Brand Identity & Platform Value Side Card */}

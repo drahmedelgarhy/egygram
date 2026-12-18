@@ -30,9 +30,41 @@ export const ReelsIcon: React.FC<IconProps> = ({ size = 24, active }) => (
 );
 
 export const MessagesIcon: React.FC<IconProps> = ({ size = 24, active }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill={active ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-    <path d="M21.5 3.5 10.6 14.4" />
-    <path d="m21.5 3.5-7 17.5-3.9-6.6L4 10.5l17.5-7Z" />
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={active ? 2.1 : 1.85}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path
+      d="M12 3.2c-5 0-9 3.6-9 8.1 0 2.5 1.2 4.7 3.2 6.2-.2 1.2-.8 2.4-1.5 3.2 1.7-.1 3.3-.6 4.6-1.4.9.2 1.8.3 2.7.3 5 0 9-3.6 9-8.1s-4-8.3-9-8.3Z"
+      fill={active ? 'currentColor' : 'none'}
+    />
+    <circle
+      cx="8.6"
+      cy="11.3"
+      r="1.15"
+      fill={active ? 'var(--bg-surface, #FFFFFF)' : 'currentColor'}
+      stroke="none"
+    />
+    <circle
+      cx="12"
+      cy="11.3"
+      r="1.15"
+      fill={active ? 'var(--bg-surface, #FFFFFF)' : 'currentColor'}
+      stroke="none"
+    />
+    <circle
+      cx="15.4"
+      cy="11.3"
+      r="1.15"
+      fill={active ? 'var(--bg-surface, #FFFFFF)' : 'currentColor'}
+      stroke="none"
+    />
   </svg>
 );
 

@@ -1,8 +1,9 @@
 import React from 'react';
+import { getGiftThemeMeta } from '../data/giftArtworks';
 import { GIFT_CATALOG } from '../data/mockData';
 import type { GiftItem } from '../types/social';
 import { Gift3DArtwork, Star3D } from './Gift3DVisual';
-import { CloseIcon } from './Icons';
+import { CloseIcon, SparklesIcon } from './Icons';
 
 interface GiftModalProps {
   open: boolean;
@@ -11,6 +12,7 @@ interface GiftModalProps {
   giftCatalog?: GiftItem[];
   onClose: () => void;
   onSendGift: (giftName: string, starsCost: number, giftId?: string) => void;
+  onPreviewGift?: (gift: GiftItem) => void;
 }
 
 export const GiftModal: React.FC<GiftModalProps> = ({
@@ -20,6 +22,7 @@ export const GiftModal: React.FC<GiftModalProps> = ({
   giftCatalog,
   onClose,
   onSendGift,
+  onPreviewGift,
 }) => {
   if (!open) return null;
   const gifts = giftCatalog && giftCatalog.length > 0 ? giftCatalog : GIFT_CATALOG;
@@ -34,12 +37,12 @@ export const GiftModal: React.FC<GiftModalProps> = ({
     >
       <div
         className="modal-card"
-        style={{ maxWidth: 640 }}
+        style={{ maxWidth: 660 }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-head">
           <div>
-            <strong style={{ fontSize: 16 }}>إرسال هدية 3D إلى {targetName}</strong>
+            <strong style={{ fontSize: 16 }}>إرسال هدية تفاعلية إلى {targetName}</strong>
             <div
               style={{
                 fontSize: 12,
@@ -70,57 +73,79 @@ export const GiftModal: React.FC<GiftModalProps> = ({
             {gifts.map((gift) => {
               const affordable = starsBalance >= gift.starsCost;
               const soldOut = gift.remaining !== undefined && gift.remaining <= 0;
-              const isAnimated = gift.tier === 'limited' || gift.tier === 'premium';
+              const meta = getGiftThemeMeta(gift.id || gift.name);
+              const isPremium = gift.tier === 'limited' || gift.tier === 'premium';
               return (
                 <div
                   key={gift.id}
-                  className={`gift-3d-card ${isAnimated ? 'is-premium-card' : ''}`}
+                  className={`gift-3d-card ${isPremium ? 'is-premium-card' : ''}`}
+                  style={{ ['--card-accent' as string]: meta.accent }}
                 >
                   <div className="gift-3d-card-top">
                     <span className={`gift-tier-pill tier-${gift.tier}`}>
                       {gift.tier === 'premium'
                         ? 'أسطوري متحرك'
                         : gift.tier === 'limited'
-                          ? 'إصدار محدود 3D'
-                          : 'كلاسيكي 3D'}
+                          ? 'إصدار محدود'
+                          : 'تفاعلي'}
                     </span>
                     {gift.totalEdition ? (
                       <span className="gift-edition-badge tabular-nums">
                         {gift.remaining ?? 0}/{gift.totalEdition}
                       </span>
-                    ) : null}
+                    ) : (
+                      <span className="gift-edition-badge">{meta.badgeText}</span>
+                    )}
                   </div>
 
-                  <div className="gift-3d-artwork-stage">
+                  <div
+                    className="gift-3d-artwork-stage"
+                    onClick={() => onPreviewGift?.(gift)}
+                    title="اضغط لمعاينة التفاعل الحركي"
+                    style={{ cursor: onPreviewGift ? 'pointer' : 'default' }}
+                  >
                     <Gift3DArtwork
                       giftId={gift.id}
                       giftName={gift.name}
-                      size={74}
-                      animated={isAnimated}
+                      size={78}
+                      animated
                     />
                   </div>
 
                   <div className="gift-3d-card-name">{gift.name}</div>
                   <div className="gift-3d-card-sub">
                     {gift.totalEdition
-                      ? 'تحفة رقمية مرقمة تُعرض على بروفايل المستلم'
-                      : 'دعم فوري يرفع ترتيب المحتوى ويُضاف لمحفظة المبدع'}
+                      ? 'تحفة مرقمة تُعرض على البروفايل وتُطلق عرضاً تفاعلياً فور الإرسال'
+                      : 'هدية متحركة فورية تُظهر احتفالاً حياً للمُستلم وتدعم حسابه'}
                   </div>
 
-                  <button
-                    type="button"
-                    className="btn-gold gift-3d-send-btn"
-                    disabled={!affordable || soldOut}
-                    onClick={() => {
-                      onSendGift(gift.name, gift.starsCost, gift.id);
-                      onClose();
-                    }}
-                  >
-                    <Star3D size={15} />
-                    <span className="tabular-nums">
-                      {soldOut ? 'نفدت الكمية' : `${gift.starsCost.toLocaleString('en-US')} ★`}
-                    </span>
-                  </button>
+                  <div style={{ display: 'flex', gap: 6, marginTop: 'auto' }}>
+                    {onPreviewGift && (
+                      <button
+                        type="button"
+                        className="btn-secondary gift-preview-mini-btn"
+                        onClick={() => onPreviewGift(gift)}
+                        aria-label={`معاينة ${gift.name}`}
+                        title="معاينة التفاعل"
+                      >
+                        <SparklesIcon size={14} />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn-gold gift-3d-send-btn"
+                      disabled={!affordable || soldOut}
+                      onClick={() => {
+                        onSendGift(gift.name, gift.starsCost, gift.id);
+                        onClose();
+                      }}
+                    >
+                      <Star3D size={15} />
+                      <span className="tabular-nums">
+                        {soldOut ? 'نفدت الكمية' : `${gift.starsCost.toLocaleString('en-US')} ★`}
+                      </span>
+                    </button>
+                  </div>
                 </div>
               );
             })}

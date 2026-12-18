@@ -93,15 +93,23 @@ export async function fetchCloudFinanceData(
           }),
     ]);
 
-  const giftCatalog: GiftItem[] = (giftRows || []).map((g) => ({
-    id: g.id,
-    name: g.name,
-    starsCost: g.stars_cost,
-    tier: g.tier as GiftItem['tier'],
-    remaining: g.remaining_stock ?? undefined,
-    totalEdition: g.total_edition ?? undefined,
-    accentColor: g.accent_color,
-  }));
+  const legacyIds = new Set(['gift-crown', 'gift-diamond', 'gift-nile-star', 'gift-coffee', 'gift-rose']);
+  const hasCanonicalV3 = (giftRows || []).some((g) => !legacyIds.has(g.id));
+  const filteredGiftRows = hasCanonicalV3
+    ? (giftRows || []).filter((g) => !legacyIds.has(g.id))
+    : giftRows || [];
+
+  const giftCatalog: GiftItem[] = filteredGiftRows
+    .map((g) => ({
+      id: g.id,
+      name: g.name,
+      starsCost: g.stars_cost,
+      tier: g.tier as GiftItem['tier'],
+      remaining: g.remaining_stock ?? undefined,
+      totalEdition: g.total_edition ?? undefined,
+      accentColor: g.accent_color,
+    }))
+    .sort((a, b) => a.starsCost - b.starsCost);
 
   const ownedGifts = (ownedRes.data || []).map((o) => ({
     name: o.gift_name,
