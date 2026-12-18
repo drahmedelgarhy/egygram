@@ -46,19 +46,21 @@ export const Gift3DArtwork: React.FC<{
   size?: number;
   animated?: boolean;
   className?: string;
-}> = ({ giftId, giftName, size = 76, animated = true, className = '' }) => {
+}> = ({ giftId, giftName, size = 76, className = '' }) => {
   const meta = getGiftThemeMeta(giftId || giftName);
 
   return (
     <span
-      className={`gift-3d-frame ${animated ? `is-animated gift-motion-${meta.motion}` : ''} ${className}`}
+      className={`gift-3d-frame ${className}`}
       style={{ width: size, height: size }}
     >
       <img
         src={meta.image}
-        alt={giftName || giftId || 'هدية رقمية'}
+        alt={giftName || giftId || 'هدية متحركة'}
         width={size}
         height={size}
+        loading="lazy"
+        decoding="async"
         className="gift-3d-img"
       />
     </span>

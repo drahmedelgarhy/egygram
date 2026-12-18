@@ -1,148 +1,44 @@
-import star3dImg from '../assets/gifts/star-3d.jpg?inline';
-import giftCelestialDiamond from '../assets/gifts-v4/gift-celestial-diamond.webp?inline';
-import giftChampionTrophy from '../assets/gifts-v4/gift-champion-trophy.webp?inline';
-import giftCrystalPerfume from '../assets/gifts-v4/gift-crystal-perfume.webp?inline';
-import giftDiamondRing from '../assets/gifts-v4/gift-diamond-ring.webp?inline';
-import giftGlassHeart from '../assets/gifts-v4/gift-glass-heart.webp?inline';
-import giftGoldenLion from '../assets/gifts-v4/gift-golden-lion.webp?inline';
-import giftHyperCar from '../assets/gifts-v4/gift-hyper-car.webp?inline';
-import giftLatteCup from '../assets/gifts-v4/gift-latte-cup.webp?inline';
-import giftLuxuryBouquet from '../assets/gifts-v4/gift-luxury-bouquet.webp?inline';
-import giftLuxuryYacht from '../assets/gifts-v4/gift-luxury-yacht.webp?inline';
-import giftPartyCupcake from '../assets/gifts-v4/gift-party-cupcake.webp?inline';
-import giftPlushBear from '../assets/gifts-v4/gift-plush-bear.webp?inline';
-import giftRoyalCrown from '../assets/gifts-v4/gift-royal-crown.webp?inline';
-import giftSpaceRocket from '../assets/gifts-v4/gift-space-rocket.webp?inline';
-import giftVelvetRose from '../assets/gifts-v4/gift-velvet-rose.webp?inline';
-import giftVipSunglasses from '../assets/gifts-v4/gift-vip-sunglasses.webp?inline';
-
-export type GiftMotionKind = 'float' | 'pulse' | 'sway' | 'launch' | 'gleam';
-
 export interface GiftThemeMeta {
   image: string;
-  motion: GiftMotionKind;
-  particleShape: 'dot' | 'spark';
   burstTag: string;
 }
 
-export const STAR_3D_ARTWORK = star3dImg;
-
-export const STUDIO_V5_GIFT_IDS = new Set([
-  'gift-velvet-rose',
-  'gift-glass-heart',
-  'gift-latte-cup',
-  'gift-party-cupcake',
-  'gift-plush-bear',
-  'gift-luxury-bouquet',
-  'gift-crystal-perfume',
-  'gift-diamond-ring',
-  'gift-vip-sunglasses',
-  'gift-champion-trophy',
+export const ANIMATED_V6_GIFT_IDS = new Set([
+  'gift-sparkling-heart',
+  'gift-fire-flame',
+  'gift-hot-coffee',
+  'gift-heart-ribbon',
+  'gift-teddy-bear',
+  'gift-party-popper',
+  'gift-birthday-cake',
+  'gift-heart-fire',
+  'gift-crystal-ball',
+  'gift-unicorn',
   'gift-space-rocket',
-  'gift-royal-crown',
-  'gift-celestial-diamond',
-  'gift-hyper-car',
+  'gift-glowing-star',
+  'gift-racing-car',
   'gift-luxury-yacht',
+  'gift-galaxy-planet',
   'gift-golden-lion',
 ]);
 
 const GIFT_ARTWORK_MAP: Record<string, GiftThemeMeta> = {
-  'gift-velvet-rose': {
-    image: giftVelvetRose,
-    motion: 'sway',
-    particleShape: 'dot',
-    burstTag: 'لمسة أنيقة',
-  },
-  'gift-glass-heart': {
-    image: giftGlassHeart,
-    motion: 'pulse',
-    particleShape: 'dot',
-    burstTag: 'إعجاب خاص',
-  },
-  'gift-latte-cup': {
-    image: giftLatteCup,
-    motion: 'float',
-    particleShape: 'dot',
-    burstTag: 'تحية دافئة',
-  },
-  'gift-party-cupcake': {
-    image: giftPartyCupcake,
-    motion: 'pulse',
-    particleShape: 'spark',
-    burstTag: 'تهنئة واحتفال',
-  },
-  'gift-plush-bear': {
-    image: giftPlushBear,
-    motion: 'sway',
-    particleShape: 'dot',
-    burstTag: 'تقدير لطيف',
-  },
-  'gift-luxury-bouquet': {
-    image: giftLuxuryBouquet,
-    motion: 'float',
-    particleShape: 'dot',
-    burstTag: 'هدية راقية',
-  },
-  'gift-crystal-perfume': {
-    image: giftCrystalPerfume,
-    motion: 'gleam',
-    particleShape: 'spark',
-    burstTag: 'لمعان فاخر',
-  },
-  'gift-diamond-ring': {
-    image: giftDiamondRing,
-    motion: 'gleam',
-    particleShape: 'spark',
-    burstTag: 'إصدار محدود',
-  },
-  'gift-vip-sunglasses': {
-    image: giftVipSunglasses,
-    motion: 'gleam',
-    particleShape: 'spark',
-    burstTag: 'أسلوب VIP',
-  },
-  'gift-champion-trophy': {
-    image: giftChampionTrophy,
-    motion: 'float',
-    particleShape: 'spark',
-    burstTag: 'تكريم الأبطال',
-  },
-  'gift-space-rocket': {
-    image: giftSpaceRocket,
-    motion: 'launch',
-    particleShape: 'spark',
-    burstTag: 'دعم انطلاقة',
-  },
-  'gift-royal-crown': {
-    image: giftRoyalCrown,
-    motion: 'float',
-    particleShape: 'spark',
-    burstTag: 'تتويج ملكي',
-  },
-  'gift-celestial-diamond': {
-    image: giftCelestialDiamond,
-    motion: 'gleam',
-    particleShape: 'spark',
-    burstTag: 'جوهرة نادرة',
-  },
-  'gift-hyper-car': {
-    image: giftHyperCar,
-    motion: 'launch',
-    particleShape: 'spark',
-    burstTag: 'حضور استثنائي',
-  },
-  'gift-luxury-yacht': {
-    image: giftLuxuryYacht,
-    motion: 'sway',
-    particleShape: 'spark',
-    burstTag: 'إهداء النخبة',
-  },
-  'gift-golden-lion': {
-    image: giftGoldenLion,
-    motion: 'pulse',
-    particleShape: 'spark',
-    burstTag: 'الهدية الأسطورية',
-  },
+  'gift-sparkling-heart': { image: './gifts/gift-sparkling-heart.png', burstTag: 'هدية تليجرام متحركة' },
+  'gift-fire-flame': { image: './gifts/gift-fire-flame.png', burstTag: 'تفاعل مشتعل' },
+  'gift-hot-coffee': { image: './gifts/gift-hot-coffee.png', burstTag: 'دعوة دافئة' },
+  'gift-heart-ribbon': { image: './gifts/gift-heart-ribbon.png', burstTag: 'هدية خاصة' },
+  'gift-teddy-bear': { image: './gifts/gift-teddy-bear.png', burstTag: 'تحفة تليجرام' },
+  'gift-party-popper': { image: './gifts/gift-party-popper.png', burstTag: 'أجواء احتفال' },
+  'gift-birthday-cake': { image: './gifts/gift-birthday-cake.png', burstTag: 'مناسبة سعيدة' },
+  'gift-heart-fire': { image: './gifts/gift-heart-fire.png', burstTag: 'إصدار محدود' },
+  'gift-crystal-ball': { image: './gifts/gift-crystal-ball.png', burstTag: 'إصدار محدود' },
+  'gift-unicorn': { image: './gifts/gift-unicorn.png', burstTag: 'تحفة نادرة' },
+  'gift-space-rocket': { image: './gifts/gift-space-rocket.png', burstTag: 'انطلاقة تيك توك' },
+  'gift-glowing-star': { image: './gifts/gift-glowing-star.png', burstTag: 'بريق النجوم' },
+  'gift-racing-car': { image: './gifts/gift-racing-car.png', burstTag: 'دعم VIP' },
+  'gift-luxury-yacht': { image: './gifts/gift-luxury-yacht.png', burstTag: 'إهداء النخبة' },
+  'gift-galaxy-planet': { image: './gifts/gift-galaxy-planet.png', burstTag: 'مجموعة المجرة' },
+  'gift-golden-lion': { image: './gifts/gift-golden-lion.png', burstTag: 'الهدية الأسطورية' },
 };
 
 export function getGiftThemeMeta(giftIdOrName?: string): GiftThemeMeta {
@@ -152,26 +48,24 @@ export function getGiftThemeMeta(giftIdOrName?: string): GiftThemeMeta {
 
   const key = (giftIdOrName || '').toLowerCase();
   if (key.includes('أسد') || key.includes('lion')) return GIFT_ARTWORK_MAP['gift-golden-lion'];
+  if (key.includes('مجرة') || key.includes('كوكب') || key.includes('galaxy') || key.includes('planet')) {
+    return GIFT_ARTWORK_MAP['gift-galaxy-planet'];
+  }
   if (key.includes('يخت') || key.includes('yacht')) return GIFT_ARTWORK_MAP['gift-luxury-yacht'];
-  if (key.includes('سيارة') || key.includes('car')) return GIFT_ARTWORK_MAP['gift-hyper-car'];
-  if (key.includes('ماسة') || key.includes('diamond') || key.includes('ألماس')) {
-    return key.includes('خاتم') || key.includes('ring')
-      ? GIFT_ARTWORK_MAP['gift-diamond-ring']
-      : GIFT_ARTWORK_MAP['gift-celestial-diamond'];
+  if (key.includes('سيارة') || key.includes('سباق') || key.includes('car')) return GIFT_ARTWORK_MAP['gift-racing-car'];
+  if (key.includes('نجم') || key.includes('تاج') || key.includes('crown') || key.includes('star')) {
+    return GIFT_ARTWORK_MAP['gift-glowing-star'];
   }
-  if (key.includes('تاج') || key.includes('crown')) return GIFT_ARTWORK_MAP['gift-royal-crown'];
   if (key.includes('صاروخ') || key.includes('rocket')) return GIFT_ARTWORK_MAP['gift-space-rocket'];
-  if (key.includes('كأس') || key.includes('trophy')) return GIFT_ARTWORK_MAP['gift-champion-trophy'];
-  if (key.includes('نظارة') || key.includes('sunglass')) return GIFT_ARTWORK_MAP['gift-vip-sunglasses'];
-  if (key.includes('عطر') || key.includes('perfume')) return GIFT_ARTWORK_MAP['gift-crystal-perfume'];
-  if (key.includes('باقة') || key.includes('bouquet')) return GIFT_ARTWORK_MAP['gift-luxury-bouquet'];
-  if (key.includes('دبدوب') || key.includes('bear')) return GIFT_ARTWORK_MAP['gift-plush-bear'];
-  if (key.includes('كب كيك') || key.includes('cupcake')) return GIFT_ARTWORK_MAP['gift-party-cupcake'];
-  if (key.includes('لاتيه') || key.includes('coffee') || key.includes('قهوة')) {
-    return GIFT_ARTWORK_MAP['gift-latte-cup'];
-  }
-  if (key.includes('قلب') || key.includes('heart')) return GIFT_ARTWORK_MAP['gift-glass-heart'];
-  if (key.includes('وردة') || key.includes('rose')) return GIFT_ARTWORK_MAP['gift-velvet-rose'];
+  if (key.includes('وحيد') || key.includes('unicorn')) return GIFT_ARTWORK_MAP['gift-unicorn'];
+  if (key.includes('كرة') || key.includes('ماسة') || key.includes('crystal')) return GIFT_ARTWORK_MAP['gift-crystal-ball'];
+  if (key.includes('لهب') || key.includes('fire')) return GIFT_ARTWORK_MAP['gift-heart-fire'];
+  if (key.includes('كعك') || key.includes('كيك') || key.includes('cake')) return GIFT_ARTWORK_MAP['gift-birthday-cake'];
+  if (key.includes('احتفال') || key.includes('party')) return GIFT_ARTWORK_MAP['gift-party-popper'];
+  if (key.includes('دبدوب') || key.includes('bear')) return GIFT_ARTWORK_MAP['gift-teddy-bear'];
+  if (key.includes('قهوة') || key.includes('coffee')) return GIFT_ARTWORK_MAP['gift-hot-coffee'];
+  if (key.includes('شريط') || key.includes('ribbon')) return GIFT_ARTWORK_MAP['gift-heart-ribbon'];
+  if (key.includes('قلب') || key.includes('heart')) return GIFT_ARTWORK_MAP['gift-sparkling-heart'];
 
-  return GIFT_ARTWORK_MAP['gift-velvet-rose'];
+  return GIFT_ARTWORK_MAP['gift-teddy-bear'];
 }

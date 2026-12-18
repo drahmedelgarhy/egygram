@@ -1,6 +1,6 @@
 import { MEDIA } from '../data/media';
 import { sanitizeTextInput } from '../lib/security';
-import { STUDIO_V5_GIFT_IDS } from '../data/giftArtworks';
+import { ANIMATED_V6_GIFT_IDS } from '../data/giftArtworks';
 import { supabase } from '../lib/supabase';
 import type {
   AdminPricingConfig,
@@ -359,8 +359,8 @@ export async function fetchAdminSnapshot(): Promise<{
       createdAt: formatTimeAgo(o.created_at),
     })),
     giftCatalog: (
-      (raw.gift_catalog || []).some((g) => STUDIO_V5_GIFT_IDS.has(g.id))
-        ? (raw.gift_catalog || []).filter((g) => STUDIO_V5_GIFT_IDS.has(g.id))
+      (raw.gift_catalog || []).some((g) => ANIMATED_V6_GIFT_IDS.has(g.id))
+        ? (raw.gift_catalog || []).filter((g) => ANIMATED_V6_GIFT_IDS.has(g.id))
         : raw.gift_catalog || []
     )
       .map((g) => ({

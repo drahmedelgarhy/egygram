@@ -2283,7 +2283,6 @@
   background: transparent;
   border: none;
   flex-shrink: 0;
-  overflow: visible;
 }
 
 .gift-3d-img {
@@ -2291,86 +2290,48 @@
   height: 100%;
   object-fit: contain;
   display: block;
-  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.14));
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-@keyframes gift-motion-sway {
-  0%, 100% {
-    transform: translateY(0px) rotate(-1.5deg);
-  }
-  50% {
-    transform: translateY(-4px) rotate(1.5deg);
-  }
-}
-
-@keyframes gift-motion-pulse {
-  0%, 100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.055);
-  }
-}
-
-@keyframes gift-motion-launch {
-  0%, 100% {
-    transform: translateY(0px) scale(1);
-  }
-  50% {
-    transform: translateY(-6px) scale(1.03);
-  }
-}
-
-@keyframes gift-motion-gleam {
-  0%, 100% {
-    transform: translateY(0px) scale(1);
-    filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.14)) brightness(1);
-  }
-  50% {
-    transform: translateY(-3px) scale(1.035);
-    filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.18)) brightness(1.06);
-  }
-}
-
-.gift-3d-frame.is-animated.gift-motion-float {
-  animation: gift3dFloat 3.6s ease-in-out infinite;
-}
-
-.gift-3d-frame.is-animated.gift-motion-sway {
-  animation: gift-motion-sway 3.8s ease-in-out infinite;
-}
-
-.gift-3d-frame.is-animated.gift-motion-pulse {
-  animation: gift-motion-pulse 2.4s ease-in-out infinite;
-}
-
-.gift-3d-frame.is-animated.gift-motion-launch {
-  animation: gift-motion-launch 2.6s ease-in-out infinite;
-}
-
-.gift-3d-frame.is-animated.gift-motion-gleam {
-  animation: gift-motion-gleam 3.1s ease-in-out infinite;
-}
-
-/* Monochrome Global Gift Grid (Instagram / Telegram Stars Style) */
+/* Monochrome Global Gift Grid (Telegram Stars / TikTok Tray Style) */
 .gifts-3d-modal-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
 
+@media (max-width: 720px) {
+  .gifts-3d-modal-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+}
+
+@media (max-width: 440px) {
+  .gifts-3d-modal-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+}
+
+.mobile-chassis .gifts-3d-modal-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
 .gift-3d-card {
+  min-width: 0;
+  overflow: hidden;
   border: 1px solid var(--border-hairline);
   border-radius: 14px;
   background: var(--bg-surface);
-  padding: 12px 10px;
+  padding: 10px 9px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   text-align: center;
-  transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+  transition: transform 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
 }
 
 .gift-3d-card:hover {
@@ -2381,38 +2342,45 @@
 
 .gift-3d-card-top {
   width: 100%;
-  min-height: 18px;
+  min-height: 20px;
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  overflow: hidden;
 }
 
 .gift-edition-badge {
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 600;
   color: var(--text-secondary);
   background: var(--bg-elevated);
   padding: 2px 7px;
   border-radius: 999px;
+  max-width: 100%;
+  white-space: nowrap;
 }
 
 .gift-3d-artwork-stage {
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 4px 0;
-  min-height: 92px;
+  padding: 2px 0;
+  min-height: 88px;
 }
 
 .gift-3d-card:hover .gift-3d-img {
-  transform: scale(1.08);
+  transform: scale(1.07);
 }
 
 .gift-3d-card-name {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   line-height: 1.35;
   color: var(--text-primary);
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   margin-bottom: 2px;
 }
 
