@@ -1,5 +1,6 @@
 import { MEDIA } from '../data/media';
 import { sanitizeTextInput } from '../lib/security';
+import { STUDIO_V5_GIFT_IDS } from '../data/giftArtworks';
 import { supabase } from '../lib/supabase';
 import type {
   AdminPricingConfig,
@@ -357,15 +358,21 @@ export async function fetchAdminSnapshot(): Promise<{
       status: o.status as 'pending' | 'paid' | 'failed' | 'cancelled' | 'refunded',
       createdAt: formatTimeAgo(o.created_at),
     })),
-    giftCatalog: (raw.gift_catalog || []).map((g) => ({
-      id: g.id,
-      name: g.name,
-      starsCost: g.stars_cost,
-      tier: g.tier as 'classic' | 'limited' | 'premium',
-      totalEdition: g.total_edition ?? null,
-      remainingStock: g.remaining_stock ?? null,
-      accentColor: g.accent_color || '#E5A00D',
-    })),
+    giftCatalog: (
+      (raw.gift_catalog || []).some((g) => STUDIO_V5_GIFT_IDS.has(g.id))
+        ? (raw.gift_catalog || []).filter((g) => STUDIO_V5_GIFT_IDS.has(g.id))
+        : raw.gift_catalog || []
+    )
+      .map((g) => ({
+        id: g.id,
+        name: g.name,
+        starsCost: g.stars_cost,
+        tier: g.tier as 'classic' | 'limited' | 'premium',
+        totalEdition: g.total_edition ?? null,
+        remainingStock: g.remaining_stock ?? null,
+        accentColor: g.accent_color || '#8E8E93',
+      }))
+      .sort((a, b) => a.starsCost - b.starsCost),
     recentPosts: (raw.recent_posts || []).map((rp) => ({
       id: rp.id,
       authorName: rp.author_name || 'مستخدم',

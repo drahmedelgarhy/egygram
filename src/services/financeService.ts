@@ -1,3 +1,4 @@
+import { STUDIO_V5_GIFT_IDS } from '../data/giftArtworks';
 import { MEDIA } from '../data/media';
 import { supabase } from '../lib/supabase';
 import type {
@@ -93,10 +94,9 @@ export async function fetchCloudFinanceData(
           }),
     ]);
 
-  const legacyIds = new Set(['gift-crown', 'gift-diamond', 'gift-nile-star', 'gift-coffee', 'gift-rose']);
-  const hasCanonicalV3 = (giftRows || []).some((g) => !legacyIds.has(g.id));
-  const filteredGiftRows = hasCanonicalV3
-    ? (giftRows || []).filter((g) => !legacyIds.has(g.id))
+  const hasStudioV5 = (giftRows || []).some((g) => STUDIO_V5_GIFT_IDS.has(g.id));
+  const filteredGiftRows = hasStudioV5
+    ? (giftRows || []).filter((g) => STUDIO_V5_GIFT_IDS.has(g.id))
     : giftRows || [];
 
   const giftCatalog: GiftItem[] = filteredGiftRows

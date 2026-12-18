@@ -2286,184 +2286,175 @@
   overflow: visible;
 }
 
-.gift-aura-disc {
-  position: absolute;
-  inset: 10%;
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--gift-glow, rgba(245, 184, 46, 0.32)) 0%, transparent 72%);
-  filter: blur(8px);
-  pointer-events: none;
-  z-index: 0;
-}
-
-.gift-vector-svg {
-  position: relative;
-  z-index: 1;
+.gift-3d-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
   display: block;
-  overflow: visible;
-  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.16));
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.14));
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.gift-3d-frame.is-animated {
-  animation: gift3dFloat 3.4s ease-in-out infinite;
+@keyframes gift-motion-sway {
+  0%, 100% {
+    transform: translateY(0px) rotate(-1.5deg);
+  }
+  50% {
+    transform: translateY(-4px) rotate(1.5deg);
+  }
 }
 
-.gift-3d-frame.is-animated .gift-anim-steam-1 {
-  transform-box: fill-box;
-  transform-origin: center bottom;
-  animation: gift-steam-rise 2.4s ease-in-out infinite;
+@keyframes gift-motion-pulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.055);
+  }
 }
 
-.gift-3d-frame.is-animated .gift-anim-steam-2 {
-  transform-box: fill-box;
-  transform-origin: center bottom;
-  animation: gift-steam-rise 2.4s ease-in-out 0.6s infinite;
+@keyframes gift-motion-launch {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-6px) scale(1.03);
+  }
 }
 
-.gift-3d-frame.is-animated .gift-anim-steam-3 {
-  transform-box: fill-box;
-  transform-origin: center bottom;
-  animation: gift-steam-rise 2.4s ease-in-out 1.2s infinite;
+@keyframes gift-motion-gleam {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+    filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.14)) brightness(1);
+  }
+  50% {
+    transform: translateY(-3px) scale(1.035);
+    filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.18)) brightness(1.06);
+  }
 }
 
-.gift-3d-frame.is-animated .gift-anim-breathe {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: gift-breathe-pulse 2.8s ease-in-out infinite;
+.gift-3d-frame.is-animated.gift-motion-float {
+  animation: gift3dFloat 3.6s ease-in-out infinite;
 }
 
-.gift-3d-frame.is-animated .gift-anim-heartbeat {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: gift-heart-beat 1.7s ease-in-out infinite;
+.gift-3d-frame.is-animated.gift-motion-sway {
+  animation: gift-motion-sway 3.8s ease-in-out infinite;
 }
 
-.gift-3d-frame.is-animated .gift-anim-twinkle {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: gift-twinkle 1.9s ease-in-out infinite;
+.gift-3d-frame.is-animated.gift-motion-pulse {
+  animation: gift-motion-pulse 2.4s ease-in-out infinite;
 }
 
-.gift-3d-frame.is-animated .gift-anim-twinkle-delay {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: gift-twinkle 2.1s ease-in-out 0.9s infinite;
+.gift-3d-frame.is-animated.gift-motion-launch {
+  animation: gift-motion-launch 2.6s ease-in-out infinite;
 }
 
-.gift-3d-frame.is-animated .gift-anim-spin-slow {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: gift-spin-slow 16s linear infinite;
+.gift-3d-frame.is-animated.gift-motion-gleam {
+  animation: gift-motion-gleam 3.1s ease-in-out infinite;
 }
 
+/* Monochrome Global Gift Grid (Instagram / Telegram Stars Style) */
 .gifts-3d-modal-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 10px;
 }
 
 .gift-3d-card {
   border: 1px solid var(--border-hairline);
-  border-radius: 16px;
+  border-radius: 14px;
   background: var(--bg-surface);
-  padding: 12px;
+  padding: 12px 10px;
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 8px;
   text-align: center;
-  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
 }
 
 .gift-3d-card:hover {
-  transform: translateY(-3px);
-  border-color: var(--card-accent, var(--accent-gold));
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.1);
-}
-
-.gift-3d-card.is-premium-card {
-  background: var(--bg-elevated);
+  transform: translateY(-2px);
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
 }
 
 .gift-3d-card-top {
+  width: 100%;
+  min-height: 18px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.gift-tier-pill {
-  font-size: 10.5px;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--bg-elevated);
-  color: var(--text-secondary);
-}
-
-.gift-tier-pill.tier-limited {
-  background: rgba(0, 149, 246, 0.12);
-  color: var(--accent-blue);
-}
-
-.gift-tier-pill.tier-premium {
-  background: rgba(245, 184, 46, 0.16);
-  color: var(--accent-gold);
+  justify-content: flex-end;
 }
 
 .gift-edition-badge {
   font-size: 10.5px;
   font-weight: 600;
   color: var(--text-secondary);
+  background: var(--bg-elevated);
+  padding: 2px 7px;
+  border-radius: 999px;
 }
 
 .gift-3d-artwork-stage {
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 10px 0 6px;
+  padding: 4px 0;
   min-height: 92px;
-  transition: transform 0.18s ease;
 }
 
-.gift-3d-card:hover .gift-3d-artwork-stage {
-  transform: scale(1.06);
+.gift-3d-card:hover .gift-3d-img {
+  transform: scale(1.08);
 }
 
 .gift-3d-card-name {
-  font-size: 13.5px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
   line-height: 1.35;
+  color: var(--text-primary);
+  margin-bottom: 2px;
 }
 
-.gift-3d-card-sub {
-  font-size: 11.5px;
-  color: var(--text-secondary);
-  line-height: 1.4;
-  flex: 1;
-}
-
-.gift-preview-mini-btn {
-  padding: 7px 9px;
-  border-radius: 10px;
-  flex-shrink: 0;
-}
-
-.gift-3d-send-btn {
+.gift-price-btn {
   width: 100%;
+  margin-top: auto;
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
-  padding: 7px 10px;
-  font-size: 12.5px;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  transition: background-color 0.15s ease, transform 0.12s ease;
 }
 
-/* TikTok LIVE / Telegram Inspired Interactive Gift Burst Overlay */
+.gift-price-btn:hover:not(:disabled) {
+  background: var(--bg-active);
+}
+
+.gift-price-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.gift-price-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Monochrome Frosted Gift Celebration Overlay */
 @keyframes gift-burst-pop {
   0% {
     opacity: 0;
-    transform: scale(0.38) translateY(36px);
+    transform: scale(0.45) translateY(32px);
   }
   58% {
     opacity: 1;
-    transform: scale(1.08) translateY(-6px);
+    transform: scale(1.06) translateY(-4px);
   }
   100% {
     opacity: 1;
@@ -2471,37 +2462,23 @@
   }
 }
 
-@keyframes gift-burst-ring-expand {
-  0% {
-    opacity: 0.85;
-    transform: translate(-50%, -50%) scale(0.35);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(2.1);
-  }
-}
-
 @keyframes gift-particle-fly {
   0% {
-    opacity: 1;
+    opacity: 0.9;
     transform: translate(-50%, -50%) scale(0.5);
-  }
-  70% {
-    opacity: 1;
   }
   100% {
     opacity: 0;
-    transform: translate(calc(-50% + var(--px, 0px)), calc(-50% + var(--py, -100px))) scale(1.25);
+    transform: translate(calc(-50% + var(--px, 0px)), calc(-50% + var(--py, -100px))) scale(1.1);
   }
 }
 
 .gift-burst-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.56);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: rgba(0, 0, 0, 0.54);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2512,28 +2489,28 @@
 .gift-burst-stage {
   position: relative;
   width: 100%;
-  max-width: 360px;
-  padding: 30px 22px 24px;
-  border-radius: 26px;
-  background: rgba(18, 18, 22, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55), 0 0 42px var(--burst-glow, rgba(245, 184, 46, 0.35));
+  max-width: 340px;
+  padding: 28px 22px 22px;
+  border-radius: 24px;
+  background: rgba(24, 24, 27, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.48);
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
   color: #FFFFFF;
-  animation: gift-burst-pop 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: gift-burst-pop 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .gift-burst-close {
   position: absolute;
   top: 12px;
   inset-inline-end: 12px;
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.1);
   color: #FFFFFF;
   display: inline-flex;
   align-items: center;
@@ -2542,31 +2519,7 @@
 }
 
 .gift-burst-close:hover {
-  background: rgba(255, 255, 255, 0.22);
-}
-
-.gift-burst-aura {
-  position: absolute;
-  top: 42%;
-  left: 50%;
-  width: 180px;
-  height: 180px;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--burst-glow, rgba(245, 184, 46, 0.45)) 0%, transparent 70%);
-  pointer-events: none;
-}
-
-.gift-burst-ring {
-  position: absolute;
-  top: 42%;
-  left: 50%;
-  width: 140px;
-  height: 140px;
-  border-radius: 50%;
-  border: 2px solid var(--burst-accent, #FBBF24);
-  pointer-events: none;
-  animation: gift-burst-ring-expand 1.3s ease-out infinite;
+  background: rgba(255, 255, 255, 0.18);
 }
 
 .gift-burst-particle {
@@ -2574,16 +2527,15 @@
   top: 42%;
   left: 50%;
   border-radius: 50%;
-  background: var(--burst-accent, #FDE047);
-  box-shadow: 0 0 10px var(--burst-accent, #FDE047);
+  background: rgba(255, 255, 255, 0.72);
   pointer-events: none;
-  animation: gift-particle-fly 1.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: gift-particle-fly 1.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .gift-burst-hero {
   position: relative;
   z-index: 2;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .gift-burst-banner {
@@ -2597,11 +2549,11 @@
 
 .gift-burst-tag {
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   padding: 2px 10px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
-  color: #FDE68A;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.82);
 }
 
 .gift-burst-title {
@@ -2615,17 +2567,16 @@
   align-items: center;
   gap: 8px;
   font-size: 13.5px;
-  color: rgba(255, 255, 255, 0.88);
+  color: rgba(255, 255, 255, 0.82);
 }
 
 .gift-burst-combo {
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 700;
-  color: #FDE047;
-  background: rgba(253, 224, 71, 0.16);
+  color: #FFFFFF;
+  background: rgba(255, 255, 255, 0.14);
   padding: 1px 9px;
   border-radius: 999px;
-  border: 1px solid rgba(253, 224, 71, 0.45);
 }
 
 .gift-burst-actions {
@@ -2643,16 +2594,19 @@
   gap: 8px;
   padding: 10px 16px;
   border-radius: 999px;
-  background: linear-gradient(135deg, #F59E0B, #FBBF24);
-  color: #111827;
+  background: #FFFFFF;
+  color: #111111;
   font-size: 13.5px;
-  font-weight: 700;
-  box-shadow: 0 8px 24px rgba(245, 158, 11, 0.4);
-  transition: transform 0.12s ease;
+  font-weight: 600;
+  transition: transform 0.12s ease, opacity 0.15s ease;
+}
+
+.gift-burst-combo-btn:hover {
+  opacity: 0.92;
 }
 
 .gift-burst-combo-btn:active {
-  transform: scale(0.95);
+  transform: scale(0.96);
 }
 
 /* =========================================================

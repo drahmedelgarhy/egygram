@@ -1,6 +1,5 @@
 import React from 'react';
 import pyramidLogo from '../assets/brand/pyramid-icon.jpg?inline';
-import wordmarkDark from '../assets/brand/wordmark-dark.png?inline';
 import wordmarkLight from '../assets/brand/wordmark-light.png?inline';
 
 interface MarkProps {
@@ -38,10 +37,9 @@ export const EgygramWordmark: React.FC<WordmarkProps> = ({
   height = 28,
   theme = 'light',
 }) => {
-  const src = theme === 'dark' ? wordmarkDark : wordmarkLight;
   return (
     <img
-      src={src}
+      src={wordmarkLight}
       alt="egygram"
       height={height}
       style={{
@@ -51,10 +49,7 @@ export const EgygramWordmark: React.FC<WordmarkProps> = ({
         display: 'block',
         flexShrink: 0,
         userSelect: 'none',
-        filter:
-          theme === 'dark'
-            ? 'brightness(1.88) contrast(1.22) saturate(1.15) drop-shadow(0 0 10px rgba(92, 225, 255, 0.42))'
-            : 'none',
+        filter: theme === 'dark' ? 'brightness(0) invert(0.95)' : 'none',
       }}
     />
   );

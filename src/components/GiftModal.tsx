@@ -1,9 +1,8 @@
 import React from 'react';
-import { getGiftThemeMeta } from '../data/giftArtworks';
 import { GIFT_CATALOG } from '../data/mockData';
 import type { GiftItem } from '../types/social';
 import { Gift3DArtwork, Star3D } from './Gift3DVisual';
-import { CloseIcon, SparklesIcon } from './Icons';
+import { CloseIcon } from './Icons';
 
 interface GiftModalProps {
   open: boolean;
@@ -37,12 +36,12 @@ export const GiftModal: React.FC<GiftModalProps> = ({
     >
       <div
         className="modal-card"
-        style={{ maxWidth: 660 }}
+        style={{ maxWidth: 680 }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-head">
           <div>
-            <strong style={{ fontSize: 16 }}>إرسال هدية تفاعلية إلى {targetName}</strong>
+            <strong style={{ fontSize: 16 }}>إرسال هدية إلى {targetName}</strong>
             <div
               style={{
                 fontSize: 12,
@@ -53,13 +52,10 @@ export const GiftModal: React.FC<GiftModalProps> = ({
                 gap: 6,
               }}
             >
-              <span>رصيدك المتاح:</span>
-              <Star3D size={16} />
-              <span
-                style={{ color: 'var(--accent-gold)', fontWeight: 700 }}
-                className="tabular-nums"
-              >
-                {starsBalance.toLocaleString('en-US')} ★
+              <span>رصيدك:</span>
+              <Star3D size={15} />
+              <span className="tabular-nums" style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+                {starsBalance.toLocaleString('en-US')}
               </span>
             </div>
           </div>
@@ -73,79 +69,48 @@ export const GiftModal: React.FC<GiftModalProps> = ({
             {gifts.map((gift) => {
               const affordable = starsBalance >= gift.starsCost;
               const soldOut = gift.remaining !== undefined && gift.remaining <= 0;
-              const meta = getGiftThemeMeta(gift.id || gift.name);
-              const isPremium = gift.tier === 'limited' || gift.tier === 'premium';
               return (
-                <div
-                  key={gift.id}
-                  className={`gift-3d-card ${isPremium ? 'is-premium-card' : ''}`}
-                  style={{ ['--card-accent' as string]: meta.accent }}
-                >
+                <div key={gift.id} className="gift-3d-card">
                   <div className="gift-3d-card-top">
-                    <span className={`gift-tier-pill tier-${gift.tier}`}>
-                      {gift.tier === 'premium'
-                        ? 'أسطوري متحرك'
-                        : gift.tier === 'limited'
-                          ? 'إصدار محدود'
-                          : 'تفاعلي'}
-                    </span>
                     {gift.totalEdition ? (
-                      <span className="gift-edition-badge tabular-nums">
+                      <span className="gift-edition-badge tabular-nums" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
                         {gift.remaining ?? 0}/{gift.totalEdition}
                       </span>
                     ) : (
-                      <span className="gift-edition-badge">{meta.badgeText}</span>
+                      <span />
                     )}
                   </div>
 
                   <div
                     className="gift-3d-artwork-stage"
                     onClick={() => onPreviewGift?.(gift)}
-                    title="اضغط لمعاينة التفاعل الحركي"
+                    title={onPreviewGift ? 'اضغط لمعاينة الحركة' : undefined}
                     style={{ cursor: onPreviewGift ? 'pointer' : 'default' }}
                   >
                     <Gift3DArtwork
                       giftId={gift.id}
                       giftName={gift.name}
-                      size={78}
+                      size={88}
                       animated
                     />
                   </div>
 
                   <div className="gift-3d-card-name">{gift.name}</div>
-                  <div className="gift-3d-card-sub">
-                    {gift.totalEdition
-                      ? 'تحفة مرقمة تُعرض على البروفايل وتُطلق عرضاً تفاعلياً فور الإرسال'
-                      : 'هدية متحركة فورية تُظهر احتفالاً حياً للمُستلم وتدعم حسابه'}
-                  </div>
 
-                  <div style={{ display: 'flex', gap: 6, marginTop: 'auto' }}>
-                    {onPreviewGift && (
-                      <button
-                        type="button"
-                        className="btn-secondary gift-preview-mini-btn"
-                        onClick={() => onPreviewGift(gift)}
-                        aria-label={`معاينة ${gift.name}`}
-                        title="معاينة التفاعل"
-                      >
-                        <SparklesIcon size={14} />
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="btn-gold gift-3d-send-btn"
-                      disabled={!affordable || soldOut}
-                      onClick={() => {
-                        onSendGift(gift.name, gift.starsCost, gift.id);
-                        onClose();
-                      }}
-                    >
-                      <Star3D size={15} />
-                      <span className="tabular-nums">
-                        {soldOut ? 'نفدت الكمية' : `${gift.starsCost.toLocaleString('en-US')} ★`}
-                      </span>
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    className="gift-price-btn"
+                    disabled={!affordable || soldOut}
+                    onClick={() => {
+                      onSendGift(gift.name, gift.starsCost, gift.id);
+                      onClose();
+                    }}
+                  >
+                    <Star3D size={14} />
+                    <span className="tabular-nums">
+                      {soldOut ? 'نفدت' : gift.starsCost.toLocaleString('en-US')}
+                    </span>
+                  </button>
                 </div>
               );
             })}
