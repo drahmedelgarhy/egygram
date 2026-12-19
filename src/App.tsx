@@ -7,7 +7,7 @@ import { AuthScreen } from './components/AuthScreen';
 import { BrandIdentityModal } from './components/BrandIdentityModal';
 import { EgygramLockup, EgygramMark } from './components/BrandLogo';
 import { CreateModal } from './components/CreateModal';
-import type { CreateMode } from './components/CreateModal';
+import type { CreateCommunityPayload, CreateMode } from './components/CreateModal';
 import { ExploreView } from './components/ExploreView';
 import { FeedView } from './components/FeedView';
 import { Star3D } from './components/Gift3DVisual';
@@ -48,6 +48,7 @@ import {
   INITIAL_CHALLENGES,
   INITIAL_IDENTITIES,
   INITIAL_LEDGER,
+  INITIAL_NEARBY_PEOPLE,
   INITIAL_NOTIFICATIONS,
   INITIAL_PAGE_MEMBERS,
   INITIAL_POSTS,
@@ -86,6 +87,7 @@ import {
   verifyRecoveryOtpAndUpdatePassword,
 } from './services/authService';
 import {
+  addCloudThreadTopic,
   createCloudCommunity,
   fetchCloudThreads,
   joinCloudThread,
@@ -95,7 +97,12 @@ import {
   subscribeToThreadRealtime,
   toggleCloudReaction,
   unlockCloudStarMessage,
+  updateCloudThreadSettings,
 } from './services/chatService';
+import {
+  fetchCloudNearbyPeople,
+  updateMyCloudNearbyPresence,
+} from './services/nearbyService';
 import {
   addCloudPageMember,
   createCloudPage,
@@ -161,6 +168,8 @@ import type {
   GiftItem,
   Identity,
   LedgerEntry,
+  NearbyPersonItem,
+  NearbyPrivacyState,
   NotificationItem,
   PageMember,
   PageRole,
@@ -303,6 +312,18 @@ export function App() {
   const [giftCatalog, setGiftCatalog] = useState<GiftItem[]>(GIFT_CATALOG);
   const [adLeads, setAdLeads] = useState<AdLeadItem[]>([]);
   const [statusNotes, setStatusNotes] = useState<StatusNoteItem[]>(INITIAL_STATUS_NOTES);
+  const [exploreSubView, setExploreSubView] = useState<'search' | 'nearby'>('search');
+  const [nearbyState, setNearbyState] = useState<NearbyPrivacyState>({
+    discoverable: false,
+    radiusM: 500,
+    visibility: 'everyone',
+    durationHours: 3,
+    areaLabel: 'الزمالك، القاهرة',
+    lat: null,
+    lng: null,
+  });
+  const [nearbyPeople, setNearbyPeople] = useState<NearbyPersonItem[]>(INITIAL_NEARBY_PEOPLE);
+  const [isLoadingGps, setIsLoadingGps] = useState<boolean>(false);
   const [shopItems, setShopItems] = useState<PageShopItem[]>(INITIAL_SHOP_ITEMS);
   const [challenges, setChallenges] = useState<WeeklyChallengeItem[]>(INITIAL_CHALLENGES);
   const [payoutRequests, setPayoutRequests] = useState<PayoutRequestItem[]>([]);
@@ -1915,15 +1936,21 @@ export function App() {
     showToast(`تم إنشاء صفحة "${name}" والتبديل للنشر باسمها`);
   };
 
-  const handleCreateCommunity = async ({
-    kind,
-    title,
-    subtitle,
-  }: {
-    kind: 'group' | 'channel';
-    title: string;
-    subtitle: string;
-  }) => {
+  const handleCreateCommunity = async (payload: CreateCommunityPayload) => {
+    const {
+      kind,
+      title,
+      subtitle,
+      avatarUrl,
+      handle,
+      isPublic,
+      category,
+      requiresApproval,
+      allowComments,
+      contentProtection,
+      topics,
+    } = payload;
+
     if (isCloudSession && cloudUserId) {
       const res = await createCloudCommunity({
         ownerId: cloudUserId,
@@ -1931,7 +1958,14 @@ export function App() {
         kind,
         title,
         subtitle,
-        avatarUrl: activeIdentity.avatar,
+        avatarUrl: avatarUrl || activeIdentity.avatar,
+        handle,
+        isPublic,
+        category,
+        requiresApproval,
+        allowComments,
+        contentProtection,
+        topics,
       });
       if (res.error || !res.thread) {
         showToast(res.error || 'تعذر إنشاء المجتمع على السحابة');
@@ -1941,19 +1975,39 @@ export function App() {
       setThreads((prev) => [created, ...prev]);
       setActiveThreadId(created.id);
       setActiveTab('messages');
-      showToast(`تم إطلاق ${kind === 'channel' ? 'القناة' : 'المجموعة'} "${title}" على السحابة`);
+      showToast(`تم إطلاق ${kind === 'channel' ? 'القناة' : 'المجموعة'} "${title}" وتجهيز الرابط المباشر`);
       return;
     }
+
+    const slug = handle || `ch_${Date.now().toString(36).slice(-5)}`;
+    const inviteCode = `eg_${Math.random().toString(36).slice(2, 10)}`;
+    const finalTopics =
+      kind === 'group' ? (topics && topics.length > 0 ? topics : ['#عام', '#أفكار']) : undefined;
 
     const newThread: ChatThread = {
       id: `th-${Date.now()}`,
       kind,
       title,
       subtitle,
-      avatar: activeIdentity.avatar,
+      avatar: avatarUrl || activeIdentity.avatar,
       verified: true,
       unread: 0,
-      topics: kind === 'group' ? ['#عام', '#أفكار'] : undefined,
+      canPost: true,
+      isMember: true,
+      handle: slug,
+      isPublic,
+      inviteCode,
+      category,
+      requiresApproval,
+      allowComments,
+      allowReactions: true,
+      showAdminSignature: false,
+      contentProtection,
+      slowModeSec: 0,
+      starReactionsEnabled: kind === 'channel',
+      memberCount: 1,
+      moderators: [{ name: activeIdentity.name, handle: activeIdentity.handle, role: 'owner' }],
+      topics: finalTopics,
       messages: [
         {
           id: `m-${Date.now()}`,
@@ -1961,10 +2015,12 @@ export function App() {
           isMe: kind === 'group',
           topic: '#عام',
           views: kind === 'channel' ? '1' : undefined,
+          replies: kind === 'channel' ? [] : undefined,
+          starLikes: kind === 'channel' ? 0 : undefined,
           text:
             kind === 'channel'
-              ? `مرحباً بكم في قناة ${title}! يسعدنا انضمامكم لمتابعة أحدث المنشورات والمحتوى الحصري.`
-              : `تم تأسيس مجموعة ${title} بنجاح!`,
+              ? `مرحباً بكم في قناة ${title}! ${isPublic ? `رابط القناة المباشر: #/c/${slug}` : 'قناة خاصة برابط دعوة مشفّر.'}`
+              : `تم تأسيس مجموعة ${title} بنجاح! ابدأ النقاش عبر المواضيع المنظمة.`,
           time: 'الآن',
         },
       ],
@@ -1972,7 +2028,350 @@ export function App() {
     setThreads((prev) => [newThread, ...prev]);
     setActiveThreadId(newThread.id);
     setActiveTab('messages');
-    showToast(`تم إنشاء ${kind === 'channel' ? 'القناة' : 'المجموعة'} "${title}" بنجاح`);
+    showToast(`تم إنشاء ${kind === 'channel' ? 'القناة' : 'المجموعة'} "${title}" وتفعيل الإعدادات`);
+  };
+
+  // v7 Channel/Group Settings, Links, Topics, Moderators, Polls, Replies & Deep-Links
+  useEffect(() => {
+    const applyHashRoute = () => {
+      const h = window.location.hash;
+      if (h === '#/nearby') {
+        setExploreSubView('nearby');
+        setActiveTab('explore');
+        return;
+      }
+      if (h.startsWith('#/c/')) {
+        const slug = decodeURIComponent(h.slice(4)).toLowerCase().trim();
+        const found = threads.find(
+          (t) => t.kind !== 'direct' && t.handle?.toLowerCase() === slug
+        );
+        if (found) {
+          setActiveThreadId(found.id);
+          setActiveTab('messages');
+        }
+        return;
+      }
+      if (h.startsWith('#/invite/')) {
+        const code = decodeURIComponent(h.slice(9)).trim();
+        const found = threads.find((t) => t.kind !== 'direct' && t.inviteCode === code);
+        if (found) {
+          setActiveThreadId(found.id);
+          setActiveTab('messages');
+        }
+      }
+    };
+    applyHashRoute();
+    window.addEventListener('hashchange', applyHashRoute);
+    return () => window.removeEventListener('hashchange', applyHashRoute);
+  }, [threads]);
+
+  const handleUpdateThreadSettings = (
+    threadId: string,
+    patch: Partial<ChatThread> & { regenerateInvite?: boolean }
+  ) => {
+    const target = threads.find((t) => t.id === threadId);
+    if (!target) return;
+    const nextInvite = patch.regenerateInvite
+      ? `eg_${Math.random().toString(36).slice(2, 10)}`
+      : patch.inviteCode ?? target.inviteCode;
+
+    setThreads((prev) =>
+      prev.map((t) =>
+        t.id === threadId
+          ? {
+              ...t,
+              ...patch,
+              inviteCode: nextInvite,
+            }
+          : t
+      )
+    );
+
+    if (isCloudSession && cloudUserId && target.isCloud) {
+      void updateCloudThreadSettings({
+        threadId,
+        title: patch.title,
+        description: patch.subtitle,
+        category: patch.category,
+        avatarUrl: patch.avatar,
+        isPublic: patch.isPublic,
+        handle: patch.handle,
+        requiresApproval: patch.requiresApproval,
+        allowComments: patch.allowComments,
+        allowReactions: patch.allowReactions,
+        showAdminSignature: patch.showAdminSignature,
+        contentProtection: patch.contentProtection,
+        slowModeSec: patch.slowModeSec,
+        starReactionsEnabled: patch.starReactionsEnabled,
+        regenerateInvite: patch.regenerateInvite,
+      }).then((res) => {
+        if (!res.ok) {
+          showToast(res.error || 'تعذر حفظ إعدادات القناة على السحابة');
+          return;
+        }
+        if (res.handle || res.inviteCode) {
+          setThreads((prev) =>
+            prev.map((t) =>
+              t.id === threadId
+                ? { ...t, handle: res.handle ?? t.handle, inviteCode: res.inviteCode ?? t.inviteCode }
+                : t
+            )
+          );
+        }
+      });
+    }
+    showToast(
+      patch.regenerateInvite ? 'تم تجديد رابط الدعوة السري بنجاح' : 'تم حفظ إعدادات وتخصيص القناة'
+    );
+  };
+
+  const handleAddThreadTopic = (threadId: string, rawSlug: string) => {
+    const clean = rawSlug.trim().replace(/\s+/g, '-');
+    const slug = clean.startsWith('#') ? clean : `#${clean}`;
+    setThreads((prev) =>
+      prev.map((t) =>
+        t.id === threadId
+          ? { ...t, topics: Array.from(new Set([...(t.topics || ['#عام']), slug])) }
+          : t
+      )
+    );
+    const target = threads.find((t) => t.id === threadId);
+    if (isCloudSession && cloudUserId && target?.isCloud) {
+      void addCloudThreadTopic(threadId, slug);
+    }
+    showToast(`تمت إضافة الموضوع ${slug}`);
+  };
+
+  const handleRemoveThreadTopic = (threadId: string, slug: string) => {
+    setThreads((prev) =>
+      prev.map((t) =>
+        t.id === threadId
+          ? { ...t, topics: (t.topics || []).filter((tp) => tp !== slug) }
+          : t
+      )
+    );
+  };
+
+  const handleAddThreadModerator = (
+    threadId: string,
+    name: string,
+    handle: string,
+    role: 'admin' | 'moderator'
+  ) => {
+    setThreads((prev) =>
+      prev.map((t) =>
+        t.id === threadId
+          ? {
+              ...t,
+              moderators: [...(t.moderators || []), { name, handle, role }],
+            }
+          : t
+      )
+    );
+    showToast(`تم تعيين ${name} كـ ${role === 'admin' ? 'مدير' : 'مشرف'}`);
+  };
+
+  const handleCopyThreadLink = (url: string, label: string) => {
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(url).catch(() => {});
+    }
+    showToast(`تم نسخ ${label}`);
+  };
+
+  const handleOpenDirectLink = (hashPath: string) => {
+    window.location.hash = hashPath;
+    showToast('تم فتح رابط القناة المباشر');
+  };
+
+  const handleVoteChannelPoll = (threadId: string, msgId: string, optionIdx: number) => {
+    setThreads((prev) =>
+      prev.map((t) =>
+        t.id === threadId
+          ? {
+              ...t,
+              messages: t.messages.map((m) => {
+                if (m.id !== msgId || !m.poll) return m;
+                const prevVote = m.poll.myVote;
+                const nextOptions = m.poll.options.map((opt, idx) => {
+                  let v = opt.votes;
+                  if (prevVote === idx) v = Math.max(0, v - 1);
+                  if (optionIdx === idx) v += 1;
+                  return { ...opt, votes: v };
+                });
+                return { ...m, poll: { ...m.poll, options: nextOptions, myVote: optionIdx } };
+              }),
+            }
+          : t
+      )
+    );
+  };
+
+  const handleAddChannelReply = (threadId: string, msgId: string, replyText: string) => {
+    setThreads((prev) =>
+      prev.map((t) =>
+        t.id === threadId
+          ? {
+              ...t,
+              messages: t.messages.map((m) =>
+                m.id === msgId
+                  ? {
+                      ...m,
+                      replies: [
+                        ...(m.replies || []),
+                        {
+                          id: `cr-${Date.now()}`,
+                          authorName: activeIdentity.name,
+                          text: replyText,
+                          time: 'الآن',
+                        },
+                      ],
+                    }
+                  : m
+              ),
+            }
+          : t
+      )
+    );
+    showToast('تم إرسال ردك');
+  };
+
+  const handleToggleChannelStarLike = (threadId: string, msgId: string) => {
+    setThreads((prev) =>
+      prev.map((t) =>
+        t.id === threadId
+          ? {
+              ...t,
+              messages: t.messages.map((m) =>
+                m.id === msgId
+                  ? {
+                      ...m,
+                      starLikedByMe: !m.starLikedByMe,
+                      starLikes: Math.max(0, (m.starLikes ?? 0) + (m.starLikedByMe ? -1 : 1)),
+                    }
+                  : m
+              ),
+            }
+          : t
+      )
+    );
+  };
+
+  // v7 Privacy-First People Nearby Handlers
+  const handleRefreshGps = (overrideState?: NearbyPrivacyState) => {
+    const active = overrideState || nearbyState;
+    if (!('geolocation' in navigator)) {
+      showToast('تم عرض الأعضاء القريبين بالوضع التجريبي لعدم توفر GPS');
+      return;
+    }
+    setIsLoadingGps(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        setNearbyState((prev) => ({ ...prev, lat, lng }));
+        setIsLoadingGps(false);
+        if (isCloudSession && cloudUserId) {
+          void updateMyCloudNearbyPresence({
+            discoverable: active.discoverable,
+            radiusM: active.radiusM,
+            visibility: active.visibility,
+            lat,
+            lng,
+            areaLabel: active.areaLabel,
+            durationHours: active.durationHours,
+          }).then(() => {
+            if (active.discoverable) {
+              void fetchCloudNearbyPeople({ radiusM: active.radiusM, lat, lng }).then((rows) => {
+                if (rows.length > 0) setNearbyPeople(rows);
+              });
+            }
+          });
+        }
+        showToast('تم تحديث موقعك التقريبي وحماية إحداثياتك بنجاح');
+      },
+      () => {
+        setIsLoadingGps(false);
+        showToast('لم يتم منح إذن GPS — يعرض التطبيق النطاق التجريبي للمعاينة');
+      },
+      { enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 }
+    );
+  };
+
+  const handleUpdateNearbyState = (patch: Partial<NearbyPrivacyState>) => {
+    const next: NearbyPrivacyState = { ...nearbyState, ...patch };
+    setNearbyState(next);
+
+    if (patch.discoverable === true && nearbyState.lat === null) {
+      handleRefreshGps(next);
+    } else if (isCloudSession && cloudUserId) {
+      void updateMyCloudNearbyPresence({
+        discoverable: next.discoverable,
+        radiusM: next.radiusM,
+        visibility: next.visibility,
+        lat: next.lat,
+        lng: next.lng,
+        areaLabel: next.areaLabel,
+        durationHours: next.durationHours,
+      }).then(() => {
+        if (next.discoverable) {
+          void fetchCloudNearbyPeople({ radiusM: next.radiusM, lat: next.lat, lng: next.lng }).then(
+            (rows) => {
+              if (rows.length > 0) setNearbyPeople(rows);
+            }
+          );
+        }
+      });
+    }
+
+    if (patch.discoverable !== undefined) {
+      showToast(
+        patch.discoverable
+          ? `أصبح ملفك ظاهراً للأشخاص القريبين ضمن ${next.radiusM >= 1000 ? '1 كم' : `${next.radiusM} م`}`
+          : 'تم إخفاء ملفك عن الأشخاص القريبين فوراً'
+      );
+    }
+  };
+
+  const handleToggleFollowNearby = (personId: string) => {
+    setNearbyPeople((prev) =>
+      prev.map((p) => (p.id === personId ? { ...p, following: !p.following } : p))
+    );
+  };
+
+  const handleMessageNearby = (person: NearbyPersonItem) => {
+    if (isCloudSession && person.isCloud) {
+      void handleStartDirectChat(person.handle);
+      setActiveTab('messages');
+      return;
+    }
+    const existing = threads.find(
+      (t) => t.kind === 'direct' && t.title.toLowerCase() === person.name.toLowerCase()
+    );
+    if (existing) {
+      setActiveThreadId(existing.id);
+    } else {
+      const dm: ChatThread = {
+        id: `th-nb-${person.id}`,
+        kind: 'direct',
+        title: person.name,
+        subtitle: `قريب منك · ${person.areaLabel}`,
+        avatar: person.avatar,
+        verified: person.verified,
+        unread: 0,
+        messages: [
+          {
+            id: `m-nb-${Date.now()}`,
+            senderName: activeIdentity.name,
+            isMe: true,
+            text: `مرحباً ${person.name.split(' ')[0]}! رأيت ملفك في الأشخاص القريبين.`,
+            time: 'الآن',
+          },
+        ],
+      };
+      setThreads((prev) => [dm, ...prev]);
+      setActiveThreadId(dm.id);
+    }
+    setActiveTab('messages');
   };
 
   // Reels Interaction Handlers
@@ -2192,7 +2591,8 @@ export function App() {
     threadId: string,
     text: string,
     topic?: string,
-    lockedConfig?: { starsCost: number; previewText: string; secretBody: string }
+    lockedConfig?: { starsCost: number; previewText: string; secretBody: string },
+    pollConfig?: { question: string; options: string[] }
   ) => {
     const target = threads.find((t) => t.id === threadId);
 
@@ -2233,10 +2633,24 @@ export function App() {
                 {
                   id: `m-${Date.now()}`,
                   senderName: activeIdentity.name,
+                  senderRole: activeIdentity.name,
                   isMe: true,
                   topic,
                   text,
                   time: 'الآن',
+                  views: target?.kind === 'channel' ? '1' : undefined,
+                  reactions:
+                    target?.kind === 'channel'
+                      ? [{ label: 'إعجاب', count: 0 }, { label: 'مفيد', count: 0 }]
+                      : undefined,
+                  replies: target?.kind === 'channel' ? [] : undefined,
+                  starLikes: target?.kind === 'channel' ? 0 : undefined,
+                  poll: pollConfig
+                    ? {
+                        question: pollConfig.question,
+                        options: pollConfig.options.map((label) => ({ label, votes: 0 })),
+                      }
+                    : undefined,
                   lockedStarsCost: lockedConfig?.starsCost,
                   unlocked: Boolean(lockedConfig),
                   lockedPreviewText: lockedConfig?.previewText,
@@ -3615,6 +4029,16 @@ export function App() {
                 threads={threads}
                 people={discoverPeople}
                 challenges={challenges}
+                initialSubView={exploreSubView}
+                myAvatar={activeIdentity.avatar}
+                myName={activeIdentity.name}
+                nearbyState={nearbyState}
+                nearbyPeople={nearbyPeople}
+                isLoadingGps={isLoadingGps}
+                onUpdateNearbyState={handleUpdateNearbyState}
+                onRefreshGps={() => handleRefreshGps()}
+                onToggleFollowNearby={handleToggleFollowNearby}
+                onMessageNearby={handleMessageNearby}
                 onJoinChallenge={handleJoinChallenge}
                 onToggleFollowPerson={handleToggleFollowPerson}
                 onOpenThread={(threadId) => {
@@ -3653,13 +4077,27 @@ export function App() {
               <MessagesView
                 threads={threads}
                 activeThreadId={activeThreadId}
+                myAvatar={activeIdentity.avatar}
                 onSelectThread={handleSelectThread}
-                onSendMessage={(threadId, text, topic, lockedConfig) => {
-                  void handleSendMessage(threadId, text, topic, lockedConfig);
+                onSendMessage={(threadId, text, topic, lockedConfig, pollConfig) => {
+                  void handleSendMessage(threadId, text, topic, lockedConfig, pollConfig);
                 }}
                 onToggleReaction={handleToggleReaction}
                 onUnlockStarPost={(threadId, msgId, cost) => {
                   void handleUnlockStarPost(threadId, msgId, cost);
+                }}
+                onVoteChannelPoll={handleVoteChannelPoll}
+                onAddChannelReply={handleAddChannelReply}
+                onToggleChannelStarLike={handleToggleChannelStarLike}
+                onUpdateThreadSettings={handleUpdateThreadSettings}
+                onAddThreadTopic={handleAddThreadTopic}
+                onRemoveThreadTopic={handleRemoveThreadTopic}
+                onAddThreadModerator={handleAddThreadModerator}
+                onCopyThreadLink={handleCopyThreadLink}
+                onOpenDirectLink={handleOpenDirectLink}
+                onOpenNearbyRadar={() => {
+                  setExploreSubView('nearby');
+                  setActiveTab('explore');
                 }}
                 onOpenGiftModal={(targetName) => setGiftModalState({ open: true, targetName })}
                 onOpenCreateGroupOrChannel={() =>

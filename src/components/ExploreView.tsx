@@ -4,6 +4,8 @@ import type {
   ChatThread,
   DiscoverPerson,
   Identity,
+  NearbyPersonItem,
+  NearbyPrivacyState,
   PostItem,
   ReelItem,
   WeeklyChallengeItem,
@@ -12,6 +14,7 @@ import { Gift3DArtwork } from './Gift3DVisual';
 import {
   EyeIcon,
   HashtagIcon,
+  LocationPinIcon,
   MegaphoneIcon,
   PageFlagIcon,
   ReelsIcon,
@@ -20,6 +23,7 @@ import {
   UsersIcon,
   VerifiedBadge,
 } from './Icons';
+import { NearbyRadarView } from './NearbyRadarView';
 
 interface ExploreViewProps {
   query: string;
@@ -30,6 +34,16 @@ interface ExploreViewProps {
   threads: ChatThread[];
   people: DiscoverPerson[];
   challenges?: WeeklyChallengeItem[];
+  initialSubView?: 'search' | 'nearby';
+  myAvatar?: string;
+  myName?: string;
+  nearbyState?: NearbyPrivacyState;
+  nearbyPeople?: NearbyPersonItem[];
+  isLoadingGps?: boolean;
+  onUpdateNearbyState?: (patch: Partial<NearbyPrivacyState>) => void;
+  onRefreshGps?: () => void;
+  onToggleFollowNearby?: (personId: string) => void;
+  onMessageNearby?: (person: NearbyPersonItem) => void;
   onJoinChallenge?: (hashtag: string) => void;
   onToggleFollowPerson: (personId: string) => void;
   onOpenThread: (threadId: string) => void;
@@ -50,13 +64,30 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
   threads,
   people,
   challenges = [],
+  initialSubView = 'search',
+  myAvatar = '',
+  myName = '',
+  nearbyState,
+  nearbyPeople = [],
+  isLoadingGps = false,
+  onUpdateNearbyState,
+  onRefreshGps,
+  onToggleFollowNearby,
+  onMessageNearby,
   onJoinChallenge,
   onToggleFollowPerson,
   onOpenThread,
   onOpenProfileIdentity,
   onOpenReels,
 }) => {
+  const [subView, setSubView] = useState<'search' | 'nearby'>(initialSubView);
+  const [lastInitialSubView, setLastInitialSubView] = useState<'search' | 'nearby'>(initialSubView);
   const [filter, setFilter] = useState<ExploreFilter>('الكل');
+
+  if (initialSubView !== lastInitialSubView) {
+    setLastInitialSubView(initialSubView);
+    setSubView(initialSubView);
+  }
 
   const keywords = useMemo(() => {
     const normalized = query.trim().replace(/^#/, '').replace(/_/g, ' ').toLowerCase();
@@ -86,6 +117,43 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {/* Clean Mode Switch: Explore Search vs People Nearby Radar */}
+      {nearbyState && onUpdateNearbyState && (
+        <div className="explore-subview-bar">
+          <button
+            type="button"
+            className={`explore-subview-btn ${subView === 'search' ? 'is-active' : ''}`}
+            onClick={() => setSubView('search')}
+          >
+            <SearchIcon size={15} active={subView === 'search'} />
+            <span>استكشاف وبحث</span>
+          </button>
+          <button
+            type="button"
+            className={`explore-subview-btn ${subView === 'nearby' ? 'is-active' : ''}`}
+            onClick={() => setSubView('nearby')}
+          >
+            <LocationPinIcon size={15} active={subView === 'nearby'} />
+            <span>الأشخاص القريبون</span>
+            {nearbyState.discoverable && <span className="nearby-live-dot" />}
+          </button>
+        </div>
+      )}
+
+      {subView === 'nearby' && nearbyState && onUpdateNearbyState ? (
+        <NearbyRadarView
+          myAvatar={myAvatar}
+          myName={myName}
+          nearbyState={nearbyState}
+          nearbyPeople={nearbyPeople}
+          isLoadingGps={isLoadingGps}
+          onUpdateNearbyState={onUpdateNearbyState}
+          onRefreshGps={() => onRefreshGps?.()}
+          onToggleFollowNearby={(id) => onToggleFollowNearby?.(id)}
+          onMessageNearby={(p) => onMessageNearby?.(p)}
+        />
+      ) : (
+        <>
       {/* Unified Search Bar + Category Chips + Recent Searches */}
       <div className="metric-card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div className="header-search-box" style={{ maxWidth: '100%', height: 42 }}>
@@ -392,6 +460,8 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
             ))}
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

@@ -1,9 +1,23 @@
 import React, { useState } from 'react';
 import { MEDIA } from '../data/media';
 import type { Identity } from '../types/social';
-import { CloseIcon, PollIcon, UploadIcon } from './Icons';
+import { CloseIcon, LinkIcon, LockIcon, PollIcon, UploadIcon } from './Icons';
 
 export type CreateMode = 'post' | 'reel' | 'story' | 'page' | 'community';
+
+export interface CreateCommunityPayload {
+  kind: 'group' | 'channel';
+  title: string;
+  subtitle: string;
+  avatarUrl?: string;
+  handle?: string;
+  isPublic: boolean;
+  category: string;
+  requiresApproval: boolean;
+  allowComments: boolean;
+  contentProtection: boolean;
+  topics?: string[];
+}
 
 interface CreateModalProps {
   open: boolean;
@@ -20,9 +34,19 @@ interface CreateModalProps {
   onPublishReel: (payload: { title: string; caption: string; image: string; videoUrl?: string }) => void;
   onPublishStory: (payload: { caption: string; media: string }) => void;
   onCreatePage: (payload: { name: string; handle: string; category: string; bio: string }) => void;
-  onCreateCommunity: (payload: { kind: 'group' | 'channel'; title: string; subtitle: string }) => void;
+  onCreateCommunity: (payload: CreateCommunityPayload) => void;
   onUploadMedia?: (bucket: 'posts' | 'stories' | 'reels', file: File) => Promise<string | null>;
 }
+
+const COMMUNITY_CATEGORIES = [
+  'تقنية وأعمال',
+  'تصميم وإبداع',
+  'سياحة وتصوير',
+  'أخبار واقتصاد',
+  'تعليم وتطوير',
+  'رياضة وترفيه',
+  'عام',
+];
 
 const PHOTO_PRESETS = [
   { label: 'بدون صورة (منشور نصي فقط)', url: '' },
@@ -77,10 +101,18 @@ export const CreateModal: React.FC<CreateModalProps> = ({
   const [pageCategory, setPageCategory] = useState('علامة تجارية وأعمال');
   const [pageBio, setPageBio] = useState('');
 
-  // Community state
+  // Community state (v7 Telegram + Instagram hybrid)
   const [commKind, setCommKind] = useState<'group' | 'channel'>('channel');
   const [commTitle, setCommTitle] = useState('');
   const [commDesc, setCommDesc] = useState('');
+  const [commAvatar, setCommAvatar] = useState(MEDIA.postNile);
+  const [commIsPublic, setCommIsPublic] = useState(true);
+  const [commHandle, setCommHandle] = useState('');
+  const [commCategory, setCommCategory] = useState('تقنية وأعمال');
+  const [commApproval, setCommApproval] = useState(false);
+  const [commComments, setCommComments] = useState(true);
+  const [commProtection, setCommProtection] = useState(false);
+  const [commTopicsText, setCommTopicsText] = useState('عام, نقاش, فرص-عمل');
 
   if (!open) return null;
 
@@ -202,13 +234,42 @@ export const CreateModal: React.FC<CreateModalProps> = ({
   const submitCommunity = (e: React.FormEvent) => {
     e.preventDefault();
     if (!commTitle.trim()) return;
+    const cleanHandle = commHandle
+      .trim()
+      .toLowerCase()
+      .replace(/^@/, '')
+      .replace(/[^a-z0-9._]/g, '');
+    const parsedTopics =
+      commKind === 'group'
+        ? commTopicsText
+            .split(/[,،\n]/)
+            .map((t) => t.trim())
+            .filter(Boolean)
+            .map((t) => (t.startsWith('#') ? t.replace(/\s+/g, '-') : `#${t.replace(/\s+/g, '-')}`))
+        : undefined;
+
     onCreateCommunity({
       kind: commKind,
       title: commTitle.trim(),
-      subtitle: commDesc.trim() || (commKind === 'channel' ? 'قناة جديدة · 1 مشترك' : 'مجموعة جديدة · 1 عضو'),
+      subtitle:
+        commDesc.trim() ||
+        (commKind === 'channel'
+          ? `${commCategory} · قناة جديدة · 1 مشترك`
+          : `${commCategory} · مجموعة جديدة · 1 عضو`),
+      avatarUrl: commAvatar,
+      handle: commIsPublic ? cleanHandle || undefined : undefined,
+      isPublic: commIsPublic,
+      category: commCategory,
+      requiresApproval: commIsPublic ? false : commApproval,
+      allowComments: commComments,
+      contentProtection: commProtection,
+      topics: parsedTopics && parsedTopics.length > 0 ? Array.from(new Set(parsedTopics)) : undefined,
     });
     setCommTitle('');
     setCommDesc('');
+    setCommHandle('');
+    setCommProtection(false);
+    setCommApproval(false);
     onClose();
   };
 
@@ -560,16 +621,16 @@ export const CreateModal: React.FC<CreateModalProps> = ({
           )}
 
           {mode === 'community' && (
-            <form onSubmit={submitCommunity}>
-              <div className="form-field">
-                <label>النوع</label>
+            <form onSubmit={submitCommunity} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className="form-field" style={{ marginBottom: 0 }}>
+                <label>نوع المجتمع</label>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button
                     type="button"
                     className={`mood-chip ${commKind === 'channel' ? 'is-active' : ''}`}
                     onClick={() => setCommKind('channel')}
                   >
-                    قناة بث (عدد لا محدود)
+                    قناة بث (جمهور لا محدود)
                   </button>
                   <button
                     type="button"
@@ -580,29 +641,179 @@ export const CreateModal: React.FC<CreateModalProps> = ({
                   </button>
                 </div>
               </div>
-              <div className="form-field">
+
+              {/* Avatar Picker */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <img
+                  src={commAvatar}
+                  alt="صورة القناة"
+                  className="avatar-circle"
+                  width={54}
+                  height={54}
+                  style={{ width: 54, height: 54, border: '1px solid var(--border-hairline)' }}
+                />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1 }}>
+                  <label className="btn-secondary" style={{ cursor: 'pointer', fontSize: 12, width: 'fit-content' }}>
+                    <UploadIcon size={14} />
+                    <span>{isUploading ? 'جاري الرفع...' : 'رفع صورة القناة / المجموعة'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      hidden
+                      disabled={isUploading}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void handleUploadOrLocal('posts', f, setCommAvatar);
+                      }}
+                    />
+                  </label>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {[MEDIA.postNile, MEDIA.postDesk, MEDIA.postCoffee, MEDIA.reelRedsea].map((preset, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => setCommAvatar(preset)}
+                        style={{
+                          padding: 0,
+                          borderRadius: '50%',
+                          border: commAvatar === preset ? '2px solid var(--accent-blue)' : '1px solid var(--border-hairline)',
+                          overflow: 'hidden',
+                          width: 24,
+                          height: 24,
+                        }}
+                        aria-label={`صورة جاهزة ${i + 1}`}
+                      >
+                        <img src={preset} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="form-field" style={{ marginBottom: 0 }}>
                 <label>الاسم</label>
                 <input
                   type="text"
                   className="form-input"
-                  placeholder={commKind === 'channel' ? 'مثال: قناة أخبار الذكاء والأعمال' : 'مثال: جروب مصممي الواجهات'}
+                  placeholder={commKind === 'channel' ? 'مثال: قناة أخبار التقنية والأعمال' : 'مثال: مجتمع مصممي الواجهات'}
                   value={commTitle}
                   onChange={(e) => setCommTitle(e.target.value)}
                   required
                 />
               </div>
-              <div className="form-field">
-                <label>الوصف المختصر</label>
-                <input
-                  type="text"
-                  className="form-input"
-                  placeholder="توصيف سريع للأعضاء أو المشتركين..."
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <div className="form-field" style={{ marginBottom: 0 }}>
+                  <label>التصنيف</label>
+                  <select
+                    className="form-input"
+                    value={commCategory}
+                    onChange={(e) => setCommCategory(e.target.value)}
+                  >
+                    {COMMUNITY_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="form-field" style={{ marginBottom: 0 }}>
+                  <label>الخصوصية</label>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      type="button"
+                      className={`mood-chip ${commIsPublic ? 'is-active' : ''}`}
+                      style={{ flex: 1, justifyContent: 'center' }}
+                      onClick={() => setCommIsPublic(true)}
+                    >
+                      عامة
+                    </button>
+                    <button
+                      type="button"
+                      className={`mood-chip ${!commIsPublic ? 'is-active' : ''}`}
+                      style={{ flex: 1, justifyContent: 'center' }}
+                      onClick={() => setCommIsPublic(false)}
+                    >
+                      خاصة
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {commIsPublic ? (
+                <div className="form-field" style={{ marginBottom: 0 }}>
+                  <label>الرابط المباشر الدائم للقناة (Public Link)</label>
+                  <div className="community-link-input-wrap" dir="ltr">
+                    <LinkIcon size={14} />
+                    <span>egygram/#/c/</span>
+                    <input
+                      type="text"
+                      placeholder="cairo_tech"
+                      value={commHandle}
+                      onChange={(e) => setCommHandle(e.target.value.toLowerCase().replace(/[^a-z0-9._]/g, ''))}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="community-private-note">
+                  <LockIcon size={15} />
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: 12.5, fontWeight: 600 }}>سيتم توليد رابط دعوة سري قابل للتجديد</div>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, fontSize: 12, cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={commApproval}
+                        onChange={(e) => setCommApproval(e.target.checked)}
+                      />
+                      <span>طلب موافقة الإدارة قبل دخول العضو</span>
+                    </label>
+                  </div>
+                </div>
+              )}
+
+              <div className="form-field" style={{ marginBottom: 0 }}>
+                <label>الوصف</label>
+                <textarea
+                  rows={2}
+                  className="form-textarea"
+                  placeholder="وصف واضح لمحتوى القناة أو قواعد المجموعة..."
                   value={commDesc}
                   onChange={(e) => setCommDesc(e.target.value)}
                 />
               </div>
-              <button type="submit" className="btn-primary" style={{ width: '100%' }}>
-                إطلاق {commKind === 'channel' ? 'القناة' : 'المجموعة'} الآن
+
+              {commKind === 'group' && (
+                <div className="form-field" style={{ marginBottom: 0 }}>
+                  <label>مواضيع البداية (Topics مفصولة بفاصلة)</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    value={commTopicsText}
+                    onChange={(e) => setCommTopicsText(e.target.value)}
+                    placeholder="عام, تصميم, فرص-عمل"
+                  />
+                </div>
+              )}
+
+              <div className="community-launch-toggles">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={commComments}
+                    onChange={(e) => setCommComments(e.target.checked)}
+                  />
+                  <span>{commKind === 'channel' ? 'السماح بالردود المترابطة أسفل المنشورات' : 'السماح بردود الأعضاء'}</span>
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={commProtection}
+                    onChange={(e) => setCommProtection(e.target.checked)}
+                  />
+                  <span>حماية المحتوى (منع النسخ وإعادة التوجيه)</span>
+                </label>
+              </div>
+
+              <button type="submit" className="btn-primary" style={{ width: '100%' }} disabled={isUploading}>
+                إطلاق {commKind === 'channel' ? 'القناة' : 'المجموعة'} وحجز الرابط
               </button>
             </form>
           )}

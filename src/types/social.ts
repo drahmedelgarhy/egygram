@@ -209,6 +209,25 @@ export interface ReelItem {
 
 export type ThreadKind = 'direct' | 'group' | 'channel';
 
+export interface ChannelReply {
+  id: string;
+  authorName: string;
+  text: string;
+  time: string;
+}
+
+export interface ChannelPoll {
+  question: string;
+  options: { label: string; votes: number }[];
+  myVote?: number;
+}
+
+export interface ThreadModerator {
+  name: string;
+  handle: string;
+  role: 'owner' | 'admin' | 'moderator';
+}
+
 export interface ChatMessage {
   id: string;
   senderName: string;
@@ -219,6 +238,10 @@ export interface ChatMessage {
   topic?: string;
   views?: string;
   reactions?: { label: string; count: number; reacted?: boolean }[];
+  replies?: ChannelReply[];
+  poll?: ChannelPoll;
+  starLikes?: number;
+  starLikedByMe?: boolean;
   lockedStarsCost?: number;
   unlocked?: boolean;
   lockedPreviewText?: string;
@@ -232,6 +255,8 @@ export interface ChatMessage {
     ownerShareNote: string;
   };
 }
+
+export type SlowModeSeconds = 0 | 10 | 30 | 60 | 300;
 
 export interface ChatThread {
   id: string;
@@ -247,6 +272,48 @@ export interface ChatThread {
   ownerId?: string;
   canPost?: boolean;
   isMember?: boolean;
+  // v7 Telegram + Instagram Hybrid Channel/Group Settings
+  handle?: string;
+  isPublic?: boolean;
+  inviteCode?: string;
+  category?: string;
+  requiresApproval?: boolean;
+  allowComments?: boolean;
+  allowReactions?: boolean;
+  showAdminSignature?: boolean;
+  contentProtection?: boolean;
+  slowModeSec?: SlowModeSeconds;
+  starReactionsEnabled?: boolean;
+  memberCount?: number;
+  moderators?: ThreadModerator[];
+}
+
+export type NearbyRadiusMeters = 100 | 500 | 1000;
+
+export interface NearbyPersonItem {
+  id: string;
+  name: string;
+  handle: string;
+  avatar: string;
+  verified: boolean;
+  bio: string;
+  areaLabel: string;
+  distanceMeters: number;
+  distanceBucketM: 100 | 250 | 500 | 1000;
+  lastActiveLabel: string;
+  angleDeg: number;
+  following: boolean;
+  isCloud?: boolean;
+}
+
+export interface NearbyPrivacyState {
+  discoverable: boolean;
+  radiusM: NearbyRadiusMeters;
+  visibility: 'everyone' | 'followers_only';
+  durationHours: 1 | 3 | 0; // 0 = until manually turned off
+  areaLabel: string;
+  lat: number | null;
+  lng: number | null;
 }
 
 export interface GiftItem {

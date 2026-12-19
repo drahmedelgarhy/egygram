@@ -1,6 +1,26 @@
 import { MEDIA } from '../data/media';
 import { supabase } from '../lib/supabase';
-import type { ChatMessage, ChatThread, ThreadKind } from '../types/social';
+import type {
+  ChatMessage,
+  ChatThread,
+  SlowModeSeconds,
+  ThreadKind,
+} from '../types/social';
+
+interface ThreadV7Extras {
+  handle?: string | null;
+  is_public?: boolean | null;
+  invite_code?: string | null;
+  category?: string | null;
+  requires_approval?: boolean | null;
+  allow_comments?: boolean | null;
+  allow_reactions?: boolean | null;
+  show_admin_signature?: boolean | null;
+  content_protection?: boolean | null;
+  slow_mode_sec?: number | null;
+  star_reactions_enabled?: boolean | null;
+  member_count?: number | null;
+}
 
 const DEFAULT_CHANNEL_REACTIONS = ['إعجاب', 'مفيد', 'مميز'];
 
@@ -150,7 +170,8 @@ export async function fetchCloudThreads(viewerId?: string | null): Promise<ChatT
     messagesByThread.set(m.thread_id, list);
   }
 
-  return threadRows.map((t) => {
+  return threadRows.map((tRaw) => {
+    const t = tRaw as typeof tRaw & ThreadV7Extras;
     const kind = t.kind as ThreadKind;
     const role = roleByThread.get(t.id);
     const isOwner = Boolean(viewerId && t.owner_id === viewerId);
@@ -167,9 +188,9 @@ export async function fetchCloudThreads(viewerId?: string | null): Promise<ChatT
     const subtitle =
       t.description ||
       (kind === 'channel'
-        ? `قناة بث · ${t.member_count.toLocaleString('en-US')} مشترك`
+        ? `قناة بث · ${(t.member_count ?? 1).toLocaleString('en-US')} مشترك`
         : kind === 'group'
-          ? `مجموعة نقاش · ${t.member_count.toLocaleString('en-US')} عضو`
+          ? `مجموعة نقاش · ${(t.member_count ?? 1).toLocaleString('en-US')} عضو`
           : 'محادثة خاصة');
 
     return {
@@ -186,6 +207,20 @@ export async function fetchCloudThreads(viewerId?: string | null): Promise<ChatT
       ownerId: t.owner_id,
       canPost,
       isMember,
+      handle: t.handle || undefined,
+      isPublic: t.is_public ?? true,
+      inviteCode: t.invite_code || undefined,
+      category: t.category || 'عام',
+      requiresApproval: Boolean(t.requires_approval),
+      allowComments: t.allow_comments ?? true,
+      allowReactions: t.allow_reactions ?? true,
+      showAdminSignature: Boolean(t.show_admin_signature),
+      contentProtection: Boolean(t.content_protection),
+      slowModeSec: ([0, 10, 30, 60, 300].includes(t.slow_mode_sec ?? 0)
+        ? (t.slow_mode_sec ?? 0)
+        : 0) as SlowModeSeconds,
+      starReactionsEnabled: t.star_reactions_enabled ?? true,
+      memberCount: t.member_count ?? 1,
     };
   });
 }
@@ -197,8 +232,20 @@ export async function createCloudCommunity(payload: {
   title: string;
   subtitle: string;
   avatarUrl?: string;
+  handle?: string;
+  isPublic?: boolean;
+  category?: string;
+  requiresApproval?: boolean;
+  allowComments?: boolean;
+  contentProtection?: boolean;
+  topics?: string[];
 }): Promise<{ thread?: ChatThread; error?: string }> {
   if (!supabase) return { error: 'الربط السحابي غير مفعّل.' };
+
+  const cleanHandle = payload.handle
+    ? payload.handle.trim().toLowerCase().replace(/^@/, '').replace(/[^a-z0-9._]/g, '')
+    : '';
+  const inviteCode = `eg_${Math.random().toString(36).slice(2, 12)}`;
 
   const { data: threadRow, error: threadErr } = await supabase
     .from('threads')
@@ -217,10 +264,38 @@ export async function createCloudCommunity(payload: {
     return { error: threadErr?.message || 'تعذر إنشاء المجتمع على السيرفر.' };
   }
 
+  // Persist v7 channel/group settings via secure RPC
+  await supabase.rpc('update_thread_settings' as never, {
+    p_thread_id: threadRow.id,
+    p_category: payload.category || 'عام',
+    p_is_public: payload.isPublic ?? true,
+    p_handle: cleanHandle || null,
+    p_requires_approval: Boolean(payload.requiresApproval),
+    p_allow_comments: payload.allowComments ?? true,
+    p_content_protection: Boolean(payload.contentProtection),
+  } as never);
+
+  const customTopics =
+    payload.kind === 'group' && payload.topics && payload.topics.length > 0
+      ? payload.topics
+      : payload.kind === 'group'
+        ? ['#عام', '#أفكار']
+        : undefined;
+
+  if (customTopics) {
+    for (const tp of customTopics) {
+      if (tp === '#عام' || tp === '#أفكار') continue;
+      await supabase.rpc('add_thread_topic' as never, {
+        p_thread_id: threadRow.id,
+        p_slug: tp,
+      } as never);
+    }
+  }
+
   const welcomeBody =
     payload.kind === 'channel'
-      ? `مرحباً بكم في ${threadRow.title}! تم تفعيل عدّاد المشاهدات الفعلي ومشاركات النجوم.`
-      : `تم تأسيس مجموعة ${threadRow.title} بنجاح! ابدأ النقاش عبر المواضيع.`;
+      ? `مرحباً بكم في ${threadRow.title}! تم تفعيل الرابط المباشر والتفاعلات والمحتوى الحصري بالنجوم.`
+      : `تم تأسيس مجموعة ${threadRow.title} بنجاح! ابدأ النقاش عبر المواضيع المنظمة.`;
 
   const { data: welcomeMsg } = await supabase
     .from('messages')
@@ -247,6 +322,7 @@ export async function createCloudCommunity(payload: {
           payload.kind === 'channel'
             ? DEFAULT_CHANNEL_REACTIONS.map((label) => ({ label, count: 0, reacted: false }))
             : undefined,
+        replies: payload.kind === 'channel' ? [] : undefined,
         isCloud: true,
       }
     : undefined;
@@ -260,14 +336,82 @@ export async function createCloudCommunity(payload: {
       avatar: threadRow.avatar_url || payload.avatarUrl || MEDIA.postDesk,
       verified: threadRow.verified,
       unread: 0,
-      topics: payload.kind === 'group' ? ['#عام', '#أفكار'] : undefined,
+      topics: customTopics,
       messages: initialMsg ? [initialMsg] : [],
       isCloud: true,
       ownerId: threadRow.owner_id,
       canPost: true,
       isMember: true,
+      handle: cleanHandle || `ch_${threadRow.id.replace(/-/g, '').slice(0, 8)}`,
+      isPublic: payload.isPublic ?? true,
+      inviteCode,
+      category: payload.category || 'عام',
+      requiresApproval: Boolean(payload.requiresApproval),
+      allowComments: payload.allowComments ?? true,
+      allowReactions: true,
+      showAdminSignature: false,
+      contentProtection: Boolean(payload.contentProtection),
+      slowModeSec: 0,
+      starReactionsEnabled: true,
+      memberCount: 1,
     },
   };
+}
+
+export async function updateCloudThreadSettings(payload: {
+  threadId: string;
+  title?: string;
+  description?: string;
+  category?: string;
+  avatarUrl?: string;
+  isPublic?: boolean;
+  handle?: string;
+  requiresApproval?: boolean;
+  allowComments?: boolean;
+  allowReactions?: boolean;
+  showAdminSignature?: boolean;
+  contentProtection?: boolean;
+  slowModeSec?: SlowModeSeconds;
+  starReactionsEnabled?: boolean;
+  regenerateInvite?: boolean;
+}): Promise<{ ok: boolean; error?: string; handle?: string; inviteCode?: string }> {
+  if (!supabase) return { ok: false, error: 'الربط السحابي غير مفعّل.' };
+  const { data, error } = await supabase.rpc('update_thread_settings' as never, {
+    p_thread_id: payload.threadId,
+    p_title: payload.title ?? null,
+    p_description: payload.description ?? null,
+    p_category: payload.category ?? null,
+    p_avatar_url: payload.avatarUrl ?? null,
+    p_is_public: payload.isPublic ?? null,
+    p_handle: payload.handle ?? null,
+    p_requires_approval: payload.requiresApproval ?? null,
+    p_allow_comments: payload.allowComments ?? null,
+    p_allow_reactions: payload.allowReactions ?? null,
+    p_show_admin_signature: payload.showAdminSignature ?? null,
+    p_content_protection: payload.contentProtection ?? null,
+    p_slow_mode_sec: payload.slowModeSec ?? null,
+    p_star_reactions_enabled: payload.starReactionsEnabled ?? null,
+    p_regenerate_invite: Boolean(payload.regenerateInvite),
+  } as never);
+  if (error) return { ok: false, error: error.message };
+  const res = data as { ok?: boolean; error?: string; handle?: string; invite_code?: string } | null;
+  if (!res?.ok) return { ok: false, error: res?.error || 'تعذر حفظ الإعدادات' };
+  return { ok: true, handle: res.handle, inviteCode: res.invite_code };
+}
+
+export async function addCloudThreadTopic(
+  threadId: string,
+  slug: string
+): Promise<{ ok: boolean; slug?: string; error?: string }> {
+  if (!supabase) return { ok: false, error: 'الربط السحابي غير مفعّل.' };
+  const { data, error } = await supabase.rpc('add_thread_topic' as never, {
+    p_thread_id: threadId,
+    p_slug: slug,
+  } as never);
+  if (error) return { ok: false, error: error.message };
+  const res = data as { ok?: boolean; slug?: string; error?: string } | null;
+  if (!res?.ok) return { ok: false, error: res?.error || 'تعذر إضافة الموضوع' };
+  return { ok: true, slug: res.slug };
 }
 
 export async function startDirectChat(
