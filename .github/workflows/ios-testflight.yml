@@ -105,10 +105,11 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
         run: |
-          mkdir -p "$RUNNER_TEMP/asc_keys"
+          mkdir -p "$RUNNER_TEMP/asc_keys" "$HOME/.appstoreconnect/private_keys"
           KEY_PATH="$RUNNER_TEMP/asc_keys/AuthKey_${ASC_KEY_ID}.p8"
           echo "$ASC_KEY_P8_BASE64" | base64 --decode > "$KEY_PATH"
-          chmod 600 "$KEY_PATH"
+          cp "$KEY_PATH" "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          chmod 600 "$KEY_PATH" "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
           echo "ASC_KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
 
       - name: Archive Release iOS build
@@ -131,7 +132,22 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee "$RUNNER_TEMP/archive.log" | tail -n 160
 
-      - name: Export & Upload Signed IPA directly to Apple TestFlight
+      - name: Preserve App Entitlements (Sign in with Apple) for Cloud Signing
+        run: |
+          ENTITLEMENTS_FILE=$(find mobile/ios -maxdepth 3 -name "*.entitlements" | head -n 1)
+          APP_BUNDLE="$RUNNER_TEMP/Egygram.xcarchive/Products/Applications/Egygram.app"
+          if [ -z "$ENTITLEMENTS_FILE" ] || [ ! -f "$ENTITLEMENTS_FILE" ]; then
+            echo "ERROR: Entitlements file not found in mobile/ios"
+            exit 1
+          fi
+          echo "=== Source Entitlements ($ENTITLEMENTS_FILE) ==="
+          cat "$ENTITLEMENTS_FILE"
+          grep -q "com.apple.developer.applesignin" "$ENTITLEMENTS_FILE"
+          codesign --force --sign - --entitlements "$ENTITLEMENTS_FILE" "$APP_BUNDLE"
+          echo "=== Embedded Archive Entitlements ==="
+          codesign -d --entitlements :- "$APP_BUNDLE"
+
+      - name: Cloud-Sign IPA, Verify Entitlements & Upload to Apple TestFlight
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -145,7 +161,7 @@ jobs:
             <key>method</key>
             <string>app-store-connect</string>
             <key>destination</key>
-            <string>upload</string>
+            <string>export</string>
             <key>signingStyle</key>
             <string>automatic</string>
             <key>teamID</key>
@@ -160,13 +176,33 @@ jobs:
 
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/Egygram.xcarchive" \
+            -exportPath "$RUNNER_TEMP/ipa_export" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
             -allowProvisioningUpdates \
             -authenticationKeyPath "$ASC_KEY_PATH" \
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID"
 
+          IPA_PATH=$(ls "$RUNNER_TEMP/ipa_export"/*.ipa | head -n 1)
+          echo "Exported signed IPA: $IPA_PATH"
+
+          # Hard verification: guarantee Sign in with Apple entitlement is inside final Apple-signed IPA!
+          rm -rf "$RUNNER_TEMP/ipa_verify"
+          unzip -q "$IPA_PATH" -d "$RUNNER_TEMP/ipa_verify"
+          FINAL_APP=$(ls -d "$RUNNER_TEMP/ipa_verify/Payload"/*.app | head -n 1)
+          echo "=== Final Signed IPA Entitlements ==="
+          codesign -d --entitlements :- "$FINAL_APP" | tee "$RUNNER_TEMP/final_entitlements.plist"
+          grep -q "com.apple.developer.applesignin" "$RUNNER_TEMP/final_entitlements.plist"
+          echo "VERIFIED: com.apple.developer.applesignin is present in signed IPA!"
+
+          # Upload verified IPA directly to Apple TestFlight
+          xcrun altool --upload-app \
+            -f "$IPA_PATH" \
+            --type ios \
+            --apiKey "$ASC_KEY_ID" \
+            --apiIssuer "$ASC_ISSUER_ID"
+
       - name: Clean up temporary API key
         if: always()
         run: |
-          rm -rf "$RUNNER_TEMP/asc_keys"
+          rm -rf "$RUNNER_TEMP/asc_keys" "$HOME/.appstoreconnect/private_keys"

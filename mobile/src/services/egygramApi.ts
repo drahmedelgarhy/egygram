@@ -1,5 +1,9 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
+import * as Crypto from 'expo-crypto';
+import * as WebBrowser from 'expo-web-browser';
 import { supabase } from '../lib/supabase';
+
+WebBrowser.maybeCompleteAuthSession();
 
 export interface MobileIdentity {
   id: string;
@@ -195,10 +199,21 @@ export function formatTimeAgo(iso?: string | null): string {
 
 export function translateAuthError(message: string): string {
   const lower = message.toLowerCase();
-  if (lower.includes('invalid login credentials')) return 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
+  if (lower.includes('invalid login credentials')) {
+    return 'البريد الإلكتروني أو كلمة المرور غير صحيحة. إذا أنشأت حسابك عبر Google استخدم زر "المتابعة باستخدام Google" أو الدخول برمز البريد (OTP).';
+  }
   if (lower.includes('email not confirmed')) return 'يرجى تأكيد بريدك الإلكتروني أولاً.';
-  if (lower.includes('already registered')) return 'هذا البريد مسجّل بالفعل — سجّل الدخول أو استعد كلمة المرور.';
+  if (lower.includes('already registered')) return 'هذا البريد مسجّل بالفعل — سجّل الدخول أو استخدم الدخول برمز البريد.';
   if (lower.includes('password should be at least')) return 'كلمة المرور يجب أن تكون 6 أحرف على الأقل.';
+  if (lower.includes('phone provider') || lower.includes('sms') && lower.includes('not')) {
+    return 'تسجيل الدخول عبر رسائل SMS غير مفعّل بعد على السيرفر — يمكنك الدخول فوراً عبر Google أو Apple أو البريد الإلكتروني.';
+  }
+  if (lower.includes('otp') && (lower.includes('expired') || lower.includes('invalid'))) {
+    return 'رمز التحقق غير صحيح أو انتهت صلاحيته. اطلب رمزاً جديداً.';
+  }
+  if (lower.includes('rate limit') || lower.includes('security purposes')) {
+    return 'يرجى الانتظار دقيقة قبل إعادة المحاولة لحماية حسابك.';
+  }
   if (lower.includes('cannot_delete_sole_super_admin')) {
     return 'لا يمكن حذف حساب المدير العام الوحيد قبل تعيين مدير عام آخر.';
   }
@@ -249,11 +264,18 @@ export async function signUpWithEmail(payload: {
 
 export async function signInWithAppleNative(): Promise<{ error?: string }> {
   try {
+    const rawNonce = Crypto.randomUUID();
+    const hashedNonce = await Crypto.digestStringAsync(
+      Crypto.CryptoDigestAlgorithm.SHA256,
+      rawNonce
+    );
+
     const credential = await AppleAuthentication.signInAsync({
       requestedScopes: [
         AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
         AppleAuthentication.AppleAuthenticationScope.EMAIL,
       ],
+      nonce: hashedNonce,
     });
     if (!credential.identityToken) {
       return { error: 'تعذر الحصول على رمز التحقق من Apple.' };
@@ -261,6 +283,7 @@ export async function signInWithAppleNative(): Promise<{ error?: string }> {
     const { error } = await supabase.auth.signInWithIdToken({
       provider: 'apple',
       token: credential.identityToken,
+      nonce: rawNonce,
     });
     if (error) return { error: translateAuthError(error.message) };
 
@@ -280,8 +303,141 @@ export async function signInWithAppleNative(): Promise<{ error?: string }> {
     if (e?.code === 'ERR_REQUEST_CANCELED') {
       return { error: 'تم إلغاء تسجيل الدخول عبر Apple.' };
     }
+    if (e?.code === 'ERR_REQUEST_UNKNOWN' || (e?.message || '').toLowerCase().includes('unknown reason')) {
+      return {
+        error:
+          'تأكد من تسجيل دخولك بحساب iCloud في إعدادات الجهاز وتفعيل المصادقة الثنائية، أو جرّب المتابعة عبر Google.',
+      };
+    }
     return { error: e?.message || 'تعذر تسجيل الدخول عبر Apple.' };
   }
+}
+
+export async function signInWithGoogleNative(): Promise<{ error?: string }> {
+  try {
+    const redirectTo = 'egygram://auth/callback';
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo,
+        skipBrowserRedirect: true,
+        queryParams: {
+          prompt: 'select_account',
+          access_type: 'offline',
+        },
+      },
+    });
+    if (error || !data?.url) {
+      return { error: translateAuthError(error?.message || 'تعذر بدء تسجيل الدخول عبر Google.') };
+    }
+
+    const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+    if (result.type === 'cancel' || result.type === 'dismiss') {
+      return { error: 'تم إلغاء تسجيل الدخول عبر Google.' };
+    }
+    if (result.type !== 'success' || !result.url) {
+      return { error: 'لم تكتمل مصادقة Google. يرجى المحاولة مرة أخرى.' };
+    }
+
+    const callbackUrl = result.url;
+    const queryIdx = callbackUrl.indexOf('?');
+    const hashIdx = callbackUrl.indexOf('#');
+    const queryPart =
+      queryIdx !== -1
+        ? callbackUrl.slice(queryIdx + 1, hashIdx !== -1 && hashIdx > queryIdx ? hashIdx : undefined)
+        : '';
+    const hashPart = hashIdx !== -1 ? callbackUrl.slice(hashIdx + 1) : '';
+    const qParams = new URLSearchParams(queryPart);
+    const hParams = new URLSearchParams(hashPart);
+
+    const errDesc = qParams.get('error_description') || hParams.get('error_description');
+    if (errDesc) {
+      return { error: translateAuthError(decodeURIComponent(errDesc)) };
+    }
+
+    const code = qParams.get('code');
+    if (code) {
+      const { error: exErr } = await supabase.auth.exchangeCodeForSession(code);
+      if (exErr) return { error: translateAuthError(exErr.message) };
+      return {};
+    }
+
+    const accessToken = hParams.get('access_token');
+    const refreshToken = hParams.get('refresh_token');
+    if (accessToken && refreshToken) {
+      const { error: sesErr } = await supabase.auth.setSession({
+        access_token: accessToken,
+        refresh_token: refreshToken,
+      });
+      if (sesErr) return { error: translateAuthError(sesErr.message) };
+      return {};
+    }
+
+    return { error: 'تعذر إتمام جلسة Google. يرجى المحاولة مجدداً.' };
+  } catch (err: unknown) {
+    const e = err as { message?: string };
+    return { error: e?.message || 'تعذر الاتصال بخدمة Google.' };
+  }
+}
+
+export async function sendEmailOtpNative(email: string): Promise<{ error?: string }> {
+  const clean = email.trim().toLowerCase();
+  if (!clean || !clean.includes('@')) {
+    return { error: 'يرجى إدخال بريد إلكتروني صحيح.' };
+  }
+  const { error } = await supabase.auth.signInWithOtp({
+    email: clean,
+    options: {
+      shouldCreateUser: true,
+      emailRedirectTo: 'egygram://auth/callback',
+    },
+  });
+  return error ? { error: translateAuthError(error.message) } : {};
+}
+
+export async function verifyEmailOtpNative(
+  email: string,
+  code: string
+): Promise<{ error?: string }> {
+  const { error } = await supabase.auth.verifyOtp({
+    email: email.trim().toLowerCase(),
+    token: code.trim(),
+    type: 'email',
+  });
+  return error ? { error: translateAuthError(error.message) } : {};
+}
+
+export async function sendPasswordResetNative(email: string): Promise<{ error?: string }> {
+  const clean = email.trim().toLowerCase();
+  if (!clean || !clean.includes('@')) {
+    return { error: 'أدخل بريدك الإلكتروني أولاً لاستعادة كلمة المرور.' };
+  }
+  const { error } = await supabase.auth.resetPasswordForEmail(clean, {
+    redirectTo: 'https://egygram.com/',
+  });
+  return error ? { error: translateAuthError(error.message) } : {};
+}
+
+export async function sendPhoneOtpNative(e164Phone: string): Promise<{ error?: string }> {
+  const clean = e164Phone.replace(/[^\d+]/g, '');
+  if (!/^\+\d{9,15}$/.test(clean)) {
+    return { error: 'يرجى إدخال رقم هاتف صحيح مع رمز الدولة (مثال: +2010xxxxxxxx).' };
+  }
+  const { error } = await supabase.auth.signInWithOtp({ phone: clean });
+  return error ? { error: translateAuthError(error.message) } : {};
+}
+
+export async function verifyPhoneOtpNative(
+  e164Phone: string,
+  code: string
+): Promise<{ error?: string }> {
+  const clean = e164Phone.replace(/[^\d+]/g, '');
+  const { error } = await supabase.auth.verifyOtp({
+    phone: clean,
+    token: code.trim(),
+    type: 'sms',
+  });
+  return error ? { error: translateAuthError(error.message) } : {};
 }
 
 export async function deleteMyAccountNative(): Promise<{ error?: string }> {

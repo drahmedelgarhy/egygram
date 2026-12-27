@@ -234,3 +234,61 @@ export const SendIcon: React.FC<IconProps> = ({ size = 19, color = '#FFFFFF' }) 
     <Path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7Z" stroke={color} strokeWidth={2} strokeLinejoin="round" />
   </Svg>
 );
+
+export const GoogleGIcon: React.FC<{ size?: number }> = ({ size = 20 }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M21.805 10.023H12v4.194h5.615c-.242 1.356-1.01 2.504-2.15 3.273v2.719h3.48c2.037-1.875 3.211-4.636 3.211-7.925 0-.772-.07-1.515-.351-2.261Z"
+      fill="#4285F4"
+    />
+    <Path
+      d="M12 22c2.916 0 5.36-.967 7.147-2.617l-3.48-2.719c-.967.648-2.204 1.031-3.667 1.031-2.82 0-5.208-1.904-6.062-4.462H2.345v2.805A10.793 10.793 0 0 0 12 22Z"
+      fill="#34A853"
+    />
+    <Path
+      d="M5.938 13.233a6.487 6.487 0 0 1 0-4.132V6.296H2.345a10.798 10.798 0 0 0 0 9.742l3.593-2.805Z"
+      fill="#FBBC05"
+    />
+    <Path
+      d="M12 4.639c1.586 0 3.01.545 4.131 1.616l3.099-3.099C17.353 1.404 14.909.333 12 .333A10.793 10.793 0 0 0 2.345 6.296l3.593 2.805C6.792 6.543 9.18 4.639 12 4.639Z"
+      fill="#EA4335"
+    />
+  </Svg>
+);
+
+export const PhoneIcon: React.FC<IconProps> = ({ size = 19, color = '#050505' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Rect x="6" y="2.5" width="12" height="19" rx="3" stroke={color} strokeWidth={1.85} />
+    <Path d="M10.5 18h3" stroke={color} strokeWidth={1.85} strokeLinecap="round" />
+  </Svg>
+);
+
+export const MailIcon: React.FC<IconProps> = ({ size = 19, color = '#050505' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Rect x="3" y="5" width="18" height="14" rx="3" stroke={color} strokeWidth={1.8} />
+    <Path d="M4.5 7l7.5 5.5L19.5 7" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+  </Svg>
+);
+
+export const EyeIcon: React.FC<IconProps & { off?: boolean }> = ({
+  size = 19,
+  color = '#65676B',
+  off,
+}) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z"
+      stroke={color}
+      strokeWidth={1.75}
+      strokeLinejoin="round"
+    />
+    <Circle cx="12" cy="12" r="2.8" stroke={color} strokeWidth={1.75} />
+    {off ? <Path d="M4 4l16 16" stroke={color} strokeWidth={1.85} strokeLinecap="round" /> : null}
+  </Svg>
+);
+
+export const ChevronBackIcon: React.FC<IconProps> = ({ size = 20, color = '#050505' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path d="M9.5 6l6 6-6 6" stroke={color} strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round" />
+  </Svg>
+);
