@@ -538,7 +538,7 @@ export function App() {
 
   // Phase 4: Load live ranked feed posts from Supabase
   useEffect(() => {
-    if (!isSupabaseConfigured) return;
+    if (!isSupabaseConfigured || (!isDemoMode && !cloudUserId)) return;
     let active = true;
 
     void fetchRankedPostsPage({ mood: feedMood, limit: 10 }).then((res) => {
@@ -562,7 +562,7 @@ export function App() {
 
   // Phase 4: Load live 24h stories, reels & discover people
   useEffect(() => {
-    if (!isSupabaseConfigured) return;
+    if (!isSupabaseConfigured || (!isDemoMode && !cloudUserId)) return;
     let active = true;
 
     void Promise.all([
@@ -629,7 +629,7 @@ export function App() {
 
   // Phase 6: Load Gift Catalog, Campaigns, Owned Gifts, Payouts & Payment Orders
   useEffect(() => {
-    if (!isSupabaseConfigured) return;
+    if (!isSupabaseConfigured || (!isDemoMode && !cloudUserId)) return;
     let active = true;
 
     void fetchCloudFinanceData(cloudUserId).then((fin) => {
