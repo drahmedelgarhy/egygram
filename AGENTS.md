@@ -1,85 +1,73 @@
-# Egygram (`إيجي غرام`) — Engineering & Brand Continuity Rules (`AGENTS.md`)
+# Egygram (`إيجي غرام`) — Engineering, Brand & Security Rules (`AGENTS.md`)
 
-> Automatically loaded by **Antigravity Desktop** when opening the `egygram/` workspace. Treat this document as the single source of truth for design invariants, brand assets, codebase structure, and Phase 3–7 execution.
+> Automatically loaded by **Antigravity Desktop** when opening the `egygram/` workspace. Treat this document as the single source of truth for design invariants, confidentiality rules, live `v7` architecture, and the final **`v8` Production Launch Checklist**.
 
-## 1. Project Identity & Live References
+## 1. Project Identity & Live Cloud Infrastructure (`v7`)
 - **Platform Name:** `Egygram` / `إيجي غرام`
-- **GitHub Repository:** `https://github.com/drahmedelgarhy/egygram`
-- **Live Preview (GitHub Pages):** `https://drahmedelgarhy.github.io/egygram/`
-- **Tech Stack (Current Frontend):** React `19.3.1`, TypeScript `~7.0.2` (`verbatimModuleSyntax: true`), Vite `8.4.x`, pure Vanilla CSS design system (`src/styles/tokens.css`, `layout.css`, `components.css`), `oxlint` for linting.
+- **GitHub Repository:** `https://github.com/drahmedelgarhy/egygram` (branch `main` at `v7` commit `fc8cb5c`)
+- **Current Preview URL (GitHub Pages):** `https://drahmedelgarhy.github.io/egygram/`
+- **Supabase Cloud Project:** `sfuqwgaholbywnbhfggv` (PostgreSQL 17, `eu-central-1`, `33/33` RLS-protected tables)
+- **Firebase Auth Project:** `egygram-78eab` (Email/Password, Google Sign-In, Phone OTP → bridged to Supabase via `supabase/functions/firebase-auth-bridge`)
+- **Founder Email:** `ahmed.elgarhy10@gmail.com`
+- **Tech Stack:** React `19.3.1`, TypeScript `~7.0.2` (`verbatimModuleSyntax: true`), Vite `8.4.x`, `@supabase/supabase-js` `^2.120.0`, `firebase` `^13.5.1`, Vanilla CSS design system, `oxlint` (`0` warnings / `0` errors).
 
 ---
 
-## 2. Locked Official Brand Identity (DO NOT ALTER WITHOUT USER APPROVAL)
-The founder explicitly reviewed and approved two inseparable brand elements:
-1. **App Icon (`الموشور الضوئي العائم` / Floating Prism Pyramid):** `src/assets/brand/pyramid-icon.jpg` (brushed silver-titanium metallic frame, deep royal sapphire crystal facets `#0B224E`–`#2B72D6`, warm solar amber-gold `#FFB84D` + electric ice-cyan `#5CE1FF` floating optical core).
-2. **Custom Wordmark (`egygram` Continuous-Wave Lettering):**
-   - Light Mode (`#FFFFFF`/`#FAFAFA`): `src/assets/brand/wordmark-light.png` (transparent-alpha deep royal sapphire with titanium highlight bevels and cyan-amber central `y` wave).
-   - Dark Mode (`#000000`/`#121212`): `src/assets/brand/wordmark-dark.png` (transparent-alpha translucent sapphire crystal with crisp silver-titanium bevels and cyan-amber glowing `y` wave).
-   - Theme-adaptive React components: `src/components/BrandLogo.tsx` (`EgygramMark`, `EgygramWordmark`, `EgygramLockup`) and `src/components/BrandIdentityModal.tsx`.
-- **Forbidden:** Never revert to generic fonts, hand-coded SVG stick-letters, or AI purple gradients for the logo/wordmark. Never include old rejected logo candidates.
+## 2. Locked Official Brand & `v7` UI Invariants (DO NOT REGRESS)
+1. **Official Pyramid Icon & Calm Matte Dark Wordmark (`src/components/BrandLogo.tsx`):**
+   - App Icon (`الموشور الضوئي العائم`): `src/assets/brand/pyramid-icon.jpg`
+   - Wordmark (`egygram` continuous-wave lettering): `src/assets/brand/wordmark-light.png` (Light Mode) rendered with calm matte invert filter (`brightness(0) invert(0.95)`) in Dark Mode so it stays ultra-refined over OLED `#000000`/`#121212`.
+   - Never revert to generic fonts, hand-coded SVG stick-letters, or AI purple gradients.
+2. **Global Monochrome UI & Typography (`src/styles/tokens.css`):**
+   - Light Mode: `--bg-page: #FAFAFA`, `--bg-surface: #FFFFFF`, `--bg-elevated: #F0F2F5`, hairlines `#DBDBDB`.
+   - Dark Mode (True OLED): `--bg-page: #000000`, `--bg-surface: #121212`, `--bg-elevated: #1E1E1E`, hairlines `#262626`.
+   - **Theme toggle lives ONLY inside Settings** (never re-add a public studio/theme bar on production builds; studio bar only renders when `VITE_SHOW_DEVICE_SIM === 'true'` or `?studio=1`).
+   - **Native Meta/Threads Typography Stack:** `'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, 'Noto Sans Arabic', Roboto, Helvetica, Arial, sans-serif`, `15px` post body (`1.4667` line-height), Regular (`400`) default → Bold (`700`) active/selected emphasis, `.tabular-nums` for counters.
+   - Zero AI clichés / zero purple UI / crisp SVG icons in `src/components/Icons.tsx`.
+3. **Strict Confidentiality of Internal AdTech / Anti-Bot Mechanics:**
+   - **NEVER expose "Anti-Bot" copy or public ad-earnings/CPM split percentages inside public user Feed/Explore/Reels/Marketing screens.** The confidential micro-economy (`5%` CPM engine & creator/viewer accounting) is enforced strictly server-side and viewed exclusively by admins inside `#/admin` (`AdminDashboardView.tsx`) and authenticated owner views.
+4. **RTL & BiDi Safety:**
+   - Root runs `dir="rtl" lang="ar"`. Isolate all LTR tokens (`@handle`, URLs, domains, `$14.80`, `+$0.05`) inside `<span dir="ltr" style={{ unicodeBidi: 'isolate' }}>`.
+   - Keep `overflow-x: clip` (never `overflow-x: hidden`) on `html, body` so `position: sticky` works reliably.
+5. **Security & Code Hygiene:**
+   - Always use `import type` (`verbatimModuleSyntax`). Never call `setState` synchronously inside `useEffect`.
+   - Never leak `service_role` keys or payment secrets to client code. All financial & role mutations happen through `SECURITY DEFINER` RPCs / Edge Functions with strict `auth.uid()` checks and `SET search_path = public`.
+   - Sanitize external URLs via `src/lib/security.ts` (`sanitizeExternalUrl`). Never cache `supabase.co` or financial requests inside `public/sw.js`.
+   - Always read `docs/SECURITY_AUDIT_REPORT.md` before changing any migration, RLS policy, or Edge Function.
 
 ---
 
-## 3. Core UI, Typography & Engineering Invariants
-1. **UI Architecture (Instagram Cleanliness):**
-   - Instagram-inspired sidebar navigation, sticky search header, Story rings tray, 3-column media Explore/Profile grids, vertical `9:16` Reels player, and DM/Community split layout.
-   - **Strict Monochrome Surfaces:**
-     - Light Mode: `--bg-page: #FAFAFA`, `--bg-surface: #FFFFFF`, `--bg-elevated: #F0F2F5`, hairline borders `#DBDBDB`.
-     - Dark Mode (True OLED): `--bg-page: #000000`, `--bg-surface: #121212`, `--bg-elevated: #1E1E1E`, hairline borders `#262626`.
-   - **Zero AI Clichés:** Never use purple/violet UI gradients, neon glowing "AI" tropes, or emoji icons (`🚀`, `🔥`, etc.) inside UI chrome—use crisp SVG icons in `src/components/Icons.tsx`.
-2. **Typography (100% Facebook System Stack):**
-   - `--font-fb: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Noto Sans Arabic', Roboto, Helvetica, Arial, sans-serif;`
-   - Post copy uses `font-size: 15px` (`--text-post`) and `line-height: 1.4667` (`--lh-post`), names use `font-weight: 600`, metrics use `.tabular-nums`.
-3. **RTL & Bidi Integrity:**
-   - The app runs in `dir="rtl" lang="ar"`.
-   - Every LTR token inside Arabic text (`@handle`, domain names, email addresses, USD amounts `$14.80`, `+$0.05`) **must** be wrapped in `<span dir="ltr" style={{ unicodeBidi: 'isolate' }}>...</span>` (or input with explicit `dir="ltr"` wrapper) to avoid BiDi symbol flipping.
-   - Note: `html, body` uses `overflow-x: clip` (never `overflow-x: hidden`, which breaks `position: sticky`).
-4. **TypeScript & Code Quality:**
-   - `tsconfig.app.json` enforces `verbatimModuleSyntax` (`import type` required for types).
-   - Never call `setState` synchronously inside `useEffect` (use `key` remounting or render-time derived patterns to keep `oxlint` at `0` warnings and `0` errors).
-   - Vite `?inline` asset imports ensure zero broken relative paths across GitHub Pages subpaths (`base: './'` in `vite.config.ts`).
+## 3. Complete `v7` File Map (Already Built & Deployed)
+- **Database (`supabase/migrations/001` → `017`):**
+  - `001`–`003`: Core profiles, pages, page_members, follows, storage buckets, RLS hardening.
+  - `004`–`005`: Posts, stories (24h), reels, nested comments, ranked feed RPC.
+  - `006`–`007`: Realtime threads, topics, broadcast channels, atomic Star unlocks.
+  - `008`–`009`: Double-entry financial ledger, AdTech campaigns, PayPal/Kashier orders, gifts, KYC payouts.
+  - `010`–`012`: Admin Console v2 RPCs, IDOR hardening, field-protection triggers, treasury lock, `anon` execution revocations.
+  - `013`: `v3` profile cover/social redesign, smart ads, leads, confidential `5%` CPM micro-economy & `platform_settings`.
+  - `014`: `v4` retention super-features (carousel, polls, repost/quote, read mode, collections, 24h notes, streaks/badges, page shops, weekly challenges).
+  - `015`–`016`: `v5`/`v6` 16 studio-grade native multi-frame 3D animated APNG gifts (`5–1000 ★`).
+  - `017`: `v7` hybrid Telegram/IG channels with direct links & settings + privacy-first People Nearby radar (`100m/500m/1km`).
+- **Edge Functions (`supabase/functions/`):**
+  - `firebase-auth-bridge/index.ts` (verifies Firebase ID token → provisions/signs in Supabase session)
+  - `payment-checkout/index.ts` (PayPal USD & Kashier EGP order creation, rate limit, return-URL whitelist)
+  - `payment-webhook/index.ts` (PayPal capture verification + Kashier timing-safe `HMAC-SHA256` signature check)
+- **Frontend (`src/`):**
+  - `App.tsx`, `lib/supabase.ts`, `lib/firebase.ts`, `lib/security.ts`, `types/database.ts`, `types/social.ts`
+  - `services/`: `adminService.ts`, `authService.ts`, `chatService.ts`, `contentService.ts`, `financeService.ts`, `firebaseAuthService.ts`, `identityService.ts`, `nearbyService.ts`, `retentionService.ts`, `storageService.ts`
+  - `components/`: `AdminDashboardView.tsx` (10-module `/admin`), `AdsManagerView.tsx` (6-goal smart ads), `AuthScreen.tsx`, `BrandIdentityModal.tsx`, `BrandLogo.tsx`, `ChannelSettingsDrawer.tsx`, `CreateModal.tsx`, `ExploreView.tsx`, `FeedView.tsx`, `Gift3DVisual.tsx`, `GiftBurstOverlay.tsx`, `GiftModal.tsx`, `Icons.tsx`, `MessagesView.tsx`, `NearbyRadarView.tsx`, `NotificationsView.tsx`, `ProfileView.tsx`, `ReelsView.tsx`, `SettingsView.tsx`, `StoryViewerModal.tsx`, `WalletAdsView.tsx`
+- **Gifts (`public/gifts/*.png`):** 16 animated 3D APNG gifts (`~13.5 MB` total — optimize & lazy-load before launch!).
+- **CI/CD & Hosting:** `.github/workflows/ci-deploy.yml`, `vite.config.ts` (production CSP injection + vendor chunk splitting), `public/manifest.webmanifest`, `public/sw.js`, `firebase.json`, `.firebaserc`, `firestore.rules`.
 
 ---
 
-## 4. Product Feature Architecture (Super-App Pillars)
-1. **Facebook-Style Personal Account ↔ Pages:**
-   - Any personal user can create multiple official Pages (`Pages`), switch identities instantly in the sidebar/profile, and assign real team roles (`owner`, `admin`, `editor`, `advertiser`).
-2. **Instagram Feeds, Stories & Vertical Reels:**
-   - Photo/text feeds with Mood filters, 24h Stories, and interactive `9:16` video/Ken Burns Reels with audio controls, scrubber, auto-subtitles, comments drawer, and sponsored reel rewards.
-3. **Telegram-Grade DMs, Topic Groups & Broadcast Channels:**
-   - Split folder tabs (`الكل`, `المحادثات`, `المجموعات`, `القنوات`), Group chat **Topics** (`#عام`, `#تصميم-الواجهات`, `#إعلانات-ونمو`), Broadcast channels with view counters, quick reactions, channel ads, and **Pay-to-Unlock Star Posts** (`★`).
-4. **Tri-Party AdTech Revenue Sharing & Stars Economy (Platform Heart):**
-   - Every verified human ad impression/view automatically splits revenue across three parties inside a double-entry ledger:
-     - **50%–55%** → Content Creator / Page / Broadcast Channel Owner
-     - **15%** → Verified Human Viewer (protected by **Anti-Bot Proof-of-Attention** verification)
-     - **30%–35%** → Platform Revenue
-   - Viewers earn USD cash balances and receive a **`+20%` bonus** when converting browsing rewards into **Egygram Stars (`★`)**.
-   - Users purchase Stars and send limited-edition collectible gifts (`نجمة النيل الذهبية`, `تاج الرواد`, `ماسة النخبة`) showcased on Profiles, Posts, Reels, and Channels.
+## 4. Remaining Work Before Public Launch
+See **`docs/PRODUCTION_LAUNCH_CHECKLIST.md`** for the complete step-by-step `v8` launch plan:
+1. Legal & compliance pages (`/privacy`, `/terms`, `/refund-policy`, `/contact`) + permanent `delete_my_account` RPC & UI in `SettingsView.tsx`.
+2. Production Clean Mode (stop injecting `INITIAL_*` mock fallback rows into live authenticated feeds unless `?demo=1`).
+3. Mobile performance optimization (compress/lazy-load the `13.5 MB` `public/gifts/*.png` APNGs) + dynamic `usd_to_egp_rate` in `payment-checkout`.
+4. Custom domain cutover (`public/CNAME`, `base: '/'`, `ALLOWED_RETURN_ORIGINS`, Firebase `Authorized Domains`, Supabase `Site URL` & `Redirect URLs`, Cloudflare WAF/SSL).
+5. Live payment gateway activation (`PAYPAL_*` Live + `KASHIER_*` Live + webhook registration).
+6. Operational hardening (Custom SMTP via Resend/SES, Firebase SMS budget/region cap, Supabase `Pro` upgrade + Cloudflare R2/CDN for Reels, Founder Super Admin bootstrap at `#/admin`).
 
----
-
-## 5. Current Completed Codebase (Phases 1 & 2 Complete)
-All frontend screens, responsive mobile simulator (`390px`), Light/Dark OLED themes, and `localStorage` persistence (`egygram_phase2_state_v1`) are live and verified:
-- `src/App.tsx`: Root application shell, navigation state, theme/device toggles, global search popover, all state handlers.
-- `src/types/social.ts`: Complete domain types (`Identity`, `PostItem`, `ReelItem`, `StoryItem`, `ChatThread`, `NotificationItem`, `PageMember`, `AdCampaign`, `UserSettings`, `LedgerEntry`, `GiftItem`).
-- `src/data/mockData.ts` & `src/data/media.ts`: Seed data + Vite-inlined generated photography assets.
-- `src/components/`:
-  - `BrandLogo.tsx`, `BrandIdentityModal.tsx`, `Icons.tsx`
-  - `AuthScreen.tsx` (Login, Signup with real-time `@username` check, Forgot Password + OTP recovery)
-  - `FeedView.tsx`, `ExploreView.tsx` (Unified Search + 6 Category Filters + Hashtags), `ReelsView.tsx` (Video/Ken Burns, Web Audio toggle, Scrubber, Comments drawer)
-  - `MessagesView.tsx` (DMs + Telegram Topic Groups + Broadcast Channels + Star-Locked Posts)
-  - `NotificationsView.tsx`, `AdsManagerView.tsx` (Campaign Builder + Tri-Party Calculator + Live Feed Preview), `WalletAdsView.tsx`
-  - `ProfileView.tsx`, `SettingsView.tsx` (Identity Edit, Page Team Roles, Privacy/2FA Toggles)
-  - `CreateModal.tsx` (Post, Reel video/image upload, Story upload, Page, Group/Channel), `GiftModal.tsx`, `StoryViewerModal.tsx`
-
----
-
-## 6. Next Engineering Phases (Read `docs/ARCHITECTURE_AND_ROADMAP.md` for Full Specs)
-- **Phase 3 (Immediate Next):** Real Backend, PostgreSQL/Supabase Database, Auth, Personal-to-Page RLS & Cloud Media Storage.
-- **Phase 4:** Live Social Graph, Feed Ranking Algorithm, Stories Expiry (24h), Nested Comments.
-- **Phase 5:** Real-Time WebSockets Chat, Group Topic Moderation & Channel Broadcast Subscriptions.
-- **Phase 6:** Double-Entry Financial Ledger, Server-Side Anti-Bot Ad Verification (`50-55% / 15% / 30-35%`), Payment Gateways (`Stripe` + `Paymob/Fawry`) & KYC Payouts.
-- **Phase 7:** Super Admin Moderation & Ad Approval Dashboard, PWA / Native App packaging, Security hardening & Domain Launch.
-
-Before modifying files, always run `npm run lint && npm run build` to verify clean baselines.
+Always run `npm run lint && npm run build` before committing changes.
