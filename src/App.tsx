@@ -601,9 +601,9 @@ export function App() {
     };
   }, [cloudUserId, isDemoMode]);
 
-  // Phase 5: Load cloud threads (DMs, Topic Groups & Broadcast Channels)
+  // Phase 5: Load cloud threads (DMs, Topic Groups & Broadcast Channels — authenticated only)
   useEffect(() => {
-    if (!isSupabaseConfigured) return;
+    if (!isSupabaseConfigured || !cloudUserId) return;
     let active = true;
 
     void fetchCloudThreads(cloudUserId).then((cloudThreads) => {
