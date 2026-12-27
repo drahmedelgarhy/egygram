@@ -10,26 +10,28 @@ const corsHeaders = {
   "Cache-Control": "no-store",
 };
 
+interface IapCatalogSpec {
+  purpose: "stars_topup" | "ad_credit";
+  amountCents: number;
+  starsAmount: number;
+}
+
+const MOBILE_IAP_SKUS: Record<string, IapCatalogSpec> = {
+  "com.egygram.stars.250": { purpose: "stars_topup", amountCents: 499, starsAmount: 250 },
+  "com.egygram.stars.1000": { purpose: "stars_topup", amountCents: 1799, starsAmount: 1000 },
+  "com.egygram.stars.2500": { purpose: "stars_topup", amountCents: 3999, starsAmount: 2500 },
+  "com.egygram.promote.5": { purpose: "ad_credit", amountCents: 499, starsAmount: 0 },
+  "com.egygram.promote.10": { purpose: "ad_credit", amountCents: 999, starsAmount: 0 },
+  "com.egygram.promote.25": { purpose: "ad_credit", amountCents: 2499, starsAmount: 0 },
+  "com.egygram.promote.50": { purpose: "ad_credit", amountCents: 4999, starsAmount: 0 },
+  "com.egygram.promote.100": { purpose: "ad_credit", amountCents: 9999, starsAmount: 0 },
+};
+
 function jsonResponse(body: Record<string, unknown>, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
-}
-
-async function computeHmacSha256Hex(secret: string, message: string): Promise<string> {
-  const encoder = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
-  const sig = await crypto.subtle.sign("HMAC", key, encoder.encode(message));
-  return Array.from(new Uint8Array(sig))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
 }
 
 function timingSafeEqual(a: string, b: string): boolean {
@@ -39,26 +41,6 @@ function timingSafeEqual(a: string, b: string): boolean {
     diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   }
   return diff === 0;
-}
-
-async function getPayPalAccessToken(
-  baseUrl: string,
-  clientId: string,
-  clientSecret: string
-): Promise<string> {
-  const credentials = btoa(clientId + ":" + clientSecret);
-  const res = await fetch(baseUrl + "/v1/oauth2/token", {
-    method: "POST",
-    headers: {
-      Authorization: "Basic " + credentials,
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body: "grant_type=client_credentials",
-  });
-  if (!res.ok) throw new Error("PayPal auth failed (" + res.status + ")");
-  const data = (await res.json()) as { access_token?: string };
-  if (!data.access_token) throw new Error("Missing PayPal access_token");
-  return data.access_token;
 }
 
 Deno.serve(async (req: Request) => {
@@ -71,184 +53,136 @@ Deno.serve(async (req: Request) => {
 
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
-    const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY") || "";
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
     const adminClient = createClient(supabaseUrl, serviceRoleKey);
 
     const url = new URL(req.url);
-    const provider = url.searchParams.get("provider") || "paypal";
-    const action = url.searchParams.get("action") || "";
+    const provider = url.searchParams.get("provider") || "revenuecat";
 
-    // 1. PayPal Capture Flow (authenticated user returning from PayPal checkout)
-    if (provider === "paypal" && action === "capture") {
+    // Official Mobile Store IAP Webhook (Apple App Store & Google Play via RevenueCat)
+    if (provider === "revenuecat" || provider === "apple_iap" || provider === "google_play") {
+      const expectedSecret = Deno.env.get("REVENUECAT_WEBHOOK_SECRET")?.trim() || "";
+      if (!expectedSecret) {
+        return jsonResponse(
+          { ok: false, error: "REVENUECAT_WEBHOOK_SECRET is not configured" },
+          503
+        );
+      }
+
       const authHeader = req.headers.get("Authorization") || "";
-      const userClient = createClient(supabaseUrl, supabaseAnonKey, {
-        global: { headers: { Authorization: authHeader } },
-      });
-      const {
-        data: { user },
-        error: authErr,
-      } = await userClient.auth.getUser();
-
-      if (authErr || !user) {
-        return jsonResponse({ ok: false, error: "Authentication required" }, 401);
+      const token = authHeader.replace(/^Bearer\s+/i, "").trim();
+      if (!token || !timingSafeEqual(token, expectedSecret)) {
+        return jsonResponse({ ok: false, error: "Unauthorized webhook signature" }, 401);
       }
 
-      const body = (await req.json()) as { orderId?: string; paypalOrderId?: string };
-      if (!body.orderId || !body.paypalOrderId) {
-        return jsonResponse({ ok: false, error: "Missing orderId or paypalOrderId" }, 400);
-      }
-
-      const { data: orderRow } = await adminClient
-        .from("payment_orders")
-        .select("*")
-        .eq("id", body.orderId)
-        .eq("user_id", user.id)
-        .maybeSingle();
-
-      if (!orderRow) {
-        return jsonResponse({ ok: false, error: "Order not found" }, 404);
-      }
-      if (orderRow.provider !== "paypal") {
-        return jsonResponse({ ok: false, error: "Order provider mismatch" }, 400);
-      }
-      if (orderRow.status !== "pending") {
-        return jsonResponse({ ok: false, error: "Order is not pending" }, 409);
-      }
-      if (!orderRow.provider_order_id || orderRow.provider_order_id !== body.paypalOrderId) {
-        return jsonResponse({ ok: false, error: "PayPal order token mismatch" }, 409);
-      }
-
-      const clientId = Deno.env.get("PAYPAL_CLIENT_ID")?.trim() || "";
-      const clientSecret = Deno.env.get("PAYPAL_CLIENT_SECRET")?.trim() || "";
-      if (!clientId || !clientSecret) {
-        return jsonResponse({ ok: false, error: "PayPal credentials not configured" }, 503);
-      }
-
-      const paypalEnv = Deno.env.get("PAYPAL_ENV") === "live" ? "live" : "sandbox";
-      const baseUrl =
-        paypalEnv === "live"
-          ? "https://api-m.paypal.com"
-          : "https://api-m.sandbox.paypal.com";
-
-      const token = await getPayPalAccessToken(baseUrl, clientId, clientSecret);
-      const captureRes = await fetch(
-        baseUrl + "/v2/checkout/orders/" + encodeURIComponent(body.paypalOrderId) + "/capture",
-        {
-          method: "POST",
-          headers: {
-            Authorization: "Bearer " + token,
-            "Content-Type": "application/json",
-          },
-        }
-      );
-
-      const captureJson = (await captureRes.json()) as {
-        status?: string;
-        purchase_units?: {
-          payments?: {
-            captures?: { amount?: { currency_code?: string; value?: string } }[];
-          };
-        }[];
-      };
-      if (!captureRes.ok || captureJson.status !== "COMPLETED") {
-        return jsonResponse({ ok: false, error: "PayPal capture not completed" }, 402);
-      }
-
-      const capturedAmt = captureJson.purchase_units?.[0]?.payments?.captures?.[0]?.amount;
-      const capturedCents = Math.round(Number(capturedAmt?.value || 0) * 100);
-      if (capturedAmt?.currency_code !== "USD" || capturedCents !== orderRow.amount_cents) {
-        return jsonResponse({ ok: false, error: "Captured PayPal amount mismatch" }, 409);
-      }
-
-      const { data: creditResult, error: creditErr } = await adminClient.rpc("credit_paid_order", {
-        p_order_id: body.orderId,
-        p_provider_order_id: body.paypalOrderId,
-      });
-
-      if (creditErr) {
-        return jsonResponse({ ok: false, error: creditErr.message }, 500);
-      }
-
-      return jsonResponse({ ok: true, credited: true, result: creditResult });
-    }
-
-    // 2. Kashier Server Webhook (HMAC-SHA256 verified + strict amount/currency check)
-    if (provider === "kashier") {
-      const kashierApiKey = Deno.env.get("KASHIER_API_KEY")?.trim() || "";
-      if (!kashierApiKey) {
-        return jsonResponse({ ok: false, error: "Kashier API key not configured" }, 503);
-      }
-
-      const payload = (await req.json()) as {
-        data?: Record<string, unknown> & {
-          signatureKeys?: string[];
-          merchantOrderId?: string;
-          paymentStatus?: string;
-          transactionId?: string;
-          amount?: string | number;
-          currency?: string;
+      const body = (await req.json()) as {
+        event?: {
+          type?: string;
+          id?: string;
+          transaction_id?: string;
+          app_user_id?: string;
+          product_id?: string;
+          store?: string;
+          environment?: string;
         };
       };
 
-      const dataObj = payload.data;
-      const signature = req.headers.get("x-kashier-signature") || "";
-      if (!dataObj || !Array.isArray(dataObj.signatureKeys) || !signature) {
-        return jsonResponse({ ok: false, error: "Invalid Kashier webhook payload" }, 400);
+      const evt = body.event;
+      if (!evt || !evt.type) {
+        return jsonResponse({ ok: false, error: "Invalid IAP webhook payload" }, 400);
       }
 
-      const requiredSigKeys = ["merchantOrderId", "paymentStatus", "amount", "currency"];
-      const hasAllRequired = requiredSigKeys.every((k) => dataObj.signatureKeys?.includes(k));
-      if (!hasAllRequired) {
-        return jsonResponse({ ok: false, error: "Incomplete Kashier signatureKeys" }, 400);
+      // Only credit consumable non-renewing or initial purchases
+      const creditEvents = new Set(["NON_RENEWING_PURCHASE", "INITIAL_PURCHASE"]);
+      if (!creditEvents.has(evt.type)) {
+        return jsonResponse({ ok: true, ignored: true, eventType: evt.type });
       }
 
-      const sortedKeys = [...dataObj.signatureKeys].sort();
-      const queryParts = sortedKeys.map((k) => k + "=" + String(dataObj[k] ?? ""));
-      const expectedSig = await computeHmacSha256Hex(kashierApiKey, queryParts.join("&"));
-
-      if (!timingSafeEqual(expectedSig.toLowerCase(), signature.toLowerCase())) {
-        return jsonResponse({ ok: false, error: "Invalid signature" }, 401);
+      const productId = evt.product_id || "";
+      const sku = MOBILE_IAP_SKUS[productId];
+      if (!sku) {
+        return jsonResponse({ ok: false, error: "Unrecognized store product_id" }, 400);
       }
 
-      if (dataObj.paymentStatus !== "SUCCESS" || !dataObj.merchantOrderId) {
-        return jsonResponse({ ok: true, ignored: true });
+      const userId = evt.app_user_id || "";
+      const txId = evt.transaction_id || evt.id || "";
+      if (!userId || !txId) {
+        return jsonResponse({ ok: false, error: "Missing app_user_id or transaction_id" }, 400);
       }
 
-      const { data: orderRow } = await adminClient
+      const dbProvider = evt.store === "PLAY_STORE" ? "google_play" : "apple_iap";
+      const providerOrderId = `${dbProvider}:${txId}`;
+
+      // Idempotency guard: if transaction already credited, return 200 cleanly
+      const { data: existing } = await adminClient
         .from("payment_orders")
-        .select("*")
-        .eq("id", dataObj.merchantOrderId)
+        .select("id, status")
+        .eq("provider_order_id", providerOrderId)
         .maybeSingle();
 
-      if (!orderRow) {
-        return jsonResponse({ ok: false, error: "Order not found" }, 404);
-      }
-      if (orderRow.provider !== "kashier" || orderRow.currency !== "EGP") {
-        return jsonResponse({ ok: false, error: "Order provider or currency mismatch" }, 409);
-      }
-      if (orderRow.status !== "pending") {
-        return jsonResponse({ ok: true, alreadyProcessed: true });
+      if (existing?.status === "paid") {
+        return jsonResponse({ ok: true, alreadyProcessed: true, orderId: existing.id });
       }
 
-      const webhookPiasters = Math.round(Number(dataObj.amount || 0) * 100);
-      if (dataObj.currency !== "EGP" || webhookPiasters !== orderRow.amount_cents) {
-        return jsonResponse({ ok: false, error: "Kashier payment amount mismatch" }, 409);
+      let orderId = existing?.id;
+      if (!orderId) {
+        const { data: inserted, error: insertErr } = await adminClient
+          .from("payment_orders")
+          .insert({
+            user_id: userId,
+            provider: dbProvider,
+            purpose: sku.purpose,
+            amount_cents: sku.amountCents,
+            currency: "USD",
+            stars_amount: sku.starsAmount,
+            status: "pending",
+            provider_order_id: providerOrderId,
+            metadata: {
+              product_id: productId,
+              store: evt.store || "APP_STORE",
+              environment: evt.environment || "PRODUCTION",
+              event_id: evt.id || null,
+            },
+          })
+          .select("id")
+          .single();
+
+        if (insertErr || !inserted) {
+          return jsonResponse(
+            { ok: false, error: insertErr?.message || "Failed to record store order" },
+            500
+          );
+        }
+        orderId = inserted.id;
       }
 
       const { data: creditResult, error: creditErr } = await adminClient.rpc("credit_paid_order", {
-        p_order_id: dataObj.merchantOrderId,
-        p_provider_order_id: dataObj.transactionId || dataObj.merchantOrderId,
+        p_order_id: orderId,
+        p_provider_order_id: providerOrderId,
       });
 
       if (creditErr) {
         return jsonResponse({ ok: false, error: creditErr.message }, 500);
       }
 
-      return jsonResponse({ ok: true, credited: true, result: creditResult });
+      return jsonResponse({
+        ok: true,
+        credited: true,
+        orderId,
+        provider: dbProvider,
+        result: creditResult,
+      });
     }
 
-    return jsonResponse({ ok: false, error: "Unsupported provider" }, 400);
+    // Legacy web payment providers disabled in Store-IAP-only mode
+    return jsonResponse(
+      {
+        ok: false,
+        mode: "app_iap_only",
+        error: "Web payment webhooks are retired. Only Apple App Store and Google Play IAP webhooks are accepted.",
+      },
+      410
+    );
   } catch (err) {
     const message = err instanceof Error ? err.message : "Webhook processing error";
     return jsonResponse({ ok: false, error: message }, 500);
