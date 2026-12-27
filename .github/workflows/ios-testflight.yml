@@ -45,7 +45,11 @@ jobs:
           INPUT_BUILD_NUM: ${{ github.event.inputs.build_number }}
           RUN_NUMBER: ${{ github.run_number }}
         run: |
-          BUILD_NUM="${INPUT_BUILD_NUM:-$RUN_NUMBER}"
+          export BUILD_NUM="${INPUT_BUILD_NUM:-$RUN_NUMBER}"
+          if [[ ! "$BUILD_NUM" =~ ^[0-9]+$ ]]; then
+            echo "Invalid BUILD_NUM: $BUILD_NUM"
+            exit 1
+          fi
           echo "BUILD_NUM=$BUILD_NUM" >> "$GITHUB_ENV"
           node -e '
             const fs = require("fs");
@@ -54,6 +58,7 @@ jobs:
             fs.writeFileSync("app.json", JSON.stringify(cfg, null, 2) + "\n");
           '
           echo "Configured CFBundleVersion = $BUILD_NUM"
+          grep -n "buildNumber" app.json
 
       - name: Expo Prebuild native iOS project
         working-directory: mobile
