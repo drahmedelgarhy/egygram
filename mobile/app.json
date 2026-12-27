@@ -1,0 +1,77 @@
+{
+  "expo": {
+    "name": "Egygram",
+    "slug": "egygram",
+    "scheme": "egygram",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#000000"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.egygram.app",
+      "buildNumber": "1",
+      "usesAppleSignIn": true,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "CFBundleDevelopmentRegion": "ar",
+        "CFBundleLocalizations": [
+          "ar",
+          "en"
+        ],
+        "NSCameraUsageDescription": "يحتاج إيجي غرام إلى الكاميرا لالتقاط الصور ومقاطع الريلز والقصص ومشاركتها.",
+        "NSPhotoLibraryUsageDescription": "يحتاج إيجي غرام إلى مكتبة الصور لاختيار الصور والفيديوهات للمنشورات والريلز والملف الشخصي.",
+        "NSPhotoLibraryAddUsageDescription": "يحتاج إيجي غرام إلى إذن لحفظ الصور ومقاطع الفيديو على جهازك.",
+        "NSMicrophoneUsageDescription": "يحتاج إيجي غرام إلى الميكروفون لتسجيل الصوت في مقاطع الريلز والرسائل.",
+        "NSLocationWhenInUseUsageDescription": "يستخدم إيجي غرام موقعك التقريبي فقط عند تفعيلك الاختياري لميزة الأشخاص القريبين ولا يشارك إحداثياتك الدقيقة أبداً."
+      }
+    },
+    "android": {
+      "package": "com.egygram.app",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0B224E"
+      },
+      "permissions": [
+        "CAMERA",
+        "RECORD_AUDIO",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
+      ]
+    },
+    "plugins": [
+      "expo-apple-authentication",
+      "expo-secure-store",
+      "expo-video",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "يحتاج إيجي غرام إلى مكتبة الصور لمشاركة الصور ومقاطع الريلز.",
+          "cameraPermission": "يحتاج إيجي غرام إلى الكاميرا لتصوير المنشورات والقصص والريلز.",
+          "microphonePermission": "يحتاج إيجي غرام إلى الميكروفون لتسجيل الصوت في الريلز."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "يُستخدم موقعك التقريبي فقط عند تفعيل رادار الأشخاص القريبين اختيارياً."
+        }
+      ],
+      "expo-image",
+      "expo-splash-screen",
+      "expo-web-browser"
+    ],
+    "extra": {
+      "supabaseUrl": "https://sfuqwgaholbywnbhfggv.supabase.co",
+      "appleTeamId": "3WY9H6TDR5",
+      "appleAppId": "6852773701"
+    }
+  }
+}
