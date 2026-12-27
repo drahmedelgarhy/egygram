@@ -106,11 +106,9 @@ jobs:
           chmod 600 "$KEY_PATH"
           echo "ASC_KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
 
-      - name: Archive Release iOS build (Cloud Automatic Signing)
+      - name: Archive Release iOS build (Ad-Hoc stage preserving entitlements)
         working-directory: mobile/ios
         env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           EXPO_PUBLIC_SUPABASE_URL: https://sfuqwgaholbywnbhfggv.supabase.co
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
@@ -127,11 +125,10 @@ jobs:
             -destination "generic/platform=iOS" \
             -archivePath "$RUNNER_TEMP/Egygram.xcarchive" \
             DEVELOPMENT_TEAM="${APPLE_TEAM_ID:-3WY9H6TDR5}" \
-            CODE_SIGN_STYLE=Automatic \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$ASC_KEY_PATH" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="-" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            CODE_SIGNING_REQUIRED=NO \
             2>&1 | tee "$RUNNER_TEMP/archive.log" | tail -n 160
 
       - name: Export & Upload Signed IPA directly to Apple TestFlight
