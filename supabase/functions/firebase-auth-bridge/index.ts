@@ -178,6 +178,19 @@ Deno.serve(async (req: Request) => {
       );
     }
 
+    const { data: existingProfile } = await adminClient
+      .from("profiles")
+      .select("is_deleted")
+      .eq("id", linkData.user.id)
+      .maybeSingle();
+
+    if (existingProfile?.is_deleted) {
+      return jsonResponse(
+        { ok: false, error: "This account has been permanently deleted." },
+        403
+      );
+    }
+
     const isFounderAdmin = resolvedEmail === FOUNDER_EMAIL && Boolean(fbUser.emailVerified);
     if (isFounderAdmin) {
       await adminClient

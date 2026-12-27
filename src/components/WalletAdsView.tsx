@@ -22,6 +22,7 @@ interface WalletAdsViewProps {
   payoutRequests?: PayoutRequestItem[];
   paymentOrders?: PaymentOrderItem[];
   isCloudSession?: boolean;
+  usdToEgpRate?: number;
   onConvertViewerToStars: () => void;
   onTopUpStars: (
     packId: StarPackId,
@@ -45,13 +46,19 @@ interface WalletAdsViewProps {
 const STAR_PACKS: {
   id: StarPackId;
   stars: number;
+  usdCents: number;
   usdLabel: string;
-  egpLabel: string;
 }[] = [
-  { id: 'stars_250', stars: 250, usdLabel: '$4.99', egpLabel: '249 ج.م' },
-  { id: 'stars_1000', stars: 1000, usdLabel: '$17.99', egpLabel: '899 ج.م' },
-  { id: 'stars_2500', stars: 2500, usdLabel: '$39.99', egpLabel: '1,999 ج.م' },
+  { id: 'stars_250', stars: 250, usdCents: 499, usdLabel: '$4.99' },
+  { id: 'stars_1000', stars: 1000, usdCents: 1799, usdLabel: '$17.99' },
+  { id: 'stars_2500', stars: 2500, usdCents: 3999, usdLabel: '$39.99' },
 ];
+
+function formatEgpFromUsdCents(usdCents: number, usdToEgpRate: number): string {
+  const safeRate = Number.isFinite(usdToEgpRate) && usdToEgpRate > 0 ? usdToEgpRate : 50;
+  const egpAmount = Math.round(usdCents * safeRate) / 100;
+  return `${egpAmount.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} EGP`;
+}
 
 const RAIL_LABELS: Record<PayoutRail, string> = {
   paypal: 'PayPal (دولي)',
@@ -75,6 +82,7 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
   payoutRequests = [],
   paymentOrders = [],
   isCloudSession = false,
+  usdToEgpRate = 50,
   onConvertViewerToStars,
   onTopUpStars,
   onSendSelfShowcaseGift,
@@ -188,7 +196,10 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {STAR_PACKS.map((pack) => {
-                const priceLabel = provider === 'paypal' ? pack.usdLabel : pack.egpLabel;
+                const priceLabel =
+                  provider === 'paypal'
+                    ? pack.usdLabel
+                    : formatEgpFromUsdCents(pack.usdCents, usdToEgpRate);
                 return (
                   <button
                     key={pack.id}
@@ -452,6 +463,14 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
       {/* Double-Entry Ledger History */}
       <div className="metric-card">
         <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>سجل الحركات المالية الموثّق</div>
+        {ledger.length === 0 ? (
+          <div className="eg-empty-state" style={{ padding: '18px 12px' }}>
+            <strong className="eg-empty-title" style={{ fontSize: 14 }}>لا توجد حركات مالية مسجّلة بعد</strong>
+            <span className="eg-empty-en" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+              No ledger entries yet — top up Stars or earn rewards to see your verified history.
+            </span>
+          </div>
+        ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {ledger.map((row) => (
             <div
@@ -484,6 +503,7 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
             </div>
           ))}
         </div>
+        )}
       </div>
     </div>
   );

@@ -31,7 +31,7 @@ function productionCspPlugin(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
-  base: './',
+  base: '/',
   plugins: [react(), productionCspPlugin()],
   build: {
     rolldownOptions: {

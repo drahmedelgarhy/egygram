@@ -151,3 +151,22 @@ export async function signOutAccount(): Promise<void> {
   if (!supabase) return;
   await supabase.auth.signOut();
 }
+
+export async function deleteMyAccountCloud(): Promise<{ ok?: boolean; error?: string }> {
+  if (!supabase) {
+    return { error: 'الربط السحابي غير مفعّل في هذه البيئة.' };
+  }
+
+  const { error } = await supabase.rpc('delete_my_account');
+  if (error) {
+    if (error.message.includes('CANNOT_DELETE_SOLE_SUPER_ADMIN')) {
+      return {
+        error: 'لا يمكن حذف حساب المدير العام الوحيد قبل تعيين Super Admin آخر من لوحة الإدارة.',
+      };
+    }
+    return { error: translateAuthError(error.message) };
+  }
+
+  await supabase.auth.signOut();
+  return { ok: true };
+}

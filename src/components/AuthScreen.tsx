@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { EgygramLockup } from './BrandLogo';
+import type { LegalPageRoute } from './LegalPagesView';
 import {
   CheckCircleIcon,
   ChevronRightIcon,
@@ -16,6 +17,8 @@ interface AuthScreenProps {
   existingHandles: string[];
   isCloudEnabled?: boolean;
   isFirebaseEnabled?: boolean;
+  isDemoMode?: boolean;
+  onOpenLegalPage?: (page: LegalPageRoute) => void;
   onCheckHandleRemote?: (handle: string) => Promise<boolean | null>;
   onLoginCloud?: (email: string, password: string) => Promise<{ error?: string }>;
   onLoginGoogle?: () => Promise<{ error?: string }>;
@@ -43,6 +46,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   existingHandles,
   isCloudEnabled = false,
   isFirebaseEnabled = false,
+  isDemoMode = false,
+  onOpenLegalPage,
   onCheckHandleRemote,
   onLoginCloud,
   onLoginGoogle,
@@ -519,16 +524,20 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 </>
               )}
 
-              <div className="auth-divider">أو للمعاينة السريعة</div>
+              {isDemoMode && (
+                <>
+                  <div className="auth-divider">أو للمعاينة السريعة</div>
 
-              <button
-                type="button"
-                className="btn-secondary"
-                style={{ width: '100%', padding: '10px 14px' }}
-                onClick={() => onLoginExisting('ahmed.elmasry')}
-              >
-                الدخول بوضع المعاينة (<span dir="ltr" style={{ unicodeBidi: 'isolate' }}>@ahmed.elmasry</span>)
-              </button>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ width: '100%', padding: '10px 14px' }}
+                    onClick={() => onLoginExisting('ahmed.elmasry')}
+                  >
+                    الدخول بوضع المعاينة (<span dir="ltr" style={{ unicodeBidi: 'isolate' }}>@ahmed.elmasry</span>)
+                  </button>
+                </>
+              )}
             </form>
           )}
 
@@ -887,6 +896,53 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           )}
         </section>
       </div>
+
+      {/* Compliance & Legal Footer (Required for Google OAuth, PayPal, Kashier & App Stores) */}
+      <footer className="legal-footer-bar" aria-label="الروابط القانونية والدعم">
+        <a
+          href="#/privacy"
+          onClick={(e) => {
+            if (!onOpenLegalPage) return;
+            e.preventDefault();
+            onOpenLegalPage('privacy');
+          }}
+        >
+          سياسة الخصوصية
+        </a>
+        <span aria-hidden="true">·</span>
+        <a
+          href="#/terms"
+          onClick={(e) => {
+            if (!onOpenLegalPage) return;
+            e.preventDefault();
+            onOpenLegalPage('terms');
+          }}
+        >
+          شروط الاستخدام
+        </a>
+        <span aria-hidden="true">·</span>
+        <a
+          href="#/refund-policy"
+          onClick={(e) => {
+            if (!onOpenLegalPage) return;
+            e.preventDefault();
+            onOpenLegalPage('refund-policy');
+          }}
+        >
+          سياسة النجوم والاسترجاع
+        </a>
+        <span aria-hidden="true">·</span>
+        <a
+          href="#/contact"
+          onClick={(e) => {
+            if (!onOpenLegalPage) return;
+            e.preventDefault();
+            onOpenLegalPage('contact');
+          }}
+        >
+          الدعم والتواصل
+        </a>
+      </footer>
     </div>
   );
 };

@@ -46,7 +46,9 @@ interface FeedViewProps {
   onReportPost?: (post: PostItem, reason: ReportReason, details: string) => void;
   hasMorePosts?: boolean;
   loadingMorePosts?: boolean;
+  isLoading?: boolean;
   onLoadMorePosts?: () => void;
+  onOpenCreatePost?: () => void;
 }
 
 const SponsoredAdFooter: React.FC<{
@@ -287,7 +289,9 @@ export const FeedView: React.FC<FeedViewProps> = ({
   onReportPost,
   hasMorePosts = false,
   loadingMorePosts = false,
+  isLoading = false,
   onLoadMorePosts,
+  onOpenCreatePost,
 }) => {
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [replyTarget, setReplyTarget] = useState<
@@ -345,29 +349,78 @@ export const FeedView: React.FC<FeedViewProps> = ({
       </div>
 
       {/* Stories Tray */}
-      <div className="stories-card" aria-label="القصص والبث المباشر">
-        {stories.map((story) => (
-          <button
-            key={story.id}
-            className="story-item"
-            onClick={() => onOpenStory(story)}
-          >
-            <div className={`story-ring-wrap ${story.seen ? 'is-seen' : ''}`}>
-              <div className="story-ring-inner">
-                <img
-                  src={story.avatar}
-                  alt={story.name}
-                  className="avatar-circle"
-                  width={56}
-                  height={56}
-                  style={{ width: 56, height: 56 }}
-                />
-              </div>
+      {isLoading ? (
+        <div className="stories-card" aria-label="جاري تحميل القصص" aria-busy="true">
+          {[1, 2, 3, 4, 5].map((idx) => (
+            <div key={idx} className="story-item" style={{ pointerEvents: 'none' }}>
+              <div className="eg-skeleton eg-skeleton-circle" style={{ width: 62, height: 62 }} />
+              <div className="eg-skeleton eg-skeleton-line" style={{ width: 46, height: 10, marginTop: 6 }} />
             </div>
-            <span className="story-name">{story.name}</span>
-          </button>
-        ))}
-      </div>
+          ))}
+        </div>
+      ) : stories.length > 0 ? (
+        <div className="stories-card" aria-label="القصص والبث المباشر">
+          {stories.map((story) => (
+            <button
+              key={story.id}
+              className="story-item"
+              onClick={() => onOpenStory(story)}
+            >
+              <div className={`story-ring-wrap ${story.seen ? 'is-seen' : ''}`}>
+                <div className="story-ring-inner">
+                  <img
+                    src={story.avatar}
+                    alt={story.name}
+                    className="avatar-circle"
+                    width={56}
+                    height={56}
+                    style={{ width: 56, height: 56 }}
+                  />
+                </div>
+              </div>
+              <span className="story-name">{story.name}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {/* Loading Skeletons (Production Clean Mode) */}
+      {isLoading && visiblePosts.length === 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }} aria-busy="true">
+          {[1, 2, 3].map((idx) => (
+            <div key={idx} className="post-card eg-skeleton-card">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div className="eg-skeleton eg-skeleton-circle" style={{ width: 38, height: 38 }} />
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div className="eg-skeleton eg-skeleton-line" style={{ width: '36%', height: 12 }} />
+                  <div className="eg-skeleton eg-skeleton-line" style={{ width: '22%', height: 10 }} />
+                </div>
+              </div>
+              <div className="eg-skeleton eg-skeleton-line" style={{ width: '88%', height: 13 }} />
+              <div className="eg-skeleton eg-skeleton-line" style={{ width: '64%', height: 13 }} />
+              <div className="eg-skeleton eg-skeleton-rect" style={{ width: '100%', height: 220 }} />
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Clean Bilingual Empty State (Production Clean Mode) */}
+      {!isLoading && visiblePosts.length === 0 && (
+        <div className="post-card eg-empty-state">
+          <strong className="eg-empty-title">لا توجد منشورات في هذا القسم بعد</strong>
+          <p className="eg-empty-sub">
+            ابدأ بنشر أول فكرة أو صورة أو استطلاع لتظهر هنا لمتابعيك على إيجي غرام.
+          </p>
+          <span className="eg-empty-en" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+            No posts here yet — publish your first post to kick off the live feed.
+          </span>
+          {onOpenCreatePost && (
+            <button type="button" className="btn-primary" style={{ marginTop: 8 }} onClick={onOpenCreatePost}>
+              إنشاء أول منشور
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Posts Feed */}
       {visiblePosts.map((post) => (

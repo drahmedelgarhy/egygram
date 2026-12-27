@@ -631,6 +631,7 @@ export interface PlatformSettingsConfig {
   platformSharePct: number;
   starsConversionBonusPct: number;
   minPayoutCents: number;
+  usdToEgpRate: number;
   maintenanceMode: boolean;
   broadcastBanner: string;
 }

@@ -51,7 +51,7 @@ export async function fetchCloudWorkspace(userId: string): Promise<CloudWorkspac
   if (!supabase) return null;
 
   const profile = await fetchProfileWithRetry(userId);
-  if (!profile) return null;
+  if (!profile || profile.is_deleted) return null;
 
   const personalIdentity: Identity = {
     id: profile.id,

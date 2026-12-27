@@ -33,6 +33,8 @@ import {
   WalletIcon,
 } from './components/Icons';
 import { MessagesView } from './components/MessagesView';
+import { LegalPagesView } from './components/LegalPagesView';
+import type { LegalPageRoute } from './components/LegalPagesView';
 import { NotificationsView } from './components/NotificationsView';
 import { ProfileView } from './components/ProfileView';
 import { ReelsView } from './components/ReelsView';
@@ -80,6 +82,7 @@ import {
 } from './services/firebaseAuthService';
 import {
   checkHandleAvailableRemote,
+  deleteMyAccountCloud,
   requestPasswordReset,
   signInAccount,
   signOutAccount,
@@ -233,10 +236,42 @@ const DEFAULT_SETTINGS: UserSettings = {
   autoSubtitles: true,
 };
 
+const GUEST_IDENTITY: Identity = {
+  id: 'guest',
+  kind: 'personal',
+  name: 'عضو إيجي غرام',
+  handle: 'egygram.user',
+  avatar: MEDIA.avatarAhmed,
+  verified: false,
+  bio: '',
+  followersCount: 0,
+  followingCount: 0,
+  postsCount: 0,
+  platformRole: 'user',
+};
+
+function parseLegalHash(hash: string): LegalPageRoute | null {
+  const clean = hash.split('?')[0].toLowerCase();
+  if (clean === '#/privacy') return 'privacy';
+  if (clean === '#/terms') return 'terms';
+  if (clean === '#/refund-policy') return 'refund-policy';
+  if (clean === '#/contact') return 'contact';
+  return null;
+}
+
 export function App() {
+  const isDemoMode =
+    !isSupabaseConfigured ||
+    (typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('demo') === '1');
+
   const [saved] = useState<PersistedState>(() => loadSavedState());
 
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(true);
+  const [legalPage, setLegalPage] = useState<LegalPageRoute | null>(() =>
+    typeof window !== 'undefined' ? parseLegalHash(window.location.hash) : null
+  );
+  const [isAuthChecking, setIsAuthChecking] = useState<boolean>(() => !isDemoMode);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => isDemoMode);
   const [deviceMode, setDeviceMode] = useState<'desktop' | 'mobile'>('desktop');
   const [theme, setTheme] = useState<'light' | 'dark'>(saved.theme || 'light');
   const [activeTab, setActiveTab] = useState<AppTab>(() => {
@@ -245,6 +280,9 @@ export function App() {
       if (params.get('view') === 'admin' || window.location.hash === '#/admin') {
         return 'admin';
       }
+      if (window.location.hash === '#/nearby') {
+        return 'explore';
+      }
     }
     return 'feed';
   });
@@ -252,38 +290,61 @@ export function App() {
   const [globalSearchQuery, setGlobalSearchQuery] = useState<string>('');
   const [searchFocused, setSearchFocused] = useState<boolean>(false);
 
-  const [identities, setIdentities] = useState<Identity[]>(
-    saved.identities && saved.identities.length > 0 ? saved.identities : INITIAL_IDENTITIES
+  const [identities, setIdentities] = useState<Identity[]>(() =>
+    isDemoMode
+      ? saved.identities && saved.identities.length > 0
+        ? saved.identities
+        : INITIAL_IDENTITIES
+      : []
   );
-  const [activeIdentityId, setActiveIdentityId] = useState<string>(
-    saved.activeIdentityId || INITIAL_IDENTITIES[0].id
+  const [activeIdentityId, setActiveIdentityId] = useState<string>(() =>
+    isDemoMode ? saved.activeIdentityId || INITIAL_IDENTITIES[0].id : ''
   );
 
-  const [stories, setStories] = useState<StoryItem[]>(INITIAL_STORIES);
+  const [stories, setStories] = useState<StoryItem[]>(() => (isDemoMode ? INITIAL_STORIES : []));
   const [activeStory, setActiveStory] = useState<StoryItem | null>(null);
 
-  const [posts, setPosts] = useState<PostItem[]>(INITIAL_POSTS);
-  const [reels, setReels] = useState<ReelItem[]>(INITIAL_REELS);
+  const [posts, setPosts] = useState<PostItem[]>(() => (isDemoMode ? INITIAL_POSTS : []));
+  const [reels, setReels] = useState<ReelItem[]>(() => (isDemoMode ? INITIAL_REELS : []));
   const [activeReelIndex, setActiveReelIndex] = useState<number>(0);
 
-  const [threads, setThreads] = useState<ChatThread[]>(INITIAL_THREADS);
-  const [activeThreadId, setActiveThreadId] = useState<string>(INITIAL_THREADS[0].id);
+  const [threads, setThreads] = useState<ChatThread[]>(() => (isDemoMode ? INITIAL_THREADS : []));
+  const [activeThreadId, setActiveThreadId] = useState<string>(() =>
+    isDemoMode ? INITIAL_THREADS[0].id : ''
+  );
 
-  const [notifications, setNotifications] = useState<NotificationItem[]>(
-    saved.notifications && saved.notifications.length > 0 ? saved.notifications : INITIAL_NOTIFICATIONS
+  const [notifications, setNotifications] = useState<NotificationItem[]>(() =>
+    isDemoMode
+      ? saved.notifications && saved.notifications.length > 0
+        ? saved.notifications
+        : INITIAL_NOTIFICATIONS
+      : []
   );
-  const [pageMembers, setPageMembers] = useState<PageMember[]>(
-    saved.pageMembers && saved.pageMembers.length > 0 ? saved.pageMembers : INITIAL_PAGE_MEMBERS
+  const [pageMembers, setPageMembers] = useState<PageMember[]>(() =>
+    isDemoMode
+      ? saved.pageMembers && saved.pageMembers.length > 0
+        ? saved.pageMembers
+        : INITIAL_PAGE_MEMBERS
+      : []
   );
-  const [campaigns, setCampaigns] = useState<AdCampaign[]>(
-    saved.campaigns && saved.campaigns.length > 0 ? saved.campaigns : INITIAL_CAMPAIGNS
+  const [campaigns, setCampaigns] = useState<AdCampaign[]>(() =>
+    isDemoMode
+      ? saved.campaigns && saved.campaigns.length > 0
+        ? saved.campaigns
+        : INITIAL_CAMPAIGNS
+      : []
   );
-  const [discoverPeople, setDiscoverPeople] = useState<DiscoverPerson[]>(DISCOVER_PEOPLE);
-  const [userSettings, setUserSettings] = useState<UserSettings>(
-    saved.userSettings || DEFAULT_SETTINGS
+  const [discoverPeople, setDiscoverPeople] = useState<DiscoverPerson[]>(() =>
+    isDemoMode ? DISCOVER_PEOPLE : []
+  );
+  const [userSettings, setUserSettings] = useState<UserSettings>(() =>
+    isDemoMode ? saved.userSettings || DEFAULT_SETTINGS : DEFAULT_SETTINGS
   );
 
   const [cloudUserId, setCloudUserId] = useState<string | null>(null);
+  const [loadingFeed, setLoadingFeed] = useState<boolean>(() => !isDemoMode);
+  const [loadingMedia, setLoadingMedia] = useState<boolean>(() => !isDemoMode);
+  const [loadingThreads, setLoadingThreads] = useState<boolean>(() => !isDemoMode);
   const [feedCursor, setFeedCursor] = useState<FeedCursor | null>(null);
   const [hasMoreCloudPosts, setHasMoreCloudPosts] = useState<boolean>(false);
   const [loadingMorePosts, setLoadingMorePosts] = useState<boolean>(false);
@@ -297,35 +358,50 @@ export function App() {
     (typeof window !== 'undefined' &&
       new URLSearchParams(window.location.search).get('studio') === '1');
 
-  const [viewerUsd, setViewerUsd] = useState<number>(
-    typeof saved.viewerUsd === 'number' ? saved.viewerUsd : 14.8
+  const [viewerUsd, setViewerUsd] = useState<number>(() =>
+    isDemoMode ? (typeof saved.viewerUsd === 'number' ? saved.viewerUsd : 14.8) : 0
   );
-  const [creatorUsd, setCreatorUsd] = useState<number>(182.4);
-  const [starsBalance, setStarsBalance] = useState<number>(
-    typeof saved.starsBalance === 'number' ? saved.starsBalance : 640
+  const [creatorUsd, setCreatorUsd] = useState<number>(() => (isDemoMode ? 182.4 : 0));
+  const [starsBalance, setStarsBalance] = useState<number>(() =>
+    isDemoMode ? (typeof saved.starsBalance === 'number' ? saved.starsBalance : 640) : 0
   );
-  const [ledger, setLedger] = useState<LedgerEntry[]>(INITIAL_LEDGER);
-  const [ownedGifts, setOwnedGifts] = useState<{ name: string; edition: string; stars: number }[]>([
-    { name: 'تاج الملوك الذهبي (متحرك)', edition: '#042 / 500', stars: 250 },
-    { name: 'قهوة القاهرة الذهبية', edition: '#118', stars: 15 },
-  ]);
+  const [ledger, setLedger] = useState<LedgerEntry[]>(() => (isDemoMode ? INITIAL_LEDGER : []));
+  const [ownedGifts, setOwnedGifts] = useState<{ name: string; edition: string; stars: number }[]>(
+    () =>
+      isDemoMode
+        ? [
+            { name: 'تاج الملوك الذهبي (متحرك)', edition: '#042 / 500', stars: 250 },
+            { name: 'قهوة القاهرة الذهبية', edition: '#118', stars: 15 },
+          ]
+        : []
+  );
   const [giftCatalog, setGiftCatalog] = useState<GiftItem[]>(GIFT_CATALOG);
   const [adLeads, setAdLeads] = useState<AdLeadItem[]>([]);
-  const [statusNotes, setStatusNotes] = useState<StatusNoteItem[]>(INITIAL_STATUS_NOTES);
-  const [exploreSubView, setExploreSubView] = useState<'search' | 'nearby'>('search');
+  const [statusNotes, setStatusNotes] = useState<StatusNoteItem[]>(() =>
+    isDemoMode ? INITIAL_STATUS_NOTES : []
+  );
+  const [exploreSubView, setExploreSubView] = useState<'search' | 'nearby'>(() =>
+    typeof window !== 'undefined' && window.location.hash === '#/nearby' ? 'nearby' : 'search'
+  );
   const [nearbyState, setNearbyState] = useState<NearbyPrivacyState>({
     discoverable: false,
     radiusM: 500,
     visibility: 'everyone',
     durationHours: 3,
-    areaLabel: 'الزمالك، القاهرة',
+    areaLabel: 'القاهرة، مصر',
     lat: null,
     lng: null,
   });
-  const [nearbyPeople, setNearbyPeople] = useState<NearbyPersonItem[]>(INITIAL_NEARBY_PEOPLE);
+  const [nearbyPeople, setNearbyPeople] = useState<NearbyPersonItem[]>(() =>
+    isDemoMode ? INITIAL_NEARBY_PEOPLE : []
+  );
   const [isLoadingGps, setIsLoadingGps] = useState<boolean>(false);
-  const [shopItems, setShopItems] = useState<PageShopItem[]>(INITIAL_SHOP_ITEMS);
-  const [challenges, setChallenges] = useState<WeeklyChallengeItem[]>(INITIAL_CHALLENGES);
+  const [shopItems, setShopItems] = useState<PageShopItem[]>(() =>
+    isDemoMode ? INITIAL_SHOP_ITEMS : []
+  );
+  const [challenges, setChallenges] = useState<WeeklyChallengeItem[]>(() =>
+    isDemoMode ? INITIAL_CHALLENGES : []
+  );
   const [payoutRequests, setPayoutRequests] = useState<PayoutRequestItem[]>([]);
   const [paymentOrders, setPaymentOrders] = useState<PaymentOrderItem[]>([]);
   const [localReports, setLocalReports] = useState<ContentReportItem[]>([]);
@@ -337,6 +413,7 @@ export function App() {
     platformSharePct: 35,
     starsConversionBonusPct: 20,
     minPayoutCents: 1000,
+    usdToEgpRate: 50,
     maintenanceMode: false,
     broadcastBanner: '',
   });
@@ -359,60 +436,92 @@ export function App() {
   const [activeGiftBurst, setActiveGiftBurst] = useState<ActiveGiftBurst | null>(null);
   const [toast, setToast] = useState<string>('');
 
-  const activeIdentity = identities.find((i) => i.id === activeIdentityId) || identities[0];
+  const activeIdentity =
+    identities.find((i) => i.id === activeIdentityId) || identities[0] || GUEST_IDENTITY;
   const totalUnreadMessages = threads.reduce((acc, t) => acc + t.unread, 0);
   const unreadNotificationsCount = notifications.filter((n) => !n.read).length;
   const existingHandles = identities.map((i) => i.handle);
 
-  const hydrateCloudUser = useCallback(async (userId: string) => {
-    const workspace = await fetchCloudWorkspace(userId);
-    if (!workspace) return;
-
-    setCloudUserId(userId);
-    setIdentities(workspace.identities);
-    setActiveIdentityId(workspace.identities[0].id);
-    setPageMembers(workspace.pageMembers);
-    setUserSettings(workspace.userSettings);
-    setViewerUsd(workspace.viewerUsd);
-    setCreatorUsd(workspace.creatorUsd);
-    setStarsBalance(workspace.starsBalance);
-    if (workspace.ledger.length > 0) {
-      setLedger(workspace.ledger);
+  const openLegalPage = useCallback((page: LegalPageRoute) => {
+    setLegalPage(page);
+    if (typeof window !== 'undefined') {
+      window.location.hash = `#/${page}`;
     }
-    void recordCloudDailyCheckin().then((checkin) => {
-      if (checkin.streakDays || checkin.badges) {
-        setIdentities((prev) =>
-          prev.map((idn) =>
-            idn.kind === 'personal'
-              ? {
-                  ...idn,
-                  streakDays: checkin.streakDays ?? idn.streakDays,
-                  badges: checkin.badges ?? idn.badges,
-                }
-              : idn
-          )
-        );
-      }
-    });
-    setIsAuthenticated(true);
   }, []);
+
+  const closeLegalPage = useCallback(() => {
+    setLegalPage(null);
+    if (typeof window !== 'undefined') {
+      window.history.replaceState({}, '', `${window.location.pathname}${window.location.search}`);
+    }
+  }, []);
+
+  const hydrateCloudUser = useCallback(
+    async (userId: string): Promise<boolean> => {
+      const workspace = await fetchCloudWorkspace(userId);
+      if (!workspace) {
+        if (!isDemoMode) {
+          await signOutAccount();
+          setCloudUserId(null);
+          setIsAuthenticated(false);
+        }
+        return false;
+      }
+
+      setCloudUserId(userId);
+      setIdentities(workspace.identities);
+      setActiveIdentityId(workspace.identities[0].id);
+      setPageMembers(workspace.pageMembers);
+      setUserSettings(workspace.userSettings);
+      setViewerUsd(workspace.viewerUsd);
+      setCreatorUsd(workspace.creatorUsd);
+      setStarsBalance(workspace.starsBalance);
+      if (workspace.ledger.length > 0 || !isDemoMode) {
+        setLedger(workspace.ledger);
+      }
+      void recordCloudDailyCheckin().then((checkin) => {
+        if (checkin.streakDays || checkin.badges) {
+          setIdentities((prev) =>
+            prev.map((idn) =>
+              idn.kind === 'personal'
+                ? {
+                    ...idn,
+                    streakDays: checkin.streakDays ?? idn.streakDays,
+                    badges: checkin.badges ?? idn.badges,
+                  }
+                : idn
+            )
+          );
+        }
+      });
+      setIsAuthenticated(true);
+      return true;
+    },
+    [isDemoMode]
+  );
 
   useEffect(() => {
     if (!supabase) return;
 
     let active = true;
-    void supabase.auth.getSession().then(({ data }) => {
+    void supabase.auth.getSession().then(async ({ data }) => {
       if (!active) return;
       const uid = data.session?.user?.id;
       if (uid) {
-        void hydrateCloudUser(uid);
+        await hydrateCloudUser(uid);
+      } else if (!isDemoMode) {
+        setIsAuthenticated(false);
       }
+      if (active) setIsAuthChecking(false);
     });
 
     const { data: subscription } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
       if (event === 'SIGNED_OUT') {
         setCloudUserId(null);
+        if (!isDemoMode) {
+          setIsAuthenticated(false);
+        }
         return;
       }
       const uid = session?.user?.id;
@@ -425,7 +534,7 @@ export function App() {
       active = false;
       subscription.subscription.unsubscribe();
     };
-  }, [hydrateCloudUser]);
+  }, [hydrateCloudUser, isDemoMode]);
 
   // Phase 4: Load live ranked feed posts from Supabase
   useEffect(() => {
@@ -434,17 +543,22 @@ export function App() {
 
     void fetchRankedPostsPage({ mood: feedMood, limit: 10 }).then((res) => {
       if (!active) return;
-      const cloudIds = new Set(res.posts.map((p) => p.id));
-      const fallbackPosts = INITIAL_POSTS.filter((p) => !cloudIds.has(p.id));
-      setPosts([...res.posts, ...fallbackPosts]);
+      if (isDemoMode) {
+        const cloudIds = new Set(res.posts.map((p) => p.id));
+        const fallbackPosts = INITIAL_POSTS.filter((p) => !cloudIds.has(p.id));
+        setPosts([...res.posts, ...fallbackPosts]);
+      } else {
+        setPosts(res.posts);
+      }
       setFeedCursor(res.nextCursor);
       setHasMoreCloudPosts(res.hasMore);
+      setLoadingFeed(false);
     });
 
     return () => {
       active = false;
     };
-  }, [feedMood, cloudUserId]);
+  }, [feedMood, cloudUserId, isDemoMode]);
 
   // Phase 4: Load live 24h stories, reels & discover people
   useEffect(() => {
@@ -458,106 +572,34 @@ export function App() {
     ]).then(([cloudStories, cloudReels, cloudPeople]) => {
       if (!active) return;
 
-      if (cloudStories.length > 0) {
-        const storyIds = new Set(cloudStories.map((s) => s.id));
-        setStories([...cloudStories, ...INITIAL_STORIES.filter((s) => !storyIds.has(s.id))]);
-      }
-
-      if (cloudReels.length > 0) {
-        const reelIds = new Set(cloudReels.map((r) => r.id));
-        setReels([...cloudReels, ...INITIAL_REELS.filter((r) => !reelIds.has(r.id))]);
-      }
-
-      if (cloudPeople.length > 0) {
-        const peopleIds = new Set(cloudPeople.map((p) => p.id));
-        setDiscoverPeople([
-          ...cloudPeople,
-          ...DISCOVER_PEOPLE.filter((p) => !peopleIds.has(p.id)),
-        ]);
-      }
-    });
-
-    return () => {
-      active = false;
-    };
-  }, [cloudUserId]);
-
-  // Phase 6: Load Gift Catalog, Campaigns, Owned Gifts, Payouts & Payment Orders
-  useEffect(() => {
-    if (!isSupabaseConfigured) return;
-    let active = true;
-
-    void fetchCloudFinanceData(cloudUserId).then((fin) => {
-      if (!active || !fin) return;
-      if (fin.giftCatalog.length > 0) setGiftCatalog(fin.giftCatalog);
-      if (fin.campaigns.length > 0) {
-        const cloudIds = new Set(fin.campaigns.map((c) => c.id));
-        setCampaigns([...fin.campaigns, ...INITIAL_CAMPAIGNS.filter((c) => !cloudIds.has(c.id))]);
-      }
-      if (cloudUserId) {
-        setOwnedGifts(fin.ownedGifts);
-        setPayoutRequests(fin.payoutRequests);
-        setPaymentOrders(fin.paymentOrders);
-        void fetchMyAdLeads().then((leadsList) => {
-          if (active) setAdLeads(leadsList);
-        });
-        void fetchActiveStatusNotes(cloudUserId).then((notesList) => {
-          if (active && notesList.length > 0) {
-            setStatusNotes([
-              ...notesList,
-              ...INITIAL_STATUS_NOTES.filter(
-                (demoN) => !notesList.some((cN) => cN.authorHandle === demoN.authorHandle)
-              ),
-            ]);
-          }
-        });
-      }
-      void fetchCloudPageShopItems().then((shopList) => {
-        if (active && shopList.length > 0) {
-          setShopItems([...shopList, ...INITIAL_SHOP_ITEMS]);
+      if (isDemoMode) {
+        if (cloudStories.length > 0) {
+          const storyIds = new Set(cloudStories.map((s) => s.id));
+          setStories([...cloudStories, ...INITIAL_STORIES.filter((s) => !storyIds.has(s.id))]);
         }
-      });
-      void fetchActiveChallenges().then((chList) => {
-        if (active && chList.length > 0) {
-          setChallenges(chList);
+        if (cloudReels.length > 0) {
+          const reelIds = new Set(cloudReels.map((r) => r.id));
+          setReels([...cloudReels, ...INITIAL_REELS.filter((r) => !reelIds.has(r.id))]);
         }
-      });
-    });
-
-    return () => {
-      active = false;
-    };
-  }, [cloudUserId]);
-
-  // Phase 6: Capture PayPal Checkout Return automatically
-  useEffect(() => {
-    if (!isCloudSession || !cloudUserId || typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    const shouldCapture = params.get('paypal_capture') === '1';
-    const orderId = params.get('order_id');
-    const paypalOrderId = params.get('token');
-    if (!shouldCapture || !orderId || !paypalOrderId) return;
-
-    let active = true;
-    void capturePayPalOrder({ orderId, paypalOrderId }).then((res) => {
-      if (!active) return;
-      const cleanUrl = `${window.location.origin}${window.location.pathname}`;
-      window.history.replaceState({}, '', cleanUrl);
-      if (res.ok && res.credited) {
-        void hydrateCloudUser(cloudUserId);
-        void fetchCloudFinanceData(cloudUserId).then((fin) => {
-          if (active && fin) setPaymentOrders(fin.paymentOrders);
-        });
-        setToast('تم تأكيد الدفع عبر PayPal وإضافة النجوم إلى رصيدك!');
+        if (cloudPeople.length > 0) {
+          const peopleIds = new Set(cloudPeople.map((p) => p.id));
+          setDiscoverPeople([
+            ...cloudPeople,
+            ...DISCOVER_PEOPLE.filter((p) => !peopleIds.has(p.id)),
+          ]);
+        }
       } else {
-        setToast(res.error || 'تعذر تأكيد عملية PayPal');
+        setStories(cloudStories);
+        setReels(cloudReels);
+        setDiscoverPeople(cloudPeople);
       }
+      setLoadingMedia(false);
     });
 
     return () => {
       active = false;
     };
-  }, [isCloudSession, cloudUserId, hydrateCloudUser]);
+  }, [cloudUserId, isDemoMode]);
 
   // Phase 5: Load cloud threads (DMs, Topic Groups & Broadcast Channels)
   useEffect(() => {
@@ -565,15 +607,25 @@ export function App() {
     let active = true;
 
     void fetchCloudThreads(cloudUserId).then((cloudThreads) => {
-      if (!active || cloudThreads.length === 0) return;
-      const cloudIds = new Set(cloudThreads.map((t) => t.id));
-      setThreads([...cloudThreads, ...INITIAL_THREADS.filter((t) => !cloudIds.has(t.id))]);
+      if (!active) return;
+      if (isDemoMode) {
+        if (cloudThreads.length > 0) {
+          const cloudIds = new Set(cloudThreads.map((t) => t.id));
+          setThreads([...cloudThreads, ...INITIAL_THREADS.filter((t) => !cloudIds.has(t.id))]);
+        }
+      } else {
+        setThreads(cloudThreads);
+        setActiveThreadId((prev) =>
+          cloudThreads.some((t) => t.id === prev) ? prev : cloudThreads[0]?.id || ''
+        );
+      }
+      setLoadingThreads(false);
     });
 
     return () => {
       active = false;
     };
-  }, [cloudUserId]);
+  }, [cloudUserId, isDemoMode]);
 
   // Phase 6: Load Gift Catalog, Campaigns, Owned Gifts, Payouts & Payment Orders
   useEffect(() => {
@@ -583,9 +635,13 @@ export function App() {
     void fetchCloudFinanceData(cloudUserId).then((fin) => {
       if (!active || !fin) return;
       if (fin.giftCatalog.length > 0) setGiftCatalog(fin.giftCatalog);
-      if (fin.campaigns.length > 0) {
-        const cloudIds = new Set(fin.campaigns.map((c) => c.id));
-        setCampaigns([...fin.campaigns, ...INITIAL_CAMPAIGNS.filter((c) => !cloudIds.has(c.id))]);
+      if (isDemoMode) {
+        if (fin.campaigns.length > 0) {
+          const cloudIds = new Set(fin.campaigns.map((c) => c.id));
+          setCampaigns([...fin.campaigns, ...INITIAL_CAMPAIGNS.filter((c) => !cloudIds.has(c.id))]);
+        }
+      } else {
+        setCampaigns(fin.campaigns);
       }
       if (cloudUserId) {
         setOwnedGifts(fin.ownedGifts);
@@ -595,23 +651,36 @@ export function App() {
           if (active) setAdLeads(leadsList);
         });
         void fetchActiveStatusNotes(cloudUserId).then((notesList) => {
-          if (active && notesList.length > 0) {
-            setStatusNotes([
-              ...notesList,
-              ...INITIAL_STATUS_NOTES.filter(
-                (demoN) => !notesList.some((cN) => cN.authorHandle === demoN.authorHandle)
-              ),
-            ]);
+          if (!active) return;
+          if (isDemoMode) {
+            if (notesList.length > 0) {
+              setStatusNotes([
+                ...notesList,
+                ...INITIAL_STATUS_NOTES.filter(
+                  (demoN) => !notesList.some((cN) => cN.authorHandle === demoN.authorHandle)
+                ),
+              ]);
+            }
+          } else {
+            setStatusNotes(notesList);
           }
         });
       }
       void fetchCloudPageShopItems().then((shopList) => {
-        if (active && shopList.length > 0) {
-          setShopItems([...shopList, ...INITIAL_SHOP_ITEMS]);
+        if (!active) return;
+        if (isDemoMode) {
+          if (shopList.length > 0) {
+            setShopItems([...shopList, ...INITIAL_SHOP_ITEMS]);
+          }
+        } else {
+          setShopItems(shopList);
         }
       });
       void fetchActiveChallenges().then((chList) => {
-        if (active && chList.length > 0) {
+        if (!active) return;
+        if (isDemoMode) {
+          if (chList.length > 0) setChallenges(chList);
+        } else {
           setChallenges(chList);
         }
       });
@@ -620,7 +689,7 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [cloudUserId]);
+  }, [cloudUserId, isDemoMode]);
 
   // Phase 6: Capture PayPal Checkout Return automatically
   useEffect(() => {
@@ -683,9 +752,14 @@ export function App() {
       onReactionRefresh: () => {
         if (!active) return;
         void fetchCloudThreads(cloudUserId).then((cloudThreads) => {
-          if (!active || cloudThreads.length === 0) return;
-          const cloudIds = new Set(cloudThreads.map((t) => t.id));
-          setThreads([...cloudThreads, ...INITIAL_THREADS.filter((t) => !cloudIds.has(t.id))]);
+          if (!active) return;
+          if (isDemoMode) {
+            if (cloudThreads.length === 0) return;
+            const cloudIds = new Set(cloudThreads.map((t) => t.id));
+            setThreads([...cloudThreads, ...INITIAL_THREADS.filter((t) => !cloudIds.has(t.id))]);
+          } else {
+            setThreads(cloudThreads);
+          }
         });
       },
       onPresenceCount: (count) => {
@@ -723,6 +797,7 @@ export function App() {
     activeThreadIsCloud,
     activeThreadKind,
     personalDisplayName,
+    isDemoMode,
   ]);
 
   useEffect(() => {
@@ -976,16 +1051,74 @@ export function App() {
     if (isCloudSession) {
       await signOutAccount();
       setCloudUserId(null);
-      setIdentities(INITIAL_IDENTITIES);
-      setActiveIdentityId(INITIAL_IDENTITIES[0].id);
-      setPageMembers(INITIAL_PAGE_MEMBERS);
-      setUserSettings(DEFAULT_SETTINGS);
-      setViewerUsd(14.8);
-      setCreatorUsd(182.4);
-      setStarsBalance(640);
-      setLedger(INITIAL_LEDGER);
+      if (isDemoMode) {
+        setIdentities(INITIAL_IDENTITIES);
+        setActiveIdentityId(INITIAL_IDENTITIES[0].id);
+        setPageMembers(INITIAL_PAGE_MEMBERS);
+        setUserSettings(DEFAULT_SETTINGS);
+        setViewerUsd(14.8);
+        setCreatorUsd(182.4);
+        setStarsBalance(640);
+        setLedger(INITIAL_LEDGER);
+      } else {
+        setIdentities([]);
+        setActiveIdentityId('');
+        setPageMembers([]);
+        setUserSettings(DEFAULT_SETTINGS);
+        setViewerUsd(0);
+        setCreatorUsd(0);
+        setStarsBalance(0);
+        setLedger([]);
+        setOwnedGifts([]);
+        setPayoutRequests([]);
+        setPaymentOrders([]);
+        setAdLeads([]);
+      }
     }
     setIsAuthenticated(false);
+  };
+
+  const handleDeleteAccount = async (): Promise<{ error?: string }> => {
+    if (isCloudSession && cloudUserId) {
+      const res = await deleteMyAccountCloud();
+      if (res.error) {
+        showToast(res.error);
+        return { error: res.error };
+      }
+      await signOutFirebase();
+      try {
+        window.localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // ignore
+      }
+      setCloudUserId(null);
+      setIdentities([]);
+      setActiveIdentityId('');
+      setPageMembers([]);
+      setUserSettings(DEFAULT_SETTINGS);
+      setViewerUsd(0);
+      setCreatorUsd(0);
+      setStarsBalance(0);
+      setLedger([]);
+      setOwnedGifts([]);
+      setPayoutRequests([]);
+      setPaymentOrders([]);
+      setAdLeads([]);
+      setStatusNotes([]);
+      setNearbyPeople([]);
+      setIsAuthenticated(false);
+      showToast('تم حذف حسابك وبياناتك نهائياً وإنهاء جميع الجلسات.');
+      return {};
+    }
+
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    setIsAuthenticated(false);
+    showToast('تم حذف الحساب المحلي (وضع المعاينة).');
+    return {};
   };
 
   const handleUploadMedia = async (bucket: StorageBucket, file: File): Promise<string | null> => {
@@ -2031,10 +2164,20 @@ export function App() {
     showToast(`تم إنشاء ${kind === 'channel' ? 'القناة' : 'المجموعة'} "${title}" وتفعيل الإعدادات`);
   };
 
-  // v7 Channel/Group Settings, Links, Topics, Moderators, Polls, Replies & Deep-Links
+  // v7 + v8 Hash Deep-Links (Legal Pages, Nearby Radar, Channels, Invites, Admin)
   useEffect(() => {
     const applyHashRoute = () => {
       const h = window.location.hash;
+      const parsedLegal = parseLegalHash(h);
+      if (parsedLegal) {
+        setLegalPage(parsedLegal);
+        return;
+      }
+      setLegalPage(null);
+      if (h === '#/admin') {
+        setActiveTab('admin');
+        return;
+      }
       if (h === '#/nearby') {
         setExploreSubView('nearby');
         setActiveTab('explore');
@@ -2060,7 +2203,6 @@ export function App() {
         }
       }
     };
-    applyHashRoute();
     window.addEventListener('hashchange', applyHashRoute);
     return () => window.removeEventListener('hashchange', applyHashRoute);
   }, [threads]);
@@ -2559,8 +2701,12 @@ export function App() {
       return;
     }
     const cloudThreads = await fetchCloudThreads(cloudUserId);
-    const cloudIds = new Set(cloudThreads.map((t) => t.id));
-    setThreads([...cloudThreads, ...INITIAL_THREADS.filter((t) => !cloudIds.has(t.id))]);
+    if (isDemoMode) {
+      const cloudIds = new Set(cloudThreads.map((t) => t.id));
+      setThreads([...cloudThreads, ...INITIAL_THREADS.filter((t) => !cloudIds.has(t.id))]);
+    } else {
+      setThreads(cloudThreads);
+    }
     setActiveThreadId(res.threadId);
     showToast('تم فتح المحادثة المباشرة');
   };
@@ -3425,6 +3571,29 @@ export function App() {
       ]
     : [];
 
+  if (legalPage) {
+    return (
+      <>
+        <LegalPagesView
+          page={legalPage}
+          theme={theme}
+          onNavigatePage={openLegalPage}
+          onBack={closeLegalPage}
+        />
+        {toast && <div className="toast-banner">{toast}</div>}
+      </>
+    );
+  }
+
+  if (!isDemoMode && isAuthChecking) {
+    return (
+      <div className="eg-auth-loading-stage" role="status" aria-busy="true">
+        <EgygramMark size={44} />
+        <span>جاري الاتصال بسحابة إيجي غرام...</span>
+      </div>
+    );
+  }
+
   if (!isAuthenticated) {
     return (
       <>
@@ -3433,6 +3602,8 @@ export function App() {
           existingHandles={existingHandles}
           isCloudEnabled={isSupabaseConfigured}
           isFirebaseEnabled={isFirebaseConfigured}
+          isDemoMode={isDemoMode}
+          onOpenLegalPage={openLegalPage}
           onCheckHandleRemote={checkHandleAvailableRemote}
           onLoginCloud={handleLoginCloud}
           onLoginGoogle={handleLoginGoogle}
@@ -3443,7 +3614,7 @@ export function App() {
           onConfirmOtpCloud={verifyRecoveryOtpAndUpdatePassword}
           onLoginExisting={handleLoginExisting}
           onRegisterUser={handleRegisterUser}
-          onCancelPreview={() => setIsAuthenticated(true)}
+          onCancelPreview={isDemoMode ? () => setIsAuthenticated(true) : undefined}
         />
         {toast && <div className="toast-banner">{toast}</div>}
       </>
@@ -3632,7 +3803,7 @@ export function App() {
 
             {(identities[0]?.platformRole === 'super_admin' ||
               identities[0]?.platformRole === 'moderator' ||
-              !isCloudSession) && (
+              isDemoMode) && (
               <button
                 className={`sidebar-nav-item ${activeTab === 'admin' ? 'is-active' : ''}`}
                 onClick={() => setActiveTab('admin')}
@@ -3887,9 +4058,11 @@ export function App() {
                   }}
                   hasMorePosts={hasMoreCloudPosts}
                   loadingMorePosts={loadingMorePosts}
+                  isLoading={loadingFeed}
                   onLoadMorePosts={() => {
                     void handleLoadMorePosts();
                   }}
+                  onOpenCreatePost={() => setCreateModalState({ open: true, mode: 'post' })}
                 />
 
                 {/* Desktop Left Context Rail */}
@@ -3936,40 +4109,46 @@ export function App() {
                         عرض الكل
                       </button>
                     </div>
-                    {discoverPeople.slice(0, 4).map((person) => (
-                      <div key={person.id} className="rail-row">
-                        <div className="rail-row-info">
-                          <img
-                            src={person.avatar}
-                            alt={person.name}
-                            className="avatar-circle"
-                            width={36}
-                            height={36}
-                            style={{ width: 36, height: 36 }}
-                          />
-                          <div style={{ minWidth: 0 }}>
-                            <div className="rail-name" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                              <span>{person.name}</span>
-                              {person.verified && <VerifiedBadge size={12} />}
-                            </div>
-                            <div className="rail-sub" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-                              @{person.handle}
+                    {discoverPeople.length === 0 ? (
+                      <div style={{ fontSize: 12, color: 'var(--text-secondary)', padding: '6px 0' }}>
+                        {loadingMedia ? 'جاري تحميل المقترحات...' : 'لا توجد مقترحات حالياً'}
+                      </div>
+                    ) : (
+                      discoverPeople.slice(0, 4).map((person) => (
+                        <div key={person.id} className="rail-row">
+                          <div className="rail-row-info">
+                            <img
+                              src={person.avatar}
+                              alt={person.name}
+                              className="avatar-circle"
+                              width={36}
+                              height={36}
+                              style={{ width: 36, height: 36 }}
+                            />
+                            <div style={{ minWidth: 0 }}>
+                              <div className="rail-name" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                                <span>{person.name}</span>
+                                {person.verified && <VerifiedBadge size={12} />}
+                              </div>
+                              <div className="rail-sub" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                                @{person.handle}
+                              </div>
                             </div>
                           </div>
+                          <button
+                            type="button"
+                            style={{
+                              color: person.following ? 'var(--text-secondary)' : 'var(--accent-blue)',
+                              fontSize: 12,
+                              fontWeight: 600,
+                            }}
+                            onClick={() => handleToggleFollowPerson(person.id)}
+                          >
+                            {person.following ? 'متابَع' : 'متابعة'}
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          style={{
-                            color: person.following ? 'var(--text-secondary)' : 'var(--accent-blue)',
-                            fontSize: 12,
-                            fontWeight: 600,
-                          }}
-                          onClick={() => handleToggleFollowPerson(person.id)}
-                        >
-                          {person.following ? 'متابَع' : 'متابعة'}
-                        </button>
-                      </div>
-                    ))}
+                      ))
+                    )}
                   </div>
 
                   {/* Managed Pages & Active Channels */}
@@ -3983,37 +4162,43 @@ export function App() {
                         + جديد
                       </button>
                     </div>
-                    {identities
-                      .filter((i) => i.kind === 'page')
-                      .map((page) => (
-                        <div key={page.id} className="rail-row">
-                          <div className="rail-row-info">
-                            <img
-                              src={page.avatar}
-                              alt={page.name}
-                              className="avatar-circle"
-                              width={36}
-                              height={36}
-                              style={{ width: 36, height: 36 }}
-                            />
-                            <div style={{ minWidth: 0 }}>
-                              <div className="rail-name">{page.name}</div>
-                              <div className="rail-sub tabular-nums">
-                                {page.followersCount.toLocaleString('en-US')} متابع
+                    {identities.filter((i) => i.kind === 'page').length === 0 ? (
+                      <div style={{ fontSize: 12, color: 'var(--text-secondary)', padding: '6px 0' }}>
+                        لم تُنشئ صفحة رسمية بعد — اضغط &laquo;+ جديد&raquo; لإطلاق أول صفحة.
+                      </div>
+                    ) : (
+                      identities
+                        .filter((i) => i.kind === 'page')
+                        .map((page) => (
+                          <div key={page.id} className="rail-row">
+                            <div className="rail-row-info">
+                              <img
+                                src={page.avatar}
+                                alt={page.name}
+                                className="avatar-circle"
+                                width={36}
+                                height={36}
+                                style={{ width: 36, height: 36 }}
+                              />
+                              <div style={{ minWidth: 0 }}>
+                                <div className="rail-name">{page.name}</div>
+                                <div className="rail-sub tabular-nums">
+                                  {page.followersCount.toLocaleString('en-US')} متابع
+                                </div>
                               </div>
                             </div>
+                            <button
+                              style={{ color: 'var(--accent-blue)', fontSize: 12, fontWeight: 600 }}
+                              onClick={() => {
+                                setActiveIdentityId(page.id);
+                                showToast(`أصبحت تنشر الآن باسم ${page.name}`);
+                              }}
+                            >
+                              {activeIdentity.id === page.id ? 'نشطة' : 'إدارة'}
+                            </button>
                           </div>
-                          <button
-                            style={{ color: 'var(--accent-blue)', fontSize: 12, fontWeight: 600 }}
-                            onClick={() => {
-                              setActiveIdentityId(page.id);
-                              showToast(`أصبحت تنشر الآن باسم ${page.name}`);
-                            }}
-                          >
-                            {activeIdentity.id === page.id ? 'نشطة' : 'إدارة'}
-                          </button>
-                        </div>
-                      ))}
+                        ))
+                    )}
                   </div>
                 </aside>
               </>
@@ -4070,6 +4255,8 @@ export function App() {
                 onClaimReelReward={handleClaimReelReward}
                 onShareReel={handleShareReel}
                 onOpenGiftModal={(targetName) => setGiftModalState({ open: true, targetName })}
+                isLoading={loadingMedia}
+                onOpenCreateReel={() => setCreateModalState({ open: true, mode: 'reel' })}
               />
             )}
 
@@ -4104,6 +4291,7 @@ export function App() {
                   setCreateModalState({ open: true, mode: 'community' })
                 }
                 isCloudSession={isCloudSession}
+                isLoading={loadingThreads}
                 onlineCount={threadOnlineCount}
                 typingUser={threadTypingUser}
                 onTyping={() => sendTypingRef.current()}
@@ -4183,6 +4371,7 @@ export function App() {
                 payoutRequests={payoutRequests}
                 paymentOrders={paymentOrders}
                 isCloudSession={isCloudSession}
+                usdToEgpRate={platformSettings.usdToEgpRate}
                 onConvertViewerToStars={() => {
                   void handleConvertViewerToStars();
                 }}
@@ -4225,6 +4414,9 @@ export function App() {
                   void handleSignOutToAuth();
                 }}
                 onResetDemoData={handleResetDemoData}
+                onDeleteAccount={handleDeleteAccount}
+                onOpenLegalPage={openLegalPage}
+                isDemoMode={isDemoMode}
                 isCloudSession={isCloudSession}
                 onUploadAvatar={
                   isCloudSession ? (file) => handleUploadMedia('avatars', file) : undefined

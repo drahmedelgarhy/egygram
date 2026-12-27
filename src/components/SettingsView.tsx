@@ -3,8 +3,10 @@ import { MEDIA } from '../data/media';
 import { GIFT_CATALOG } from '../data/mockData';
 import type { Identity, PageMember, PageRole, SocialLinks, UserSettings } from '../types/social';
 import { Gift3DArtwork, Star3D } from './Gift3DVisual';
+import type { LegalPageRoute } from './LegalPagesView';
 import {
   CheckCircleIcon,
+  CloseIcon,
   DownloadIcon,
   GlobeIcon,
   LogOutIcon,
@@ -12,6 +14,7 @@ import {
   SettingsIcon,
   ShieldCheckIcon,
   SunIcon,
+  TrashIcon,
   UploadIcon,
   UserPlusIcon,
   VerifiedBadge,
@@ -33,6 +36,9 @@ interface SettingsViewProps {
   onUpdateSettings: (patch: Partial<UserSettings>) => void;
   onSignOutToAuth: () => void;
   onResetDemoData: () => void;
+  onDeleteAccount?: () => Promise<{ error?: string }>;
+  onOpenLegalPage?: (page: LegalPageRoute) => void;
+  isDemoMode?: boolean;
   isCloudSession?: boolean;
   onUploadAvatar?: (file: File) => Promise<string | null>;
   onUploadCover?: (file: File) => Promise<string | null>;
@@ -90,6 +96,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onUpdateSettings,
   onSignOutToAuth,
   onResetDemoData,
+  onDeleteAccount,
+  onOpenLegalPage,
+  isDemoMode = false,
   isCloudSession = false,
   onUploadAvatar,
   onUploadCover,
@@ -104,6 +113,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [verifyCategory, setVerifyCategory] = useState('صانع محتوى رقمي');
   const [verifyNote, setVerifyNote] = useState('');
   const [sendingVerify, setSendingVerify] = useState(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deleteConfirmInput, setDeleteConfirmInput] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   // Form drafts synced cleanly during render when activeIdentity changes
   const [editingId, setEditingId] = useState<string>(activeIdentity.id);
@@ -903,13 +916,207 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <LogOutIcon size={16} />
                 <span>تسجيل الخروج والانتقال لبوابة الحسابات</span>
               </button>
-              <button type="button" className="btn-secondary" onClick={onResetDemoData}>
-                إعادة ضبط البيانات الافتراضية للمعاينة
-              </button>
+              {isDemoMode && (
+                <button type="button" className="btn-secondary" onClick={onResetDemoData}>
+                  إعادة ضبط البيانات الافتراضية للمعاينة
+                </button>
+              )}
+            </div>
+
+            {/* Danger Zone: Permanent Account & Data Deletion */}
+            {onDeleteAccount && (
+              <div className="settings-danger-zone">
+                <div style={{ flex: 1, minWidth: 220 }}>
+                  <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--accent-red)' }}>
+                    حذف الحساب وبياناتي نهائياً
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3, lineHeight: 1.55 }}>
+                    إخفاء ملفك الشخصي وحذف حضورك في رادار القريبين والملاحظات والقصص وإنهاء جميع الجلسات فوراً. تُحفظ قيود الدفتر المحاسبي المجهّلة فقط وفق متطلبات القانون.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn-danger-outline"
+                  onClick={() => {
+                    setDeleteConfirmInput('');
+                    setDeleteError('');
+                    setDeleteModalOpen(true);
+                  }}
+                >
+                  <TrashIcon size={15} />
+                  <span>حذف الحساب وبياناتي نهائياً</span>
+                </button>
+              </div>
+            )}
+
+            {/* Legal & Compliance Footer Links */}
+            <div className="legal-footer-bar" style={{ justifyContent: 'flex-start', paddingTop: 12 }}>
+              <a
+                href="#/privacy"
+                onClick={(e) => {
+                  if (!onOpenLegalPage) return;
+                  e.preventDefault();
+                  onOpenLegalPage('privacy');
+                }}
+              >
+                سياسة الخصوصية
+              </a>
+              <span aria-hidden="true">·</span>
+              <a
+                href="#/terms"
+                onClick={(e) => {
+                  if (!onOpenLegalPage) return;
+                  e.preventDefault();
+                  onOpenLegalPage('terms');
+                }}
+              >
+                شروط الاستخدام
+              </a>
+              <span aria-hidden="true">·</span>
+              <a
+                href="#/refund-policy"
+                onClick={(e) => {
+                  if (!onOpenLegalPage) return;
+                  e.preventDefault();
+                  onOpenLegalPage('refund-policy');
+                }}
+              >
+                سياسة النجوم والاسترجاع
+              </a>
+              <span aria-hidden="true">·</span>
+              <a
+                href="#/contact"
+                onClick={(e) => {
+                  if (!onOpenLegalPage) return;
+                  e.preventDefault();
+                  onOpenLegalPage('contact');
+                }}
+              >
+                الدعم والتواصل
+              </a>
             </div>
           </div>
         )}
       </div>
+
+      {/* Permanent Account Deletion Confirmation Modal */}
+      {deleteModalOpen && onDeleteAccount && (
+        <div
+          className="modal-backdrop"
+          onClick={() => {
+            if (!deletingAccount) setDeleteModalOpen(false);
+          }}
+          role="dialog"
+          aria-modal="true"
+          aria-label="تأكيد حذف الحساب نهائياً"
+        >
+          <div className="modal-card" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <strong style={{ fontSize: 16, color: 'var(--accent-red)' }}>
+                تأكيد حذف الحساب نهائياً
+              </strong>
+              <button
+                type="button"
+                className="icon-btn"
+                disabled={deletingAccount}
+                onClick={() => setDeleteModalOpen(false)}
+                aria-label="إغلاق"
+              >
+                <CloseIcon size={18} />
+              </button>
+            </div>
+            <form
+              className="modal-body"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const personalHandle = (
+                  identities.find((i) => i.kind === 'personal')?.handle || activeIdentity.handle
+                ).toLowerCase();
+                const typed = deleteConfirmInput.trim().toLowerCase().replace(/^@/, '');
+                if (typed !== personalHandle && typed !== 'حذف' && typed !== 'delete') {
+                  setDeleteError(
+                    `يرجى كتابة معرّفك (@${personalHandle}) أو كلمة "حذف" لتأكيد العملية.`
+                  );
+                  return;
+                }
+                setDeleteError('');
+                setDeletingAccount(true);
+                const res = await onDeleteAccount();
+                setDeletingAccount(false);
+                if (res.error) {
+                  setDeleteError(res.error);
+                  return;
+                }
+                setDeleteModalOpen(false);
+              }}
+            >
+              <p style={{ fontSize: 13.5, lineHeight: 1.6, margin: '0 0 12px', color: 'var(--text-primary)' }}>
+                هذا الإجراء <strong>نهائي ولا يمكن التراجع عنه</strong>. سيتم فوراً:
+              </p>
+              <ul style={{ fontSize: 12.5, lineHeight: 1.65, color: 'var(--text-secondary)', margin: '0 0 14px', paddingInlineStart: 18 }}>
+                <li>إخفاء وتعطيل ملفك الشخصي وإزالة صورتك ونبذتك وروابطك وتحرير معرّفك.</li>
+                <li>حذف بيانات الموقع التقريبي في رادار القريبين والملاحظات والقصص وإنهاء جلساتك.</li>
+                <li>إخفاء منشوراتك وتعليقاتك العامة مع الاحتفاظ بالقيود المحاسبية المجهّلة قانونياً.</li>
+              </ul>
+
+              {deleteError && (
+                <div
+                  style={{
+                    background: 'rgba(237, 73, 86, 0.1)',
+                    color: 'var(--accent-red)',
+                    borderRadius: 10,
+                    padding: '9px 12px',
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                    marginBottom: 12,
+                  }}
+                >
+                  {deleteError}
+                </div>
+              )}
+
+              <div className="form-field">
+                <label>
+                  اكتب{' '}
+                  <span dir="ltr" style={{ unicodeBidi: 'isolate', fontWeight: 700 }}>
+                    @{identities.find((i) => i.kind === 'personal')?.handle || activeIdentity.handle}
+                  </span>{' '}
+                  أو كلمة <strong>حذف</strong> للتأكيد
+                </label>
+                <input
+                  type="text"
+                  className="form-input"
+                  dir="auto"
+                  placeholder="حذف"
+                  value={deleteConfirmInput}
+                  onChange={(e) => setDeleteConfirmInput(e.target.value)}
+                  disabled={deletingAccount}
+                  required
+                />
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={deletingAccount}
+                  onClick={() => setDeleteModalOpen(false)}
+                >
+                  تراجع
+                </button>
+                <button
+                  type="submit"
+                  className="btn-danger-solid"
+                  disabled={deletingAccount}
+                >
+                  <TrashIcon size={15} />
+                  <span>{deletingAccount ? 'جاري حذف الحساب...' : 'تأكيد الحذف النهائي'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

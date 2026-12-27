@@ -10,6 +10,8 @@
         "supportEmail": "ahmed.elgarhy10@gmail.com",
         "authorizedRedirectUris": [
           "https://egygram-78eab.firebaseapp.com/__/auth/handler",
+          "https://egygram.com",
+          "https://www.egygram.com",
           "https://drahmedelgarhy.github.io",
           "http://localhost"
         ]

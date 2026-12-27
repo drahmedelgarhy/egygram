@@ -1,5 +1,5 @@
-const CACHE_NAME = 'egygram-shell-v13';
-const SHELL_ASSETS = ['./', './index.html', './manifest.webmanifest', './favicon.png', './favicon.svg'];
+const CACHE_NAME = 'egygram-shell-v15';
+const SHELL_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/favicon.png', '/favicon.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -32,11 +32,11 @@ self.addEventListener('fetch', (event) => {
         .then((response) => {
           if (response.ok) {
             const copy = response.clone();
-            void caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
+            void caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', copy));
           }
           return response;
         })
-        .catch(() => caches.match('./index.html'))
+        .catch(() => caches.match('/index.html'))
     );
     return;
   }

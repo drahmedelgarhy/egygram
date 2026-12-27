@@ -54,15 +54,19 @@ export const Gift3DArtwork: React.FC<{
       className={`gift-3d-frame ${className}`}
       style={{ width: size, height: size }}
     >
-      <img
-        src={meta.image}
-        alt={giftName || giftId || 'هدية متحركة'}
-        width={size}
-        height={size}
-        loading="lazy"
-        decoding="async"
-        className="gift-3d-img"
-      />
+      <picture style={{ display: 'contents' }}>
+        <source srcSet={meta.webp} type="image/webp" />
+        <img
+          src={meta.image}
+          alt={giftName || giftId || 'هدية متحركة'}
+          width={size}
+          height={size}
+          loading="lazy"
+          decoding="async"
+          fetchPriority="low"
+          className="gift-3d-img"
+        />
+      </picture>
     </span>
   );
 };

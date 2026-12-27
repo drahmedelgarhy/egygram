@@ -1136,6 +1136,7 @@ export type Database = {
           platform_share_pct: number
           stars_conversion_bonus_pct: number
           updated_at: string
+          usd_to_egp_rate: number
           viewer_share_pct: number
         }
         ComputedFields: never
@@ -1148,6 +1149,7 @@ export type Database = {
           platform_share_pct?: number
           stars_conversion_bonus_pct?: number
           updated_at?: string
+          usd_to_egp_rate?: number
           viewer_share_pct?: number
         }
         Update: {
@@ -1159,6 +1161,7 @@ export type Database = {
           platform_share_pct?: number
           stars_conversion_bonus_pct?: number
           updated_at?: string
+          usd_to_egp_rate?: number
           viewer_share_pct?: number
         }
         Relationships: []
@@ -1451,12 +1454,14 @@ export type Database = {
           bio: string
           cover_url: string
           created_at: string
+          deleted_at: string | null
           followers_count: number
           following_count: number
           full_name: string
           handle: string
           headline: string
           id: string
+          is_deleted: boolean
           is_suspended: boolean
           last_active_date: string | null
           location: string
@@ -1480,12 +1485,14 @@ export type Database = {
           bio?: string
           cover_url?: string
           created_at?: string
+          deleted_at?: string | null
           followers_count?: number
           following_count?: number
           full_name: string
           handle: string
           headline?: string
           id: string
+          is_deleted?: boolean
           is_suspended?: boolean
           last_active_date?: string | null
           location?: string
@@ -1508,12 +1515,14 @@ export type Database = {
           bio?: string
           cover_url?: string
           created_at?: string
+          deleted_at?: string | null
           followers_count?: number
           following_count?: number
           full_name?: string
           handle?: string
           headline?: string
           id?: string
+          is_deleted?: boolean
           is_suspended?: boolean
           last_active_date?: string | null
           location?: string
@@ -2126,7 +2135,12 @@ export type Database = {
           p_maintenance_mode: boolean
           p_min_payout_cents: number
           p_stars_bonus_pct: number
+          p_usd_to_egp_rate?: number
         }
+        Returns: Json
+      }
+      delete_my_account: {
+        Args: Record<PropertyKey, never>
         Returns: Json
       }
       admin_update_pricing_and_flags: {

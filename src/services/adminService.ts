@@ -190,6 +190,7 @@ interface RawSnapshotPayload {
     platform_share_pct?: number;
     stars_conversion_bonus_pct?: number;
     min_payout_cents?: number;
+    usd_to_egp_rate?: number;
     maintenance_mode?: boolean;
     broadcast_banner?: string | null;
   };
@@ -224,6 +225,7 @@ export async function fetchPublicPlatformSettings(): Promise<PlatformSettingsCon
     platformSharePct: data.platform_share_pct,
     starsConversionBonusPct: data.stars_conversion_bonus_pct,
     minPayoutCents: data.min_payout_cents,
+    usdToEgpRate: Number(data.usd_to_egp_rate ?? 50),
     maintenanceMode: data.maintenance_mode,
     broadcastBanner: data.broadcast_banner || '',
   };
@@ -391,6 +393,7 @@ export async function fetchAdminSnapshot(): Promise<{
       platformSharePct: Number(raw.platform_settings?.platform_share_pct ?? 35),
       starsConversionBonusPct: Number(raw.platform_settings?.stars_conversion_bonus_pct ?? 20),
       minPayoutCents: Number(raw.platform_settings?.min_payout_cents ?? 1000),
+      usdToEgpRate: Number(raw.platform_settings?.usd_to_egp_rate ?? 50),
       maintenanceMode: Boolean(raw.platform_settings?.maintenance_mode),
       broadcastBanner: raw.platform_settings?.broadcast_banner || '',
     },
@@ -580,6 +583,9 @@ export async function updatePlatformSettingsAdmin(
     p_min_payout_cents: cfg.minPayoutCents,
     p_maintenance_mode: cfg.maintenanceMode,
     p_broadcast_banner: sanitizeTextInput(cfg.broadcastBanner, 220),
+    p_usd_to_egp_rate: Number.isFinite(cfg.usdToEgpRate)
+      ? Math.min(1000, Math.max(1, Number(cfg.usdToEgpRate)))
+      : 50,
   });
   if (error) return { error: error.message };
   return { ok: true };

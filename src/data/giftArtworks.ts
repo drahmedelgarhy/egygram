@@ -1,4 +1,5 @@
 export interface GiftThemeMeta {
+  webp: string;
   image: string;
   burstTag: string;
 }
@@ -23,22 +24,86 @@ export const ANIMATED_V6_GIFT_IDS = new Set([
 ]);
 
 const GIFT_ARTWORK_MAP: Record<string, GiftThemeMeta> = {
-  'gift-sparkling-heart': { image: './gifts/gift-sparkling-heart.png', burstTag: 'هدية تليجرام متحركة' },
-  'gift-fire-flame': { image: './gifts/gift-fire-flame.png', burstTag: 'تفاعل مشتعل' },
-  'gift-hot-coffee': { image: './gifts/gift-hot-coffee.png', burstTag: 'دعوة دافئة' },
-  'gift-heart-ribbon': { image: './gifts/gift-heart-ribbon.png', burstTag: 'هدية خاصة' },
-  'gift-teddy-bear': { image: './gifts/gift-teddy-bear.png', burstTag: 'تحفة تليجرام' },
-  'gift-party-popper': { image: './gifts/gift-party-popper.png', burstTag: 'أجواء احتفال' },
-  'gift-birthday-cake': { image: './gifts/gift-birthday-cake.png', burstTag: 'مناسبة سعيدة' },
-  'gift-heart-fire': { image: './gifts/gift-heart-fire.png', burstTag: 'إصدار محدود' },
-  'gift-crystal-ball': { image: './gifts/gift-crystal-ball.png', burstTag: 'إصدار محدود' },
-  'gift-unicorn': { image: './gifts/gift-unicorn.png', burstTag: 'تحفة نادرة' },
-  'gift-space-rocket': { image: './gifts/gift-space-rocket.png', burstTag: 'انطلاقة تيك توك' },
-  'gift-glowing-star': { image: './gifts/gift-glowing-star.png', burstTag: 'بريق النجوم' },
-  'gift-racing-car': { image: './gifts/gift-racing-car.png', burstTag: 'دعم VIP' },
-  'gift-luxury-yacht': { image: './gifts/gift-luxury-yacht.png', burstTag: 'إهداء النخبة' },
-  'gift-galaxy-planet': { image: './gifts/gift-galaxy-planet.png', burstTag: 'مجموعة المجرة' },
-  'gift-golden-lion': { image: './gifts/gift-golden-lion.png', burstTag: 'الهدية الأسطورية' },
+  'gift-sparkling-heart': {
+    webp: './gifts/gift-sparkling-heart.webp',
+    image: './gifts/gift-sparkling-heart.png',
+    burstTag: 'هدية تليجرام متحركة',
+  },
+  'gift-fire-flame': {
+    webp: './gifts/gift-fire-flame.webp',
+    image: './gifts/gift-fire-flame.png',
+    burstTag: 'تفاعل مشتعل',
+  },
+  'gift-hot-coffee': {
+    webp: './gifts/gift-hot-coffee.webp',
+    image: './gifts/gift-hot-coffee.png',
+    burstTag: 'دعوة دافئة',
+  },
+  'gift-heart-ribbon': {
+    webp: './gifts/gift-heart-ribbon.webp',
+    image: './gifts/gift-heart-ribbon.png',
+    burstTag: 'هدية خاصة',
+  },
+  'gift-teddy-bear': {
+    webp: './gifts/gift-teddy-bear.webp',
+    image: './gifts/gift-teddy-bear.png',
+    burstTag: 'تحفة تليجرام',
+  },
+  'gift-party-popper': {
+    webp: './gifts/gift-party-popper.webp',
+    image: './gifts/gift-party-popper.png',
+    burstTag: 'أجواء احتفال',
+  },
+  'gift-birthday-cake': {
+    webp: './gifts/gift-birthday-cake.webp',
+    image: './gifts/gift-birthday-cake.png',
+    burstTag: 'مناسبة سعيدة',
+  },
+  'gift-heart-fire': {
+    webp: './gifts/gift-heart-fire.webp',
+    image: './gifts/gift-heart-fire.png',
+    burstTag: 'إصدار محدود',
+  },
+  'gift-crystal-ball': {
+    webp: './gifts/gift-crystal-ball.webp',
+    image: './gifts/gift-crystal-ball.png',
+    burstTag: 'إصدار محدود',
+  },
+  'gift-unicorn': {
+    webp: './gifts/gift-unicorn.webp',
+    image: './gifts/gift-unicorn.png',
+    burstTag: 'تحفة نادرة',
+  },
+  'gift-space-rocket': {
+    webp: './gifts/gift-space-rocket.webp',
+    image: './gifts/gift-space-rocket.png',
+    burstTag: 'انطلاقة تيك توك',
+  },
+  'gift-glowing-star': {
+    webp: './gifts/gift-glowing-star.webp',
+    image: './gifts/gift-glowing-star.png',
+    burstTag: 'بريق النجوم',
+  },
+  'gift-racing-car': {
+    webp: './gifts/gift-racing-car.webp',
+    image: './gifts/gift-racing-car.png',
+    burstTag: 'دعم VIP',
+  },
+  'gift-luxury-yacht': {
+    webp: './gifts/gift-luxury-yacht.webp',
+    image: './gifts/gift-luxury-yacht.png',
+    burstTag: 'إهداء النخبة',
+  },
+  'gift-galaxy-planet': {
+    webp: './gifts/gift-galaxy-planet.webp',
+    image: './gifts/gift-galaxy-planet.png',
+    burstTag: 'مجموعة المجرة',
+  },
+  'gift-golden-lion': {
+    webp: './gifts/gift-golden-lion.webp',
+    image: './gifts/gift-golden-lion.png',
+    burstTag: 'الهدية الأسطورية',
+  },
 };
 
 export function getGiftThemeMeta(giftIdOrName?: string): GiftThemeMeta {

@@ -66,6 +66,7 @@ interface MessagesViewProps {
   onOpenGiftModal: (targetName: string) => void;
   onOpenCreateGroupOrChannel: () => void;
   isCloudSession?: boolean;
+  isLoading?: boolean;
   onlineCount?: number;
   typingUser?: string | null;
   onTyping?: () => void;
@@ -96,6 +97,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
   onOpenGiftModal,
   onOpenCreateGroupOrChannel,
   isCloudSession = false,
+  isLoading = false,
   onlineCount = 1,
   typingUser = null,
   onTyping,
@@ -385,6 +387,29 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
         </div>
 
         <div style={{ flex: 1, overflowY: 'auto' }}>
+          {isLoading && filteredThreads.length === 0 ? (
+            <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }} aria-busy="true">
+              {[1, 2, 3, 4].map((idx) => (
+                <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <div className="eg-skeleton eg-skeleton-circle" style={{ width: 44, height: 44 }} />
+                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div className="eg-skeleton eg-skeleton-line" style={{ width: '52%', height: 12 }} />
+                    <div className="eg-skeleton eg-skeleton-line" style={{ width: '74%', height: 10 }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : filteredThreads.length === 0 ? (
+            <div className="eg-empty-state" style={{ padding: '28px 16px' }}>
+              <strong className="eg-empty-title" style={{ fontSize: 14 }}>لا توجد محادثات أو قنوات بعد</strong>
+              <span className="eg-empty-sub" style={{ fontSize: 12 }}>
+                ابدأ محادثة خاصة عبر @handle أو أنشئ قناة بث أو مجموعة نقاش جديدة.
+              </span>
+              <span className="eg-empty-en" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                No conversations or channels yet.
+              </span>
+            </div>
+          ) : null}
           {filteredThreads.map((thread) => (
             <button
               key={thread.id}
@@ -442,6 +467,25 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
 
       {/* Active Conversation / Channel / Group Pane */}
       <div className={`thread-chat-pane ${mobilePane === 'list' ? 'is-hidden-mobile' : ''}`}>
+        {!activeThread && (
+          <div className="eg-empty-state" style={{ margin: 'auto', maxWidth: 400 }}>
+            <strong className="eg-empty-title">صندوق الرسائل والمجتمعات جاهز</strong>
+            <p className="eg-empty-sub">
+              اختر محادثة من القائمة، أو أنشئ مجموعة بمواضيع منظمة أو قناة بث برابط مباشر.
+            </p>
+            <span className="eg-empty-en" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+              Select a thread or create your first Telegram-grade Group or Channel.
+            </span>
+            <button
+              type="button"
+              className="btn-primary"
+              style={{ marginTop: 8 }}
+              onClick={onOpenCreateGroupOrChannel}
+            >
+              إنشاء مجموعة أو قناة جديدة
+            </button>
+          </div>
+        )}
         {activeThread && (
           <>
             {/* Thread Header */}

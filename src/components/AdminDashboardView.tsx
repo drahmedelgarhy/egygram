@@ -1873,6 +1873,27 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     }
                   />
                 </div>
+                <div className="form-field">
+                  <label>
+                    سعر صرف الدولار مقابل الجنيه (<span dir="ltr" style={{ unicodeBidi: 'isolate' }}>USD → EGP</span>) لبوابة Kashier
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={1000}
+                    step="0.05"
+                    dir="ltr"
+                    className="form-input tabular-nums"
+                    value={settingsDraft.usdToEgpRate}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      setSettingsDraft((s) => ({
+                        ...s,
+                        usdToEgpRate: Number.isFinite(val) && val > 0 ? val : 50,
+                      }));
+                    }}
+                  />
+                </div>
               </div>
               <div className="settings-toggle-row" style={{ marginBottom: 14 }}>
                 <div>

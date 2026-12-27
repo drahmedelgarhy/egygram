@@ -30,6 +30,8 @@ interface ReelsViewProps {
   onClaimReelReward: (reelId: string) => void;
   onShareReel: (reelTitle: string) => void;
   onOpenGiftModal: (targetName: string) => void;
+  isLoading?: boolean;
+  onOpenCreateReel?: () => void;
 }
 
 function formatCompactCount(val: number): string {
@@ -55,6 +57,8 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
   onClaimReelReward: _onClaimReelReward,
   onShareReel,
   onOpenGiftModal,
+  isLoading = false,
+  onOpenCreateReel,
 }) => {
   const [playing, setPlaying] = useState(true);
   const [soundOn, setSoundOn] = useState(false);
@@ -183,8 +187,34 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
     };
   }, []);
 
+  if (isLoading && !current) {
+    return (
+      <div className="reels-stage" style={{ justifyContent: 'center', alignItems: 'center' }} aria-busy="true">
+        <div
+          className="eg-skeleton eg-skeleton-rect"
+          style={{ width: 340, maxWidth: '92vw', height: '72vh', borderRadius: 18 }}
+        />
+      </div>
+    );
+  }
+
   if (!current) {
-    return null;
+    return (
+      <div className="metric-card eg-empty-state" style={{ maxWidth: 480, margin: '28px auto' }}>
+        <strong className="eg-empty-title">لا توجد مقاطع ريلز منشورة بعد</strong>
+        <p className="eg-empty-sub">
+          كن أول من يشارك مقطع فيديو عمودي قصير (9:16) مع مجتمع إيجي غرام.
+        </p>
+        <span className="eg-empty-en" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+          No Reels published yet — upload the first 9:16 vertical reel.
+        </span>
+        {onOpenCreateReel && (
+          <button type="button" className="btn-primary" style={{ marginTop: 8 }} onClick={onOpenCreateReel}>
+            نشر أول ريلز
+          </button>
+        )}
+      </div>
+    );
   }
 
   const handleStageTap = () => {

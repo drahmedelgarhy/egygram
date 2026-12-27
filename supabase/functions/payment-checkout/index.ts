@@ -9,54 +9,92 @@ const corsHeaders = {
   "Cache-Control": "no-store",
 };
 
-interface PackSpec {
+interface PackBaseSpec {
   purpose: "stars_topup" | "ad_credit";
   usdCents: number;
-  egpPiasters: number;
   starsAmount: number;
   label: string;
 }
 
-const AUTHORITATIVE_PACKS: Record<string, PackSpec> = {
+const AUTHORITATIVE_PACKS: Record<string, PackBaseSpec> = {
   stars_250: {
     purpose: "stars_topup",
     usdCents: 499,
-    egpPiasters: 24900,
     starsAmount: 250,
     label: "Egygram 250 Stars Pack",
   },
   stars_1000: {
     purpose: "stars_topup",
     usdCents: 1799,
-    egpPiasters: 89900,
     starsAmount: 1000,
     label: "Egygram 1000 Stars Pack",
   },
   stars_2500: {
     purpose: "stars_topup",
     usdCents: 3999,
-    egpPiasters: 199900,
     starsAmount: 2500,
     label: "Egygram 2500 Stars Pack",
   },
 };
 
-const DEFAULT_RETURN_URL = "https://drahmedelgarhy.github.io/egygram/";
+const FALLBACK_RETURN_URL = "https://egygram.com/";
 
-function sanitizeReturnUrl(raw?: string): string {
+function parseAllowedReturnOrigins(): {
+  allowedOrigins: Set<string>;
+  defaultReturnUrl: string;
+} {
   const defaultAllowed = [
+    "https://egygram.com",
+    "https://www.egygram.com",
     "https://drahmedelgarhy.github.io",
     "http://localhost:5173",
     "http://127.0.0.1:5173",
   ];
   const extraRaw = Deno.env.get("ALLOWED_RETURN_ORIGINS") || "";
-  const extra = extraRaw
+  const normalizedExtra: string[] = [];
+
+  for (const entry of extraRaw
     .split(",")
     .map((s) => s.trim())
-    .filter(Boolean);
-  const allowedOrigins = new Set([...defaultAllowed, ...extra]);
+    .filter(Boolean)) {
+    try {
+      const parsed = new URL(entry);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+        normalizedExtra.push(parsed.origin);
+      }
+    } catch {
+      // Ignore malformed origin entry
+    }
+  }
 
-  if (!raw) return DEFAULT_RETURN_URL;
+  const allowedOrigins = new Set([...defaultAllowed, ...normalizedExtra]);
+
+  const explicitDefault = Deno.env.get("DEFAULT_RETURN_URL")?.trim() || "";
+  if (explicitDefault) {
+    try {
+      const parsedDefault = new URL(explicitDefault);
+      if (allowedOrigins.has(parsedDefault.origin)) {
+        return {
+          allowedOrigins,
+          defaultReturnUrl: parsedDefault.origin + parsedDefault.pathname,
+        };
+      }
+    } catch {
+      // Fall through to safe default
+    }
+  }
+
+  const primaryCustomHttps = normalizedExtra.find((origin) => origin.startsWith("https://"));
+  return {
+    allowedOrigins,
+    defaultReturnUrl: primaryCustomHttps ? primaryCustomHttps + "/" : FALLBACK_RETURN_URL,
+  };
+}
+
+function sanitizeReturnUrl(raw?: string): string {
+  const { allowedOrigins, defaultReturnUrl } = parseAllowedReturnOrigins();
+
+  if (!raw) return defaultReturnUrl;
   try {
     const parsed = new URL(raw);
     if (allowedOrigins.has(parsed.origin)) {
@@ -65,7 +103,7 @@ function sanitizeReturnUrl(raw?: string): string {
   } catch {
     // Fallback to safe production URL
   }
-  return DEFAULT_RETURN_URL;
+  return defaultReturnUrl;
 }
 
 function jsonResponse(body: Record<string, unknown>, status = 200) {
@@ -150,27 +188,44 @@ Deno.serve(async (req: Request) => {
     const packId = body.packId || "stars_250";
     const returnUrl = sanitizeReturnUrl(body.returnUrl);
 
-    let spec = AUTHORITATIVE_PACKS[packId];
-    if (!spec && packId === "ad_custom") {
+    let baseSpec: PackBaseSpec | undefined = AUTHORITATIVE_PACKS[packId];
+    if (!baseSpec && packId === "ad_custom") {
       if (body.customUsdCents !== undefined && !Number.isFinite(body.customUsdCents)) {
         return jsonResponse({ ok: false, error: "Invalid custom amount" }, 400);
       }
       const rawCents = body.customUsdCents !== undefined ? body.customUsdCents : 5000;
       const usdCents = Math.min(100000, Math.max(1000, Math.round(rawCents)));
-      spec = {
+      baseSpec = {
         purpose: "ad_credit",
         usdCents,
-        egpPiasters: usdCents * 50,
         starsAmount: 0,
         label: "Egygram Ad Campaign Credit",
       };
     }
 
-    if (!spec) {
+    if (!baseSpec) {
       return jsonResponse({ ok: false, error: "Invalid payment pack" }, 400);
     }
 
     const adminClient = createClient(supabaseUrl, serviceRoleKey);
+
+    // Read dynamic USD -> EGP exchange rate from platform_settings (configurable via #/admin)
+    const { data: settingsRow } = await adminClient
+      .from("platform_settings")
+      .select("usd_to_egp_rate")
+      .eq("id", "global")
+      .maybeSingle();
+
+    const parsedFxRate = Number(settingsRow?.usd_to_egp_rate);
+    const usdToEgpRate =
+      Number.isFinite(parsedFxRate) && parsedFxRate >= 1 && parsedFxRate <= 1000
+        ? parsedFxRate
+        : 50;
+
+    const spec = {
+      ...baseSpec,
+      egpPiasters: Math.max(100, Math.round(baseSpec.usdCents * usdToEgpRate)),
+    };
 
     // Rate-limit pending order creation per user (max 10 pending orders in 10 minutes)
     const tenMinAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();
@@ -201,7 +256,7 @@ Deno.serve(async (req: Request) => {
         currency,
         stars_amount: spec.starsAmount,
         status: "pending",
-        metadata: { packId, label: spec.label },
+        metadata: { packId, label: spec.label, usdToEgpRate },
       })
       .select("*")
       .single();
