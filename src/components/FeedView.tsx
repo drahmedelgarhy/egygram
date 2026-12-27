@@ -17,6 +17,7 @@ import {
   FlagIcon,
   GiftIcon,
   HeartIcon,
+  MegaphoneIcon,
   MoreDotsIcon,
   PageFlagIcon,
   PollIcon,
@@ -43,6 +44,7 @@ interface FeedViewProps {
   onToggleRepost?: (postId: string) => void;
   onQuotePost?: (post: PostItem, quoteText: string) => void;
   onOpenGiftModal: (targetName: string, postId?: string) => void;
+  onOpenPromote?: (title: string, kind: 'post' | 'reel') => void;
   onReportPost?: (post: PostItem, reason: ReportReason, details: string) => void;
   hasMorePosts?: boolean;
   loadingMorePosts?: boolean;
@@ -286,6 +288,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
   onToggleRepost,
   onQuotePost,
   onOpenGiftModal,
+  onOpenPromote,
   onReportPost,
   hasMorePosts = false,
   loadingMorePosts = false,
@@ -806,6 +809,18 @@ export const FeedView: React.FC<FeedViewProps> = ({
                   <span className="tabular-nums">{post.giftsReceivedStars.toLocaleString('en-US')}</span>
                 )}
               </button>
+
+              {post.kind !== 'ad' && onOpenPromote && (
+                <button
+                  type="button"
+                  className="post-action-btn"
+                  aria-label="ترويج المنشور"
+                  title="ترويج المنشور عبر التطبيق"
+                  onClick={() => onOpenPromote(post.text || post.authorName, 'post')}
+                >
+                  <MegaphoneIcon size={18} />
+                </button>
+              )}
             </div>
 
             <div style={{ position: 'relative' }}>

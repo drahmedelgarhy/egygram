@@ -8,6 +8,7 @@ import {
   CommentIcon,
   GiftIcon,
   HeartIcon,
+  MegaphoneIcon,
   MusicNoteIcon,
   PlayIcon,
   RepostIcon,
@@ -30,6 +31,7 @@ interface ReelsViewProps {
   onClaimReelReward: (reelId: string) => void;
   onShareReel: (reelTitle: string) => void;
   onOpenGiftModal: (targetName: string) => void;
+  onOpenPromote?: (title: string, kind: 'post' | 'reel') => void;
   isLoading?: boolean;
   onOpenCreateReel?: () => void;
 }
@@ -57,6 +59,7 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
   onClaimReelReward: _onClaimReelReward,
   onShareReel,
   onOpenGiftModal,
+  onOpenPromote,
   isLoading = false,
   onOpenCreateReel,
 }) => {
@@ -486,6 +489,19 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
                 >
                   <BookmarkIcon size={24} active={current.savedByMe} />
                 </button>
+
+                {onOpenPromote && (
+                  <button
+                    type="button"
+                    className="reel-rail-btn reel-ig-action"
+                    onClick={() => onOpenPromote(current.title || current.authorName, 'reel')}
+                    aria-label="ترويج الفيديو"
+                    title="ترويج الفيديو عبر التطبيق"
+                  >
+                    <MegaphoneIcon size={22} />
+                    <span style={{ fontSize: 10, fontWeight: 700 }}>ترويج</span>
+                  </button>
+                )}
 
                 <div
                   className={`reel-ig-audio-disc ${playing ? 'is-spinning' : ''}`}

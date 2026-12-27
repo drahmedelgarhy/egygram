@@ -128,13 +128,11 @@ export const LegalPagesView: React.FC<LegalPagesViewProps> = ({
                   </section>
 
                   <section>
-                    <h2>3. المدفوعات والأمان</h2>
+                    <h2>3. المدفوعات والمشتريات داخل التطبيق (In-App Purchases)</h2>
                     <p>
-                      تُعالج عمليات شحن النجوم ورصيد الإعلانات حصراً عبر مزوّدي دفع مرخّصين:{' '}
-                      <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>PayPal</span> (للدفع بالدولار{' '}
-                      <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>USD</span>) و{' '}
-                      <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>Kashier</span> (للبطاقات البنكية والمحافظ المصرية بالجنيه{' '}
-                      <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>EGP</span>). لا تقوم إيجي غرام بتخزين أرقام بطاقاتك البنكية أو رموز{' '}
+                      تتم جميع عمليات شحن النجوم (★) وترويج المحتوى والفيديوهات حصراً داخل تطبيق إيجي غرام الرسمي عبر{' '}
+                      <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>Apple App Store (In-App Purchase)</span> لأجهزة iOS و{' '}
+                      <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>Google Play Billing</span> لأجهزة Android. لا تقوم إيجي غرام بجمع أو تخزين أي بيانات بطاقات بنكية أو رموز{' '}
                       <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>CVV</span> على خوادمها مطلقاً.
                     </p>
                   </section>
@@ -180,9 +178,9 @@ export const LegalPagesView: React.FC<LegalPagesViewProps> = ({
                   </section>
 
                   <section>
-                    <h2>3. Payment Processing &amp; Security</h2>
+                    <h2>3. In-App Purchases &amp; Security</h2>
                     <p>
-                      Stars top-ups and advertising payments are processed securely by PayPal (USD) and Kashier (EGP cards, Meeza, and Egyptian mobile wallets). Egygram never stores raw card numbers or CVV codes. All database tables are protected with PostgreSQL Row-Level Security (RLS).
+                      All purchases of Stars (★) and content promotions (Promote/Boost) are processed exclusively inside the official Egygram mobile app via Apple App Store (In-App Purchase) on iOS and Google Play Billing on Android. Egygram never collects or stores payment card numbers or CVV codes. All database tables are protected with PostgreSQL Row-Level Security (RLS).
                     </p>
                   </section>
 
@@ -295,99 +293,107 @@ export const LegalPagesView: React.FC<LegalPagesViewProps> = ({
                 </h1>
                 <p className="legal-lead">
                   {isAr
-                    ? 'توضّح هذه السياسة شروط الدفع الإلكتروني عبر PayPal و Kashier، وحالات الاسترداد المؤهلة للنجوم الرقمية وحملات الإعلانات.'
-                    : 'This policy governs electronic payments via PayPal and Kashier, currency conversion, and refund eligibility for virtual Stars and ad campaigns.'}
+                    ? 'توضّح هذه السياسة شروط الشراء داخل التطبيق عبر Apple App Store و Google Play لباقات النجوم وترويج الفيديوهات والمنشورات، وإجراءات الاسترجاع الرسمية.'
+                    : 'This policy governs In-App Purchases via Apple App Store and Google Play for virtual Stars and content promotions, along with official store refund procedures.'}
                 </p>
               </div>
 
               {isAr ? (
                 <div className="legal-sections">
                   <section>
-                    <h2>1. التسعير وبوابات الدفع المعتمدة</h2>
+                    <h2>1. الدفع داخل التطبيق حصراً (App Store &amp; Google Play)</h2>
                     <ul>
                       <li>
-                        تُعرض باقات النجوم وميزانيات الإعلانات بالدولار الأمريكي (<span dir="ltr" style={{ unicodeBidi: 'isolate' }}>USD</span>) عبر{' '}
-                        <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>PayPal</span>، أو ما يعادلها بالجنيه المصري (<span dir="ltr" style={{ unicodeBidi: 'isolate' }}>EGP</span>) عبر{' '}
-                        <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>Kashier</span> وفق سعر الصرف المحدّث على المنصة لحظة إنشاء الطلب.
+                        تتم جميع مشتريات <strong>باقات النجوم (★)</strong> وباقات <strong>ترويج الفيديوهات والمنشورات (Promote)</strong> حصراً داخل تطبيق إيجي غرام على أجهزة iOS و Android عبر{' '}
+                        <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>Apple App Store</span> و{' '}
+                        <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>Google Play Billing</span>.
                       </li>
                       <li>
-                        تُضاف النجوم أو رصيد الحملة فور تأكيد السيرفر لإتمام العملية بنجاح من بوابة الدفع.
+                        تُضاف النجوم أو يُفعّل ترويج المنشور/الريلز تلقائياً فور التحقق السيرفري من إيصال المتجر الرسمي.
                       </li>
                     </ul>
                   </section>
 
                   <section>
-                    <h2>2. سياسة الاسترجاع لباقات النجوم (★)</h2>
+                    <h2>2. سياسة الاسترجاع لباقات النجوم وترويج المحتوى</h2>
                     <ul>
                       <li>
-                        بسبب الطبيعة الفورية والرقمية لـ <strong>نجوم إيجي غرام</strong>، فإن النجوم التي تم استخدامها بالفعل لإرسال هدايا أو فتح محتوى حصري <strong>غير قابلة للاسترجاع</strong>.
+                        تخضع جميع المشتريات الرقمية داخل التطبيق (Consumable In-App Purchases) لسياسات الاسترجاع الرسمية الخاصة بـ <strong>Apple</strong> (لمشتريات iOS) و <strong>Google Play</strong> (لمشتريات Android).
                       </li>
                       <li>
-                        <strong>الحالات المؤهلة للاسترداد الكامل خلال 7 أيام:</strong> الخصم المكرر بالخطأ، أو فشل إضافة الرصيد لمحفظتك بعد خصم المبلغ، أو عمليات الدفع غير المصرح بها بعد التحقق منها.
+                        لطلب استرجاع عملية تمت عبر <strong>Apple App Store</strong>، يرجى تقديم الطلب مباشرة عبر{' '}
+                        <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>reportaproblem.apple.com</span>.
                       </li>
                       <li>
-                        للرصيد غير المستخدم إطلاقاً من باقة نُفّذت عن طريق الخطأ، يمكنك تقديم طلب مراجعة خلال <strong>48 ساعة</strong> من وقت الشراء قبل إنفاق أي جزء من الباقة.
+                        لطلب استرجاع عملية تمت عبر <strong>Google Play</strong>، يرجى تقديم الطلب عبر صفحة سجل الطلبات في حسابك على{' '}
+                        <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>play.google.com</span>.
+                      </li>
+                      <li>
+                        في حال حدوث خطأ تقني في إضافة الرصيد بعد خصم المبلغ من المتجر، تواصل مع دعمنا فوراً لتسوية الإيصال وإضافة رصيدك.
                       </li>
                     </ul>
                   </section>
 
                   <section>
-                    <h2>3. سياسة الحملات الإعلانية</h2>
+                    <h2>3. الترويج السريع (Promote)</h2>
                     <p>
-                      يمكن للمُعلن إيقاف حملته الإعلانية مؤقتاً في أي وقت من <strong>مدير الإعلانات</strong>. المبالغ المنفقة فعلياً على مرات الظهور أو النقرات الموثّقة غير قابلة للاسترجاع، بينما يمكن استرداد الرصيد غير المنفق من الميزانية عند إغلاق الحملة وتقديم طلب دعم مالي، خلال <strong>5 إلى 10 أيام عمل</strong> إلى نفس وسيلة الدفع الأصلية.
+                      عند ترويج فيديو أو منشور عبر التطبيق، يمكنك إيقاف الترويج في أي وقت. العناصر المستهلكة بالفعل من مرات الظهور الموثّقة غير قابلة للاسترجاع.
                     </p>
                   </section>
 
                   <section>
-                    <h2>4. كيفية تقديم طلب استرداد</h2>
+                    <h2>4. دعم المشتريات</h2>
                     <p>
-                      أرسل رقم الطلب (<span dir="ltr" style={{ unicodeBidi: 'isolate' }}>Order ID</span>) ومعرّف حسابك وسبب الطلب إلى{' '}
+                      للمساعدة في تتبّع إيصال شراء لم يُضف لرصيدك، أرسل رقم العملية ومعرّف حسابك إلى{' '}
                       <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>billing@egygram.com</span> أو{' '}
-                      <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>support@egygram.com</span> وسيرد فريقنا المالي خلال 24–48 ساعة عمل.
+                      <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>support@egygram.com</span> وسنرد خلال 24–48 ساعة عمل.
                     </p>
                   </section>
                 </div>
               ) : (
                 <div className="legal-sections">
                   <section>
-                    <h2>1. Pricing &amp; Supported Payment Gateways</h2>
+                    <h2>1. In-App Purchase Exclusivity (Apple App Store &amp; Google Play)</h2>
                     <ul>
                       <li>
-                        Star packs and ad credits are billed in USD via PayPal or in EGP via Kashier using the live platform exchange rate locked at checkout creation.
+                        All purchases of <strong>Egygram Stars (★)</strong> and <strong>Content Promotion (Promote/Boost)</strong> packages are processed exclusively inside the official Egygram mobile apps via Apple App Store (iOS) and Google Play Billing (Android).
                       </li>
                       <li>
-                        Digital credits are delivered immediately after server-side confirmation from the payment provider.
+                        Digital Stars and promotional campaigns activate automatically upon server-side receipt verification.
                       </li>
                     </ul>
                   </section>
 
                   <section>
-                    <h2>2. Virtual Stars Refund Policy</h2>
+                    <h2>2. Refund Policy for Consumable In-App Purchases</h2>
                     <ul>
                       <li>
-                        Because virtual Stars are delivered digitally and instantaneously, Stars already spent on gifts or locked channel posts are <strong>non-refundable</strong>.
+                        All consumable In-App Purchases are governed by the official refund policies of <strong>Apple</strong> (iOS purchases) and <strong>Google Play</strong> (Android purchases).
                       </li>
                       <li>
-                        <strong>Full Refund Eligibility (within 7 days):</strong> Duplicate charges, failed credit delivery after payment capture, or verified unauthorized transactions.
+                        For <strong>Apple App Store</strong> purchases, request a refund directly at <span dir="ltr">reportaproblem.apple.com</span>.
                       </li>
                       <li>
-                        Accidental purchases of completely unused Star packs may be reviewed for refund if requested within <strong>48 hours</strong> of purchase.
+                        For <strong>Google Play</strong> purchases, request a refund through your Google Play Order History at <span dir="ltr">play.google.com</span>.
+                      </li>
+                      <li>
+                        If a verified store transaction failed to credit your Egygram balance due to a technical issue, contact support so we can reconcile your receipt immediately.
                       </li>
                     </ul>
                   </section>
 
                   <section>
-                    <h2>3. Advertising Credits &amp; Campaigns</h2>
+                    <h2>3. Content Promotion (Promote)</h2>
                     <p>
-                      Advertisers may pause active campaigns at any time from Ads Manager. Spend already delivered for verified impressions or actions is non-refundable. Unused remaining ad balance may be refunded back to the original payment method within <strong>5–10 business days</strong> upon request.
+                      You may pause an active promotion at any time. Promotional impressions already delivered are non-refundable.
                     </p>
                   </section>
 
                   <section>
-                    <h2>4. Requesting a Refund</h2>
+                    <h2>4. Billing Support</h2>
                     <p>
-                      Email your Order ID, account <span dir="ltr">@handle</span>, and request details to{' '}
-                      <span dir="ltr">billing@egygram.com</span> or <span dir="ltr">support@egygram.com</span>. Our billing team responds within 24–48 business hours.
+                      For missing credit reconciliation, email your store transaction ID and account <span dir="ltr">@handle</span> to{' '}
+                      <span dir="ltr">billing@egygram.com</span> or <span dir="ltr">support@egygram.com</span>. Our team responds within 24–48 business hours.
                     </p>
                   </section>
                 </div>
@@ -420,8 +426,8 @@ export const LegalPagesView: React.FC<LegalPagesViewProps> = ({
                 </div>
 
                 <div className="legal-contact-card">
-                  <strong>{isAr ? 'المدفوعات والاسترجاع (PayPal / Kashier)' : 'Billing & Refunds'}</strong>
-                  <p>{isAr ? 'للاستفسار عن شحن النجوم، فواتير الإعلانات، أو طلبات الاسترداد والسحب.' : 'Star pack orders, ad invoices, refunds, and KYC payouts.'}</p>
+                  <strong>{isAr ? 'المشتريات داخل التطبيق (App Store / Google Play)' : 'In-App Purchases & Billing'}</strong>
+                  <p>{isAr ? 'للاستفسار عن شحن النجوم، باقات الترويج، أو مطابقة إيصالات المتجر.' : 'Star pack orders, content promotion, and store receipt support.'}</p>
                   <a href="mailto:billing@egygram.com" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
                     billing@egygram.com
                   </a>

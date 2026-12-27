@@ -158,6 +158,19 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ ok: false, error: "Method not allowed" }, 405);
   }
 
+  // Payments are strictly App Store & Google Play In-App Purchase only unless explicitly re-enabled
+  if (Deno.env.get("ENABLE_WEB_DIRECT_CHECKOUT") !== "true") {
+    return jsonResponse(
+      {
+        ok: false,
+        mode: "app_iap_only",
+        error:
+          "Purchases of Stars and content promotion are available exclusively inside the Egygram mobile app via Apple App Store and Google Play.",
+      },
+      410
+    );
+  }
+
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
     const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY") || "";

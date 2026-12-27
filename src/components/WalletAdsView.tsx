@@ -45,26 +45,20 @@ interface WalletAdsViewProps {
 
 const STAR_PACKS: {
   id: StarPackId;
+  storeProductId: string;
   stars: number;
-  usdCents: number;
   usdLabel: string;
 }[] = [
-  { id: 'stars_250', stars: 250, usdCents: 499, usdLabel: '$4.99' },
-  { id: 'stars_1000', stars: 1000, usdCents: 1799, usdLabel: '$17.99' },
-  { id: 'stars_2500', stars: 2500, usdCents: 3999, usdLabel: '$39.99' },
+  { id: 'stars_250', storeProductId: 'com.egygram.stars.250', stars: 250, usdLabel: '$4.99' },
+  { id: 'stars_1000', storeProductId: 'com.egygram.stars.1000', stars: 1000, usdLabel: '$17.99' },
+  { id: 'stars_2500', storeProductId: 'com.egygram.stars.2500', stars: 2500, usdLabel: '$39.99' },
 ];
 
-function formatEgpFromUsdCents(usdCents: number, usdToEgpRate: number): string {
-  const safeRate = Number.isFinite(usdToEgpRate) && usdToEgpRate > 0 ? usdToEgpRate : 50;
-  const egpAmount = Math.round(usdCents * safeRate) / 100;
-  return `${egpAmount.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} EGP`;
-}
-
 const RAIL_LABELS: Record<PayoutRail, string> = {
-  paypal: 'PayPal (دولي)',
-  kashier_wallet: 'محفظة إلكترونية (Kashier / فودافون كاش)',
   instapay: 'إنستاباي (InstaPay)',
   bank_transfer: 'تحويل بنكي (IBAN)',
+  kashier_wallet: 'محفظة إلكترونية (فودافون / اتصالات / أورنج كاش)',
+  paypal: 'تحويل دولي إلكتروني',
 };
 
 function formatUsdSmart(val: number): string {
@@ -81,8 +75,8 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
   giftCatalog,
   payoutRequests = [],
   paymentOrders = [],
-  isCloudSession = false,
-  usdToEgpRate = 50,
+  isCloudSession: _isCloudSession = false,
+  usdToEgpRate: _usdToEgpRate = 50,
   onConvertViewerToStars,
   onTopUpStars,
   onSendSelfShowcaseGift,
@@ -90,10 +84,9 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
   onOpenAdsManager,
   onPreviewGift,
 }) => {
-  const [provider, setProvider] = useState<PaymentProvider>('paypal');
   const [sourceBucket, setSourceBucket] = useState<'viewer_usd' | 'creator_usd'>('viewer_usd');
   const [payoutAmount, setPayoutAmount] = useState('10');
-  const [payoutRail, setPayoutRail] = useState<PayoutRail>('paypal');
+  const [payoutRail, setPayoutRail] = useState<PayoutRail>('instapay');
   const [payoutDest, setPayoutDest] = useState('');
   const [kycName, setKycName] = useState('');
   const [kycLast4, setKycLast4] = useState('');
@@ -176,45 +169,28 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
 
           <div style={{ marginTop: 12 }}>
             <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
-              اختر بوابة شحن النجوم ({isCloudSession ? 'بوابة دفع حقيقية' : 'وضع المعاينة'}):
-            </div>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
-              <button
-                type="button"
-                className={`mood-chip ${provider === 'paypal' ? 'is-active' : ''}`}
-                onClick={() => setProvider('paypal')}
-              >
-                <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>PayPal (USD)</span>
-              </button>
-              <button
-                type="button"
-                className={`mood-chip ${provider === 'kashier' ? 'is-active' : ''}`}
-                onClick={() => setProvider('kashier')}
-              >
-                <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>Kashier</span> (بطاقات / ميزة / محافظ مصر)
-              </button>
+              شحن النجوم يتم حصراً عبر تطبيق إيجي غرام على{' '}
+              <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>Apple App Store</span> و{' '}
+              <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>Google Play</span>:
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {STAR_PACKS.map((pack) => {
-                const priceLabel =
-                  provider === 'paypal'
-                    ? pack.usdLabel
-                    : formatEgpFromUsdCents(pack.usdCents, usdToEgpRate);
-                return (
-                  <button
-                    key={pack.id}
-                    type="button"
-                    className="btn-gold"
-                    onClick={() => onTopUpStars(pack.id, pack.stars, priceLabel, provider)}
-                  >
-                    <Star3D size={15} />
-                    <span>
-                      شحن {pack.stars.toLocaleString('en-US')} (
-                      <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{priceLabel}</span>)
-                    </span>
-                  </button>
-                );
-              })}
+              {STAR_PACKS.map((pack) => (
+                <button
+                  key={pack.id}
+                  type="button"
+                  className="btn-gold"
+                  onClick={() => onTopUpStars(pack.id, pack.stars, pack.usdLabel, 'paypal')}
+                >
+                  <Star3D size={15} />
+                  <span>
+                    {pack.stars.toLocaleString('en-US')} ★ (
+                    <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{pack.usdLabel}</span>)
+                  </span>
+                </button>
+              ))}
+            </div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 8, lineHeight: 1.5 }}>
+              جميع مشتريات النجوم وترويج المنشورات والفيديوهات محمية بآلية الشراء داخل التطبيق (<span dir="ltr" style={{ unicodeBidi: 'isolate' }}>In-App Purchase</span>) عبر Apple و Google فقط.
             </div>
           </div>
         </div>

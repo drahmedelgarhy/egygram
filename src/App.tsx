@@ -37,6 +37,8 @@ import { LegalPagesView } from './components/LegalPagesView';
 import type { LegalPageRoute } from './components/LegalPagesView';
 import { NotificationsView } from './components/NotificationsView';
 import { ProfileView } from './components/ProfileView';
+import { PromoteModal } from './components/PromoteModal';
+import type { PromoteGoalId, PromotePackage } from './components/PromoteModal';
 import { ReelsView } from './components/ReelsView';
 import { SettingsView } from './components/SettingsView';
 import { StoryViewerModal } from './components/StoryViewerModal';
@@ -62,7 +64,6 @@ import {
 } from './data/mockData';
 import type { ConfirmationResult } from 'firebase/auth';
 import { isFirebaseConfigured } from './lib/firebase';
-import { sanitizeExternalUrl } from './lib/security';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import {
   fetchPublicPlatformSettings,
@@ -133,12 +134,10 @@ import {
 } from './services/contentService';
 import type { FeedCursor } from './services/contentService';
 import {
-  capturePayPalOrder,
   convertCloudViewerToStars,
   createSmartCloudCampaign,
   fetchCloudFinanceData,
   fetchMyAdLeads,
-  initiatePaymentCheckout,
   recordCloudAdView,
   sendCloudGift,
   submitCloudAdLead,
@@ -433,6 +432,15 @@ export function App() {
     open: false,
     targetName: '',
   });
+  const [promoteModalState, setPromoteModalState] = useState<{
+    open: boolean;
+    targetTitle: string;
+    targetKind: 'post' | 'reel';
+  }>({
+    open: false,
+    targetTitle: '',
+    targetKind: 'post',
+  });
   const [activeGiftBurst, setActiveGiftBurst] = useState<ActiveGiftBurst | null>(null);
   const [toast, setToast] = useState<string>('');
 
@@ -690,36 +698,6 @@ export function App() {
       active = false;
     };
   }, [cloudUserId, isDemoMode]);
-
-  // Phase 6: Capture PayPal Checkout Return automatically
-  useEffect(() => {
-    if (!isCloudSession || !cloudUserId || typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    const shouldCapture = params.get('paypal_capture') === '1';
-    const orderId = params.get('order_id');
-    const paypalOrderId = params.get('token');
-    if (!shouldCapture || !orderId || !paypalOrderId) return;
-
-    let active = true;
-    void capturePayPalOrder({ orderId, paypalOrderId }).then((res) => {
-      if (!active) return;
-      const cleanUrl = `${window.location.origin}${window.location.pathname}`;
-      window.history.replaceState({}, '', cleanUrl);
-      if (res.ok && res.credited) {
-        void hydrateCloudUser(cloudUserId);
-        void fetchCloudFinanceData(cloudUserId).then((fin) => {
-          if (active && fin) setPaymentOrders(fin.paymentOrders);
-        });
-        setToast('تم تأكيد الدفع عبر PayPal وإضافة النجوم إلى رصيدك!');
-      } else {
-        setToast(res.error || 'تعذر تأكيد عملية PayPal');
-      }
-    });
-
-    return () => {
-      active = false;
-    };
-  }, [isCloudSession, cloudUserId, hydrateCloudUser]);
 
   // Phase 5: Live WebSocket Realtime subscription for active cloud thread
   const activeThreadObj = threads.find((t) => t.id === activeThreadId);
@@ -2970,32 +2948,14 @@ export function App() {
   };
 
   const handleTopUpStars = async (
-    packId: StarPackId,
+    _packId: StarPackId,
     amount: number,
     priceLabel: string,
-    provider: PaymentProvider
+    _provider: PaymentProvider
   ) => {
-    if (isCloudSession && cloudUserId) {
-      const res = await initiatePaymentCheckout({ provider, packId });
-      if (!res.ok) {
-        showToast(res.error || 'تعذر تهيئة بوابة الدفع');
-        return;
-      }
-      if (res.mode === 'live_checkout' && res.checkoutUrl) {
-        const safeUrl = sanitizeExternalUrl(res.checkoutUrl);
-        if (safeUrl) {
-          window.location.assign(safeUrl);
-        } else {
-          showToast('تم حظر رابط تحويل غير موثوق لأسباب أمنية');
-        }
-        return;
-      }
-      const fin = await fetchCloudFinanceData(cloudUserId);
-      if (fin) setPaymentOrders(fin.paymentOrders);
+    if (!isDemoMode) {
       showToast(
-        provider === 'paypal'
-          ? 'تم تسجيل طلب PayPal! أضف مفاتيح PayPal في Supabase لتفعيل التحويل الفوري.'
-          : 'تم تسجيل طلب Kashier! أضف مفاتيح Kashier في Supabase لتفعيل الدفع الفعلي.'
+        `شحن باقة ${amount.toLocaleString('en-US')} ★ (${priceLabel}) متاح حصراً عبر تطبيق إيجي غرام على Apple App Store و Google Play.`
       );
       return;
     }
@@ -3004,15 +2964,33 @@ export function App() {
     setLedger((prev) => [
       {
         id: `l-${Date.now()}`,
-        title: `شحن باقة ${amount} نجمة (${provider.toUpperCase()})`,
-        source: `معاينة بوابة ${provider.toUpperCase()} (${priceLabel})`,
+        title: `شحن باقة ${amount} نجمة (App Store / Google Play)`,
+        source: `معاينة الشراء داخل التطبيق (${priceLabel})`,
         amountLabel: `+${amount} ★`,
         isPositive: true,
         timeAgo: 'الآن',
       },
       ...prev,
     ]);
-    showToast(`تم شحن +${amount} ★ إلى رصيدك (معاينة ${provider.toUpperCase()})`);
+    showToast(`تم شحن +${amount} ★ إلى رصيدك (معاينة IAP)`);
+  };
+
+  const handleConfirmPromote = (payload: {
+    goal: PromoteGoalId;
+    pack: PromotePackage;
+    targetTitle: string;
+    targetKind: 'post' | 'reel';
+  }) => {
+    if (!isDemoMode) {
+      showToast(
+        `ترويج ${payload.targetKind === 'reel' ? 'الفيديو' : 'المنشور'} (${payload.pack.priceUsdLabel} — ${payload.pack.estViewsLabel}) يتم الدفع له حصراً عبر Apple App Store و Google Play داخل تطبيق إيجي غرام.`
+      );
+      return;
+    }
+
+    showToast(
+      `تمت معاينة ترويج "${payload.targetTitle.slice(0, 28)}" بباقة ${payload.pack.priceUsdLabel} (${payload.pack.estViewsLabel})`
+    );
   };
 
   const handleAcquireGift = async (giftName: string, starsCost: number, giftId?: string) => {
@@ -4053,6 +4031,9 @@ export function App() {
                   onOpenGiftModal={(targetName, postId) =>
                     setGiftModalState({ open: true, targetName, postId })
                   }
+                  onOpenPromote={(targetTitle, targetKind) =>
+                    setPromoteModalState({ open: true, targetTitle, targetKind })
+                  }
                   onReportPost={(post, reason, details) => {
                     void handleReportPost(post, reason, details);
                   }}
@@ -4255,6 +4236,9 @@ export function App() {
                 onClaimReelReward={handleClaimReelReward}
                 onShareReel={handleShareReel}
                 onOpenGiftModal={(targetName) => setGiftModalState({ open: true, targetName })}
+                onOpenPromote={(targetTitle, targetKind) =>
+                  setPromoteModalState({ open: true, targetTitle, targetKind })
+                }
                 isLoading={loadingMedia}
                 onOpenCreateReel={() => setCreateModalState({ open: true, mode: 'reel' })}
               />
@@ -4607,6 +4591,15 @@ export function App() {
             isPreviewOnly: true,
           })
         }
+      />
+
+      <PromoteModal
+        open={promoteModalState.open}
+        targetTitle={promoteModalState.targetTitle}
+        targetKind={promoteModalState.targetKind}
+        isDemoMode={isDemoMode}
+        onClose={() => setPromoteModalState((s) => ({ ...s, open: false }))}
+        onConfirmPromote={handleConfirmPromote}
       />
 
       <GiftBurstOverlay

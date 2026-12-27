@@ -7,13 +7,13 @@ const PRODUCTION_CSP = [
   "script-src 'self' https://apis.google.com https://www.gstatic.com https://www.google.com https://static.cloudflareinsights.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
-  "img-src 'self' data: blob: https://*.supabase.co https://images.unsplash.com https://picsum.photos https://*.paypal.com https://*.googleusercontent.com",
+  "img-src 'self' data: blob: https://*.supabase.co https://images.unsplash.com https://picsum.photos https://*.googleusercontent.com",
   "media-src 'self' blob: https://*.supabase.co",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.googleapis.com https://*.firebaseio.com https://egygram-78eab.firebaseapp.com https://api-m.paypal.com https://api-m.sandbox.paypal.com https://checkout.kashier.io https://cloudflareinsights.com",
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.googleapis.com https://*.firebaseio.com https://egygram-78eab.firebaseapp.com https://cloudflareinsights.com",
   "frame-src 'self' https://egygram-78eab.firebaseapp.com https://accounts.google.com https://www.google.com",
   "object-src 'none'",
   "base-uri 'self'",
-  "form-action 'self' https://checkout.kashier.io https://www.paypal.com https://www.sandbox.paypal.com",
+  "form-action 'self'",
 ].join('; ');
 
 function productionCspPlugin(): Plugin {
