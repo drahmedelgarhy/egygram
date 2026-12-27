@@ -20,7 +20,7 @@ const PROMOTE_GOALS: { id: PromoteGoalId; title: string; subtitle: string }[] = 
   { id: 'messages', title: 'رسائل واستفسارات مباشرة', subtitle: 'بدء محادثات مباشرة مع العملاء المهتمين' },
 ];
 
-export const PROMOTE_PACKAGES: PromotePackage[] = [
+const PROMOTE_PACKAGES: PromotePackage[] = [
   {
     id: 'boost_5',
     storeProductId: 'com.egygram.promote.5',
