@@ -2,6 +2,7 @@ import React from 'react';
 import {
   ActivityIndicator,
   I18nManager,
+  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -11,6 +12,7 @@ import {
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
+  createNavigationContainerRef,
   DarkTheme,
   DefaultTheme,
   NavigationContainer,
@@ -24,6 +26,7 @@ import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
 import * as Haptics from 'expo-haptics';
+import { AccountCenterModal } from './src/components/AccountCenterModal';
 import {
   CameraIcon,
   HomeIcon,
@@ -62,20 +65,17 @@ if (!I18nManager.isRTL) {
 
 const Tab = createBottomTabNavigator<RootTabParamList>();
 const Stack = createNativeStackNavigator<RootStackParamList>();
+const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
 /**
- * Exact Egygram v11 iOS 26 Floating Liquid-Glass 5-Icon Pill Dock:
- * [ Home | Reels | Camera Pill | Only Me Lock | Profile Avatar ]
- * - Automatically hides on fullscreen CameraTab
- * - Automatically adapts to dark glass on ReelsTab (True OLED 9:16) or Dark Mode
- * - Floats safely above iPhone Face ID Home Indicator via useSafeAreaInsets()
+ * Exact Egygram v11/v12 iOS 26 Floating Liquid-Glass 5-Icon Pill Dock:
+ * [ Home | Reels | Camera Pill | Only Me Lock | Profile Avatar (long-press -> Account Center!) ]
  */
 const LiquidGlassDock: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
-  const { themeMode, activeIdentity } = useApp();
+  const { themeMode, activeIdentity, openAccountCenter } = useApp();
   const insets = useSafeAreaInsets();
   const currentRoute = state.routes[state.index]?.name;
 
-  // Hide dock completely on fullscreen Camera Studio (Snapchat Zero-Chrome 1:1)
   if (currentRoute === 'CameraTab') {
     return null;
   }
@@ -170,6 +170,14 @@ const LiquidGlassDock: React.FC<BottomTabBarProps> = ({ state, navigation }) => 
               key={route.key}
               accessibilityLabel={route.name}
               onPress={() => onPressTab(route.name, route.key, focused)}
+              onLongPress={
+                route.name === 'ProfileTab'
+                  ? () => {
+                      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                      openAccountCenter();
+                    }
+                  : undefined
+              }
               style={[
                 styles.dockItem,
                 focused && { backgroundColor: activePillBg },
@@ -248,7 +256,15 @@ const MainTabs: React.FC = () => {
 };
 
 const RootNavigator: React.FC = () => {
-  const { authReady, userId, colors, themeMode } = useApp();
+  const {
+    authReady,
+    userId,
+    colors,
+    themeMode,
+    addAccountOpen,
+    addAccountPrefillEmail,
+    closeAddAccount,
+  } = useApp();
 
   const navTheme =
     themeMode === 'dark'
@@ -284,7 +300,7 @@ const RootNavigator: React.FC = () => {
   }
 
   return (
-    <NavigationContainer theme={navTheme}>
+    <NavigationContainer ref={navigationRef} theme={navTheme}>
       <StatusBar style={themeMode === 'dark' ? 'light' : 'dark'} />
       {!userId ? (
         <AuthScreen />
@@ -369,6 +385,30 @@ const RootNavigator: React.FC = () => {
               options={{ title: 'الإعدادات والنشاط' }}
             />
           </Stack.Navigator>
+
+          {/* Global Egygram Account Center Bottom Sheet */}
+          <AccountCenterModal
+            onCreatePage={() => {
+              if (navigationRef.isReady()) {
+                navigationRef.navigate('Create', { initialMode: 'page' });
+              }
+            }}
+          />
+
+          {/* Full-screen Add Another Account Modal (preserves current account in Keychain!) */}
+          <Modal
+            visible={addAccountOpen}
+            animationType="slide"
+            presentationStyle="fullScreen"
+            onRequestClose={closeAddAccount}
+          >
+            <AuthScreen
+              mode="add_account"
+              prefillEmail={addAccountPrefillEmail}
+              onCancel={closeAddAccount}
+              onAuthenticated={closeAddAccount}
+            />
+          </Modal>
 
           <GiftModal />
           <GiftBurstOverlay />

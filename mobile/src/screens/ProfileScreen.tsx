@@ -12,7 +12,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Image } from 'expo-image';
@@ -28,6 +28,7 @@ import {
   MenuLinesIcon,
   PinIcon,
   PlaySmallIcon,
+  PlusSquareIcon,
   ReelsIcon,
   RepostIcon,
   StarIcon,
@@ -64,15 +65,24 @@ interface ProfileReelThumb {
   viewsCount: number;
 }
 
+/**
+ * Egygram Signature Pro Profile (v12):
+ * - Crisp Pure Surface Top Bar (100% razor-sharp iOS status bar contrast — zero muddy grey cover)
+ * - Direct trigger to Egygram Account Center (Multi-Account Switcher + Pages + Add Another Account)
+ * - Balanced Hero Row: Avatar + Floating Note Bubble beside Name/Verified + 3 Tabular Stats (zero dead void)
+ * - Optional Editorial Rounded Cover Card (shown only when user uploads a custom cover photo)
+ * - Unified Egygram Creator Hub Strip (Pro Dashboard + Stars Wallet) + symmetrical Edit / Share buttons
+ */
 export const ProfileScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const insets = useSafeAreaInsets();
   const {
     colors,
     themeMode,
     userId,
     workspace,
     activeIdentity,
+    savedAccounts,
+    openAccountCenter,
     switchIdentity,
     refreshWorkspace,
     showToast,
@@ -87,7 +97,6 @@ export const ProfileScreen: React.FC = () => {
   const [activeHighlightStories, setActiveHighlightStories] = useState<MobileStory[]>([]);
   const [highlightViewerIdx, setHighlightViewerIdx] = useState<number | null>(null);
 
-  const [switcherOpen, setSwitcherOpen] = useState(false);
   const [linksSheetOpen, setLinksSheetOpen] = useState(false);
   const [noteModalOpen, setNoteModalOpen] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
@@ -192,7 +201,7 @@ export const ProfileScreen: React.FC = () => {
       }
       await refreshWorkspace();
       setNoteModalOpen(false);
-      showToast(clean ? 'تم تحديث ملاحظتك فوق البروفايل' : 'تمت إزالة الملاحظة');
+      showToast(clean ? 'تم تحديث ملاحظتك لمدة 24 ساعة' : 'تمت إزالة الملاحظة');
     } finally {
       setSavingNote(false);
     }
@@ -250,15 +259,56 @@ export const ProfileScreen: React.FC = () => {
   const pinnedSet = new Set(activeIdentity.pinnedPostIds || []);
   const firstLink = activeIdentity.externalLinks[0];
   const extraLinksCount = Math.max(0, activeIdentity.externalLinks.length - 1);
-  const coverHeight = insets.top + 88;
   const ringColors: [string, string] =
     themeMode === 'dark' ? ['#FFFFFF', '#38BDF8'] : ['#0A0A0A', '#0284C7'];
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.bgSurface }]}>
+    <SafeAreaView edges={['top']} style={[styles.root, { backgroundColor: colors.bgSurface }]}>
+      {/* 1) Pure Surface Editorial Top Navigation Bar (100% Crisp Status Bar Contrast!) */}
+      <View style={[styles.topBar, { backgroundColor: colors.bgSurface }]}>
+        <Pressable
+          onPress={openAccountCenter}
+          style={styles.handleTrigger}
+          hitSlop={8}
+        >
+          <Text style={[styles.handleTitle, { color: colors.textPrimary }]} numberOfLines={1}>
+            {activeIdentity.handle}
+          </Text>
+          <ChevronDownIcon size={16} color={colors.textPrimary} />
+          {savedAccounts.length > 1 ? <View style={styles.multiAccountDot} /> : null}
+        </Pressable>
+
+        <View style={styles.topIconRow}>
+          <Pressable
+            onPress={() => navigation.navigate('Vault', { initialTab: 'onlyme' })}
+            style={styles.cleanIconBtn}
+            hitSlop={8}
+            accessibilityLabel="خزنة أنا فقط"
+          >
+            <LockIcon size={21} color={colors.textPrimary} />
+          </Pressable>
+          <Pressable
+            onPress={() => navigation.navigate('CameraStudio', { initialTarget: 'story' })}
+            style={styles.cleanIconBtn}
+            hitSlop={8}
+            accessibilityLabel="إنشاء"
+          >
+            <PlusSquareIcon size={23} color={colors.textPrimary} />
+          </Pressable>
+          <Pressable
+            onPress={() => navigation.navigate('Settings')}
+            style={styles.cleanIconBtn}
+            hitSlop={8}
+            accessibilityLabel="الإعدادات"
+          >
+            <MenuLinesIcon size={23} color={colors.textPrimary} />
+          </Pressable>
+        </View>
+      </View>
+
       <ScrollView
         style={{ backgroundColor: colors.bgSurface }}
-        contentContainerStyle={{ paddingBottom: 112 }}
+        contentContainerStyle={{ paddingBottom: 116 }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -268,124 +318,21 @@ export const ProfileScreen: React.FC = () => {
         }
         showsVerticalScrollIndicator={false}
       >
-        {/* 1) Subtle Facebook-Inspired Atmospheric Cover Banner Dissolving Into Surface */}
-        <View style={[styles.coverWrap, { height: coverHeight }]}>
-          {activeIdentity.coverUrl ? (
+        {/* Optional Panoramic Cover Card — ONLY shown if user explicitly uploaded a cover */}
+        {activeIdentity.coverUrl ? (
+          <View style={styles.coverCardWrap}>
             <Image
               source={{ uri: activeIdentity.coverUrl }}
-              style={StyleSheet.absoluteFill}
+              style={styles.coverCardImg}
               contentFit="cover"
             />
-          ) : (
-            <LinearGradient
-              colors={
-                themeMode === 'dark'
-                  ? ['#1E293B', '#0F172A', '#09090B']
-                  : ['#334155', '#475569', '#94A3B8']
-              }
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
-          )}
-          <LinearGradient
-            colors={['rgba(0,0,0,0.46)', 'rgba(0,0,0,0.12)', colors.bgSurface]}
-            locations={[0, 0.5, 1]}
-            style={StyleSheet.absoluteFill}
-          />
-
-          {/* Translucent Top Bar Over Cover */}
-          <View style={[styles.topOverlayBar, { top: insets.top + 8 }]}>
-            <Pressable
-              onPress={() => {
-                void Haptics.selectionAsync();
-                setSwitcherOpen((v) => !v);
-              }}
-              style={styles.handleFrostedPill}
-            >
-              <Text style={styles.handleFrostedText} numberOfLines={1}>
-                @{activeIdentity.handle}
-              </Text>
-              <ChevronDownIcon size={13} color="#FFFFFF" />
-            </Pressable>
-
-            <View style={styles.topCircleActions}>
-              <Pressable
-                onPress={() => navigation.navigate('Vault', { initialTab: 'onlyme' })}
-                style={styles.frostedCircle}
-                accessibilityLabel="خزنة أنا فقط"
-              >
-                <LockIcon size={15} color="#FFFFFF" />
-              </Pressable>
-              <Pressable
-                onPress={() => navigation.navigate('CameraStudio', { initialTarget: 'story' })}
-                style={styles.frostedCircle}
-                accessibilityLabel="إنشاء"
-              >
-                <Text style={styles.frostedPlus}>+</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => navigation.navigate('Settings')}
-                style={styles.frostedCircle}
-                accessibilityLabel="الإعدادات"
-              >
-                <MenuLinesIcon size={17} color="#FFFFFF" />
-              </Pressable>
-            </View>
-          </View>
-        </View>
-
-        {/* Facebook Instant Identity / Pages Switcher Dropdown */}
-        {switcherOpen ? (
-          <View
-            style={[
-              styles.switcherDropdown,
-              { backgroundColor: colors.bgSurface, borderColor: colors.borderHairline },
-            ]}
-          >
-            <Text style={[styles.switcherHeading, { color: colors.textMuted }]}>
-              التبديل الفوري بين حسابك وصفحاتك
-            </Text>
-            {workspace.identities.map((idObj) => {
-              const active = idObj.id === activeIdentity.id;
-              return (
-                <Pressable
-                  key={idObj.id}
-                  onPress={() => {
-                    switchIdentity(idObj.id);
-                    setSwitcherOpen(false);
-                    showToast(`تم التبديل إلى ${idObj.name}`);
-                  }}
-                  style={[
-                    styles.switcherRow,
-                    active && { backgroundColor: colors.bgElevated },
-                  ]}
-                >
-                  <Text style={[styles.switcherRowText, { color: colors.textPrimary }]}>
-                    {idObj.name} · {idObj.kind === 'page' ? 'صفحة' : `@${idObj.handle}`}
-                  </Text>
-                  {active ? <Text style={{ color: colors.accentBlue, fontWeight: '800' }}>✓</Text> : null}
-                </Pressable>
-              );
-            })}
-            <Pressable
-              onPress={() => {
-                setSwitcherOpen(false);
-                navigation.navigate('Create', { initialMode: 'page' });
-              }}
-              style={[styles.switcherRow, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderSubtle }]}
-            >
-              <Text style={{ color: colors.accentBlue, fontWeight: '700', fontSize: 13 }}>
-                + إنشاء صفحة أعمال جديدة
-              </Text>
-            </Pressable>
           </View>
         ) : null}
 
-        {/* 2) Instagram 2026 Pro Header */}
+        {/* 2) Perfectly Balanced Pro Identity Header (Zero Awkward Whitespace!) */}
         <View style={styles.headerBody}>
           <View style={styles.heroRow}>
-            {/* Avatar + Floating Note Bubble + Plus Corner */}
+            {/* Avatar Stack + Crisp Floating Note Pill Above */}
             <View style={styles.avatarStack}>
               <Pressable
                 onPress={() => {
@@ -394,92 +341,111 @@ export const ProfileScreen: React.FC = () => {
                 }}
                 style={[
                   styles.noteBubble,
-                  { backgroundColor: colors.bgSurface, borderColor: colors.borderHairline },
+                  {
+                    backgroundColor: colors.bgSurface,
+                    borderColor: colors.borderSubtle,
+                  },
                 ]}
               >
-                <Text style={[styles.noteBubbleText, { color: colors.textPrimary }]} numberOfLines={1}>
+                <Text style={[styles.noteBubbleText, { color: colors.textSecondary }]} numberOfLines={2}>
                   {activeIdentity.activeNoteText || 'أضف ملاحظة...'}
                 </Text>
               </Pressable>
 
-              <Pressable onPress={() => navigation.navigate('EditProfile')}>
-                <LinearGradient
-                  colors={ringColors}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.avatarRing}
-                >
-                  <View style={[styles.avatarInner, { backgroundColor: colors.bgSurface }]}>
-                    {activeIdentity.avatarUrl ? (
-                      <Image source={{ uri: activeIdentity.avatarUrl }} style={styles.avatarImg} contentFit="cover" />
-                    ) : (
-                      <View
-                        style={[
-                          styles.avatarImg,
-                          { backgroundColor: colors.bgElevated, alignItems: 'center', justifyContent: 'center' },
-                        ]}
-                      >
-                        <Text style={{ color: colors.textPrimary, fontWeight: '800', fontSize: 28 }}>
-                          {activeIdentity.name.slice(0, 1)}
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-                </LinearGradient>
-              </Pressable>
+              <View style={styles.avatarFrameWrap}>
+                <Pressable onPress={() => navigation.navigate('EditProfile')}>
+                  <LinearGradient
+                    colors={ringColors}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.avatarRing}
+                  >
+                    <View style={[styles.avatarInner, { backgroundColor: colors.bgSurface }]}>
+                      {activeIdentity.avatarUrl ? (
+                        <Image
+                          source={{ uri: activeIdentity.avatarUrl }}
+                          style={styles.avatarImg}
+                          contentFit="cover"
+                        />
+                      ) : (
+                        <View
+                          style={[
+                            styles.avatarImg,
+                            {
+                              backgroundColor: colors.bgElevated,
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            },
+                          ]}
+                        >
+                          <Text style={{ color: colors.textPrimary, fontWeight: '800', fontSize: 30 }}>
+                            {activeIdentity.name.slice(0, 1).toUpperCase()}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                  </LinearGradient>
+                </Pressable>
 
-              <Pressable
-                onPress={() => navigation.navigate('CameraStudio', { initialTarget: 'story' })}
-                style={[
-                  styles.avatarPlus,
-                  { backgroundColor: colors.textPrimary, borderColor: colors.bgSurface },
-                ]}
-              >
-                <Text style={{ color: colors.bgSurface, fontWeight: '800', fontSize: 14, lineHeight: 16 }}>
-                  +
-                </Text>
-              </Pressable>
+                <Pressable
+                  onPress={() => navigation.navigate('CameraStudio', { initialTarget: 'story' })}
+                  style={[
+                    styles.avatarPlus,
+                    { backgroundColor: colors.textPrimary, borderColor: colors.bgSurface },
+                  ]}
+                  hitSlop={6}
+                >
+                  <Text style={{ color: colors.bgSurface, fontWeight: '800', fontSize: 14, lineHeight: 16 }}>
+                    +
+                  </Text>
+                </Pressable>
+              </View>
             </View>
 
-            {/* 3-Column Tabular Stats */}
-            <View style={styles.statsNums}>
-              <View style={styles.statCol}>
-                <Text style={[styles.statNum, { color: colors.textPrimary }]}>
-                  {myPosts.length || activeIdentity.postsCount}
+            {/* Name + Verified + 3 Tabular Stats Stack Beside Avatar */}
+            <View style={styles.identityRightCol}>
+              <View style={styles.nameRow}>
+                <Text style={[styles.fullNameText, { color: colors.textPrimary }]} numberOfLines={1}>
+                  {activeIdentity.name}
                 </Text>
-                <Text style={[styles.statLabel, { color: colors.textSecondary }]}>منشور</Text>
+                {activeIdentity.verified ? <VerifiedBadge size={16} /> : null}
               </View>
-              <View style={styles.statCol}>
-                <Text style={[styles.statNum, { color: colors.textPrimary }]}>
-                  {activeIdentity.followersCount}
-                </Text>
-                <Text style={[styles.statLabel, { color: colors.textSecondary }]}>متابع</Text>
-              </View>
-              <View style={styles.statCol}>
-                <Text style={[styles.statNum, { color: colors.textPrimary }]}>
-                  {activeIdentity.followingCount}
-                </Text>
-                <Text style={[styles.statLabel, { color: colors.textSecondary }]}>يتابع</Text>
+
+              <View style={styles.statsNums}>
+                <View style={styles.statCol}>
+                  <Text style={[styles.statNum, { color: colors.textPrimary }]}>
+                    {myPosts.length || activeIdentity.postsCount}
+                  </Text>
+                  <Text style={[styles.statLabel, { color: colors.textSecondary }]}>منشور</Text>
+                </View>
+                <View style={styles.statCol}>
+                  <Text style={[styles.statNum, { color: colors.textPrimary }]}>
+                    {activeIdentity.followersCount}
+                  </Text>
+                  <Text style={[styles.statLabel, { color: colors.textSecondary }]}>متابع</Text>
+                </View>
+                <View style={styles.statCol}>
+                  <Text style={[styles.statNum, { color: colors.textPrimary }]}>
+                    {activeIdentity.followingCount}
+                  </Text>
+                  <Text style={[styles.statLabel, { color: colors.textSecondary }]}>يتابع</Text>
+                </View>
               </View>
             </View>
           </View>
 
-          {/* Identity Name, Verified, Category, Bio, Multi-Links */}
+          {/* Category, Bio & Multi-Links */}
           <View style={styles.bioBlock}>
-            <View style={styles.nameRow}>
-              <Text style={[styles.fullNameText, { color: colors.textPrimary }]} numberOfLines={1}>
-                {activeIdentity.name}
-              </Text>
-              {activeIdentity.verified ? <VerifiedBadge size={15} /> : null}
-            </View>
             {activeIdentity.category || activeIdentity.location ? (
               <Text style={[styles.categoryText, { color: colors.textMuted }]}>
                 {[activeIdentity.category, activeIdentity.location].filter(Boolean).join(' · ')}
               </Text>
             ) : null}
+
             {activeIdentity.bio ? (
               <Text style={[styles.bioText, { color: colors.textPrimary }]}>{activeIdentity.bio}</Text>
             ) : null}
+
             {firstLink ? (
               <Pressable
                 onPress={() =>
@@ -489,8 +455,8 @@ export const ProfileScreen: React.FC = () => {
                 }
                 style={styles.linkRow}
               >
-                <LinkChainIcon size={14} color="#0284C7" />
-                <Text style={[styles.linkText, { color: '#0284C7' }]} numberOfLines={1}>
+                <LinkChainIcon size={15} color={colors.textPrimary} />
+                <Text style={[styles.linkText, { color: colors.textPrimary }]} numberOfLines={1}>
                   {firstLink.url.replace(/^https?:\/\//i, '')}
                   {extraLinksCount > 0 ? `  و ${extraLinksCount} روابط أخرى` : ''}
                 </Text>
@@ -498,13 +464,13 @@ export const ProfileScreen: React.FC = () => {
             ) : null}
           </View>
 
-          {/* Connected Telegram Channels & Facebook Pages Chips */}
+          {/* Connected Channels & Pages Pills */}
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.linkedPillsRow}>
             {myChannels.map((ch) => (
               <Pressable
                 key={ch.id}
                 onPress={() => navigation.navigate('ChatRoom', { threadId: ch.id, title: ch.title })}
-                style={[styles.linkedPill, { backgroundColor: colors.bgPage, borderColor: colors.borderHairline }]}
+                style={[styles.linkedPill, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}
               >
                 <Text style={[styles.linkedPillText, { color: colors.textPrimary }]}>{ch.title}</Text>
               </Pressable>
@@ -515,40 +481,57 @@ export const ProfileScreen: React.FC = () => {
                 <Pressable
                   key={pg.id}
                   onPress={() => switchIdentity(pg.id)}
-                  style={[styles.linkedPill, { backgroundColor: colors.bgPage, borderColor: colors.borderHairline }]}
+                  style={[styles.linkedPill, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}
                 >
                   <Text style={[styles.linkedPillText, { color: colors.textPrimary }]}>صفحة {pg.name}</Text>
                 </Pressable>
               ))}
             <Pressable
-              onPress={() => navigation.navigate('Create', { initialMode: 'page' })}
-              style={[styles.linkedPill, { backgroundColor: colors.bgPage, borderColor: colors.borderHairline }]}
+              onPress={openAccountCenter}
+              style={[styles.linkedPill, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}
             >
-              <Text style={[styles.linkedPillText, { color: colors.textMuted }]}>+ إضافة صفحة / قناة</Text>
+              <Text style={[styles.linkedPillText, { color: colors.textSecondary }]}>+ إضافة حساب / صفحة</Text>
             </Pressable>
           </ScrollView>
 
-          {/* Creator Professional Dashboard Card */}
-          <Pressable
-            onPress={() => navigation.navigate('ProDashboard')}
-            style={[styles.dashboardCard, { backgroundColor: colors.bgElevated }]}
-          >
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.dashTitle, { color: colors.textPrimary }]}>لوحة المحترفين</Text>
-              <Text style={[styles.dashSub, { color: colors.textSecondary }]}>
-                الإحصائيات، أدوات المبدع، النجوم والترويج متاحة الآن
-              </Text>
-            </View>
-            <View style={styles.dashDot} />
-          </Pressable>
+          {/* 3) Egygram Signature Unified Creator Hub (Pro Dashboard + Stars Wallet) */}
+          <View style={[styles.creatorHubCard, { backgroundColor: colors.bgElevated }]}>
+            <Pressable
+              onPress={() => navigation.navigate('ProDashboard')}
+              style={styles.hubPrimaryZone}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.dashTitle, { color: colors.textPrimary }]}>لوحة المحترفين</Text>
+                <Text style={[styles.dashSub, { color: colors.textSecondary }]} numberOfLines={1}>
+                  الأدوات والإحصائيات والترويج متاحة الآن
+                </Text>
+              </View>
+              <View style={styles.dashDot} />
+            </Pressable>
 
-          {/* 3-Button Action Row: Edit | Share | ★ Stars */}
+            <View style={[styles.hubDivider, { backgroundColor: colors.borderHairline }]} />
+
+            <Pressable
+              onPress={() => navigation.navigate('Wallet')}
+              style={styles.hubStarsZone}
+            >
+              <View style={styles.hubStarsRow}>
+                <StarIcon size={14} color={colors.accentGold} />
+                <Text style={[styles.hubStarsNum, { color: colors.textPrimary }]}>
+                  {workspace.starsBalance.toLocaleString('en-US')}
+                </Text>
+              </View>
+              <Text style={[styles.hubStarsLabel, { color: colors.textMuted }]}>محفظة النجوم</Text>
+            </Pressable>
+          </View>
+
+          {/* 4) Clean Symmetrical Action Row */}
           <View style={styles.ctaRow}>
             <Pressable
               onPress={() => navigation.navigate('EditProfile')}
               style={[styles.ctaBtn, { backgroundColor: colors.bgElevated }]}
             >
-              <Text style={[styles.ctaBtnText, { color: colors.textPrimary }]}>تعديل الملف</Text>
+              <Text style={[styles.ctaBtnText, { color: colors.textPrimary }]}>تعديل الملف الشخصي</Text>
             </Pressable>
             <Pressable
               onPress={() => void onShareProfile()}
@@ -556,25 +539,16 @@ export const ProfileScreen: React.FC = () => {
             >
               <Text style={[styles.ctaBtnText, { color: colors.textPrimary }]}>مشاركة الملف</Text>
             </Pressable>
-            <Pressable
-              onPress={() => navigation.navigate('Wallet')}
-              style={[styles.starsActionBtn, { backgroundColor: colors.textPrimary }]}
-            >
-              <StarIcon size={13} color={colors.accentGold} />
-              <Text style={[styles.starsActionText, { color: colors.bgSurface }]}>
-                {workspace.starsBalance.toLocaleString('en-US')}
-              </Text>
-            </Pressable>
           </View>
 
-          {/* Story Highlights Tray */}
+          {/* 5) Story Highlights Circles */}
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hlTray}>
             <Pressable
               onPress={() => navigation.navigate('CameraStudio', { initialTarget: 'story' })}
               style={styles.hlItem}
             >
               <View style={[styles.hlCircle, { borderColor: colors.borderHairline }]}>
-                <Text style={{ fontSize: 22, color: colors.textPrimary, fontWeight: '300' }}>+</Text>
+                <Text style={{ fontSize: 26, color: colors.textPrimary, fontWeight: '300' }}>+</Text>
               </View>
               <Text style={[styles.hlLabel, { color: colors.textPrimary }]}>جديد</Text>
             </Pressable>
@@ -594,14 +568,14 @@ export const ProfileScreen: React.FC = () => {
           </ScrollView>
         </View>
 
-        {/* 3) 4 Crisp Hairline Tabs */}
+        {/* 6) 4 Crisp Hairline Profile Tabs */}
         <View style={[styles.tabBar, { borderTopColor: colors.borderSubtle, borderBottomColor: colors.borderSubtle }]}>
           {(
             [
-              { id: 'posts', icon: <GridIcon size={20} color={subTab === 'posts' ? colors.textPrimary : colors.textMuted} /> },
-              { id: 'reels', icon: <ReelsIcon size={20} color={subTab === 'reels' ? colors.textPrimary : colors.textMuted} active={subTab === 'reels'} /> },
-              { id: 'reposts', icon: <RepostIcon size={20} color={subTab === 'reposts' ? colors.textPrimary : colors.textMuted} /> },
-              { id: 'gifts', icon: <StarIcon size={19} color={subTab === 'gifts' ? colors.textPrimary : colors.textMuted} /> },
+              { id: 'posts', icon: <GridIcon size={21} color={subTab === 'posts' ? colors.textPrimary : colors.textMuted} /> },
+              { id: 'reels', icon: <ReelsIcon size={21} color={subTab === 'reels' ? colors.textPrimary : colors.textMuted} active={subTab === 'reels'} /> },
+              { id: 'reposts', icon: <RepostIcon size={21} color={subTab === 'reposts' ? colors.textPrimary : colors.textMuted} /> },
+              { id: 'gifts', icon: <StarIcon size={20} color={subTab === 'gifts' ? colors.textPrimary : colors.textMuted} /> },
             ] as const
           ).map((t) => (
             <Pressable
@@ -620,7 +594,7 @@ export const ProfileScreen: React.FC = () => {
           ))}
         </View>
 
-        {/* 4) Edge-to-Edge 4:5 Portrait Grid / Reels / Threads / 3D Gifts */}
+        {/* 7) Edge-to-Edge 4:5 Portrait Grid / Reels / Threads / 3D Gifts */}
         {subTab === 'posts' ? (
           myPosts.length > 0 ? (
             <View style={styles.grid}>
@@ -645,7 +619,7 @@ export const ProfileScreen: React.FC = () => {
                       </View>
                     )}
                     <LinearGradient
-                      colors={['rgba(0,0,0,0.2)', 'transparent', 'rgba(0,0,0,0.62)']}
+                      colors={['rgba(0,0,0,0.18)', 'transparent', 'rgba(0,0,0,0.6)']}
                       locations={[0, 0.45, 1]}
                       pointerEvents="none"
                       style={StyleSheet.absoluteFill}
@@ -771,7 +745,7 @@ export const ProfileScreen: React.FC = () => {
               value={noteDraft}
               onChangeText={setNoteDraft}
               maxLength={60}
-              placeholder="مثال: جاهز لرحلة النجاح..."
+              placeholder="شارك فكرة قصيرة تظهر فوق صورتك..."
               placeholderTextColor={colors.textMuted}
               style={[styles.noteInput, { backgroundColor: colors.bgElevated, color: colors.textPrimary }]}
             />
@@ -840,176 +814,272 @@ export const ProfileScreen: React.FC = () => {
         initialIndex={highlightViewerIdx}
         onClose={() => setHighlightViewerIdx(null)}
       />
-    </View>
+    </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  coverWrap: { width: '100%', position: 'relative', overflow: 'hidden' },
-  topOverlayBar: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
+  topBar: {
+    height: 48,
+    paddingHorizontal: 16,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    zIndex: 10,
   },
-  handleFrostedPill: {
+  handleTrigger: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.18)',
-    paddingHorizontal: 13,
-    paddingVertical: 7,
-    borderRadius: 999,
-    maxWidth: '58%',
+    gap: 5,
+    maxWidth: '62%',
   },
-  handleFrostedText: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '800' },
-  topCircleActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  frostedCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.18)',
+  handleTitle: {
+    fontSize: 19,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+  },
+  multiAccountDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#EF4444',
+  },
+  topIconRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 17,
   },
-  frostedPlus: { color: '#FFFFFF', fontSize: 20, fontWeight: '700', lineHeight: 22 },
-  switcherDropdown: {
+  cleanIconBtn: {
+    padding: 2,
+  },
+  coverCardWrap: {
     marginHorizontal: 16,
-    marginTop: -12,
-    marginBottom: 8,
+    marginTop: 6,
+    marginBottom: 4,
+    height: 116,
     borderRadius: 18,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 8,
-    gap: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.14,
-    shadowRadius: 16,
-    elevation: 6,
-    zIndex: 25,
+    overflow: 'hidden',
   },
-  switcherHeading: { fontSize: 11.5, fontWeight: '700', paddingHorizontal: 10, paddingVertical: 4 },
-  switcherRow: {
+  coverCardImg: { width: '100%', height: '100%' },
+  headerBody: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    gap: 10,
+  },
+  heroRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 12,
+    gap: 18,
   },
-  switcherRowText: { fontSize: 13.5, fontWeight: '700' },
-  headerBody: { paddingHorizontal: 16, marginTop: -22, gap: 9 },
-  heroRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 14 },
-  avatarStack: { alignItems: 'center', position: 'relative', paddingTop: 18 },
+  avatarStack: {
+    alignItems: 'center',
+  },
   noteBubble: {
-    position: 'absolute',
-    top: 0,
-    zIndex: 6,
     paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
+    paddingVertical: 5,
+    borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
-    maxWidth: 120,
+    maxWidth: 104,
+    marginBottom: -10,
+    zIndex: 6,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.09,
-    shadowRadius: 5,
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
     elevation: 3,
   },
-  noteBubbleText: { fontSize: 10, fontWeight: '700' },
+  noteBubbleText: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  avatarFrameWrap: {
+    position: 'relative',
+  },
   avatarRing: {
-    width: 82,
-    height: 82,
-    borderRadius: 41,
-    padding: 2.5,
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    padding: 2.2,
   },
   avatarInner: {
     width: '100%',
     height: '100%',
-    borderRadius: 39,
+    borderRadius: 40,
     padding: 2,
   },
-  avatarImg: { width: '100%', height: '100%', borderRadius: 37 },
+  avatarImg: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 38,
+  },
   avatarPlus: {
     position: 'absolute',
-    bottom: 0,
-    end: 0,
+    bottom: -1,
+    end: -1,
     width: 24,
     height: 24,
     borderRadius: 12,
-    borderWidth: 2,
+    borderWidth: 2.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  statsNums: { flex: 1, flexDirection: 'row', justifyContent: 'space-around', paddingBottom: 10 },
-  statCol: { alignItems: 'center' },
-  statNum: { fontSize: 16, fontWeight: '800' },
-  statLabel: { fontSize: 12 },
-  bioBlock: { gap: 3, marginTop: 2 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  fullNameText: { fontSize: 15.5, fontWeight: '800' },
-  categoryText: { fontSize: 12.5, fontWeight: '600' },
-  bioText: { fontSize: 13.5, lineHeight: 19.5 },
-  linkRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 },
-  linkText: { fontSize: 12.5, fontWeight: '700', flex: 1 },
-  linkedPillsRow: { gap: 7, paddingVertical: 2 },
-  linkedPill: {
-    paddingHorizontal: 11,
-    paddingVertical: 5.5,
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  linkedPillText: { fontSize: 11.5, fontWeight: '700' },
-  dashboardCard: {
-    borderRadius: 14,
-    paddingHorizontal: 13,
-    paddingVertical: 11,
-    flexDirection: 'row',
-    alignItems: 'center',
+  identityRightCol: {
+    flex: 1,
     gap: 10,
+    paddingTop: 12,
   },
-  dashTitle: { fontSize: 13.5, fontWeight: '800' },
-  dashSub: { fontSize: 11.5, marginTop: 2 },
-  dashDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#0EA5E9' },
-  ctaRow: { flexDirection: 'row', gap: 8 },
-  ctaBtn: { flex: 1, borderRadius: 11, paddingVertical: 9.5, alignItems: 'center' },
-  ctaBtnText: { fontSize: 13, fontWeight: '700' },
-  starsActionBtn: {
+  nameRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 13,
-    borderRadius: 11,
-    justifyContent: 'center',
   },
-  starsActionText: { fontSize: 12.5, fontWeight: '800' },
-  hlTray: { gap: 13, paddingVertical: 6 },
-  hlItem: { width: 60, alignItems: 'center', gap: 5 },
+  fullNameText: {
+    fontSize: 16.5,
+    fontWeight: '800',
+  },
+  statsNums: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingEnd: 8,
+  },
+  statCol: {
+    alignItems: 'flex-start',
+  },
+  statNum: {
+    fontSize: 16.5,
+    fontWeight: '800',
+  },
+  statLabel: {
+    fontSize: 12.5,
+    marginTop: 1,
+  },
+  bioBlock: {
+    gap: 3,
+  },
+  categoryText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  bioText: {
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  linkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 2,
+  },
+  linkText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    flex: 1,
+  },
+  linkedPillsRow: {
+    gap: 8,
+    paddingVertical: 1,
+  },
+  linkedPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  linkedPillText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  creatorHubCard: {
+    borderRadius: 15,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  hubPrimaryZone: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  dashTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  dashSub: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  dashDot: {
+    width: 7.5,
+    height: 7.5,
+    borderRadius: 4,
+    backgroundColor: '#0EA5E9',
+  },
+  hubDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: 30,
+  },
+  hubStarsZone: {
+    alignItems: 'center',
+    paddingHorizontal: 4,
+  },
+  hubStarsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  hubStarsNum: {
+    fontSize: 14.5,
+    fontWeight: '800',
+  },
+  hubStarsLabel: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    marginTop: 1,
+  },
+  ctaRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  ctaBtn: {
+    flex: 1,
+    borderRadius: 10,
+    paddingVertical: 9.5,
+    alignItems: 'center',
+  },
+  ctaBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  hlTray: {
+    gap: 14,
+    paddingVertical: 6,
+  },
+  hlItem: {
+    width: 64,
+    alignItems: 'center',
+    gap: 5,
+  },
   hlCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    borderWidth: 1.5,
+    width: 62,
+    height: 62,
+    borderRadius: 31,
+    borderWidth: 1.4,
     padding: 2.5,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  hlImg: { width: '100%', height: '100%', borderRadius: 26 },
-  hlLabel: { fontSize: 11, fontWeight: '600' },
+  hlImg: { width: '100%', height: '100%', borderRadius: 29 },
+  hlLabel: { fontSize: 11.5, fontWeight: '600' },
   tabBar: {
     flexDirection: 'row',
     borderTopWidth: StyleSheet.hairlineWidth,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    marginTop: 6,
+    marginTop: 4,
   },
   profileTab: { flex: 1, height: 44, alignItems: 'center', justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 1.5 },

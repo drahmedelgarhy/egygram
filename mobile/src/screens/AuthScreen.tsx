@@ -18,6 +18,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
   ChevronBackIcon,
+  CloseIcon,
   EyeIcon,
   GoogleGIcon,
   MailIcon,
@@ -53,12 +54,25 @@ const COUNTRY_CODES = [
   { code: '+1', label: 'US +1' },
 ];
 
-export const AuthScreen: React.FC = () => {
+interface AuthScreenProps {
+  mode?: 'primary' | 'add_account';
+  prefillEmail?: string;
+  onCancel?: () => void;
+  onAuthenticated?: () => void;
+}
+
+export const AuthScreen: React.FC<AuthScreenProps> = ({
+  mode = 'primary',
+  prefillEmail = '',
+  onCancel,
+  onAuthenticated,
+}) => {
   const { colors, themeMode, showToast } = useApp();
-  const [step, setStep] = useState<AuthStep>('welcome');
+  const isAddMode = mode === 'add_account';
+  const [step, setStep] = useState<AuthStep>(prefillEmail ? 'email-login' : 'welcome');
   const [emailMethod, setEmailMethod] = useState<EmailLoginMethod>('password');
 
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(prefillEmail);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [emailOtpSent, setEmailOtpSent] = useState(false);
@@ -119,6 +133,7 @@ export const AuthScreen: React.FC = () => {
     try {
       const res = await signInWithAppleNative();
       if (res.error) setErrorMsg(res.error);
+      else onAuthenticated?.();
     } finally {
       setBusyAction('none');
     }
@@ -133,6 +148,7 @@ export const AuthScreen: React.FC = () => {
     try {
       const res = await signInWithGoogleNative();
       if (res.error) setErrorMsg(res.error);
+      else onAuthenticated?.();
     } finally {
       setBusyAction('none');
     }
@@ -171,6 +187,7 @@ export const AuthScreen: React.FC = () => {
       try {
         const res = await verifyEmailOtpNative(email, emailOtpCode);
         if (res.error) setErrorMsg(res.error);
+        else onAuthenticated?.();
       } finally {
         setBusyAction('none');
       }
@@ -186,6 +203,7 @@ export const AuthScreen: React.FC = () => {
     try {
       const res = await signInWithEmail(email, password);
       if (res.error) setErrorMsg(res.error);
+      else onAuthenticated?.();
     } finally {
       setBusyAction('none');
     }
@@ -222,7 +240,8 @@ export const AuthScreen: React.FC = () => {
         setInfoMsg('تم إنشاء حسابك! افتح بريدك لتأكيد الحساب ثم سجّل الدخول.');
         setStep('email-login');
       } else {
-        showToast('مرحباً بك في إيجي غرام!');
+        showToast(isAddMode ? 'تمت إضافة الحساب الجديد بنجاح!' : 'مرحباً بك في إيجي غرام!');
+        onAuthenticated?.();
       }
     } finally {
       setBusyAction('none');
@@ -252,6 +271,7 @@ export const AuthScreen: React.FC = () => {
         }
         const res = await verifyPhoneOtpNative(fullE164Phone, phoneOtpCode);
         if (res.error) setErrorMsg(res.error);
+        else onAuthenticated?.();
       }
     } finally {
       setBusyAction('none');
@@ -304,6 +324,35 @@ export const AuthScreen: React.FC = () => {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.flex}
       >
+        {isAddMode ? (
+          <View
+            style={{
+              height: 52,
+              paddingHorizontal: 16,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              borderBottomWidth: StyleSheet.hairlineWidth,
+              borderBottomColor: colors.borderSubtle,
+            }}
+          >
+            <Pressable
+              onPress={onCancel}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6 }}
+              hitSlop={10}
+            >
+              <CloseIcon size={20} color={colors.textPrimary} />
+              <Text style={{ color: colors.textPrimary, fontSize: 14.5, fontWeight: '700' }}>
+                إلغاء
+              </Text>
+            </Pressable>
+            <Text style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '800' }}>
+              إضافة حساب إيجي غرام آخر
+            </Text>
+            <View style={{ width: 52 }} />
+          </View>
+        ) : null}
+
         {step === 'welcome' ? (
           <ScrollView
             contentContainerStyle={styles.welcomeScroll}

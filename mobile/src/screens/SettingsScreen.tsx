@@ -39,6 +39,9 @@ export const SettingsScreen: React.FC = () => {
     setThemeMode,
     userId,
     workspace,
+    savedAccounts,
+    openAccountCenter,
+    openAddAccount,
     refreshWorkspace,
     showToast,
     signOut,
@@ -264,12 +267,28 @@ export const SettingsScreen: React.FC = () => {
           />
         </View>
 
-        {/* Account Actions */}
+        {/* Account Switching & Actions */}
+        <Text style={[styles.groupHeader, { color: colors.textSecondary }]}>الحسابات والجلسات</Text>
+        <View style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
+          <RowItem
+            icon={<UserIcon size={19} color={colors.textPrimary} />}
+            label="مركز الحسابات والتبديل الفوري"
+            value={`${Math.max(1, savedAccounts.length)} حساب`}
+            onPress={openAccountCenter}
+          />
+          <RowItem
+            icon={<PlusSquareIcon size={19} color={colors.accentBlue} />}
+            label="إضافة حساب إيجي غرام آخر"
+            onPress={() => void openAddAccount()}
+            last
+          />
+        </View>
+
         <Pressable
           onPress={confirmSignOut}
           style={[styles.outlineBtn, { borderColor: colors.borderHairline, backgroundColor: colors.bgSurface }]}
         >
-          <Text style={[styles.outlineBtnText, { color: colors.textPrimary }]}>تسجيل الخروج</Text>
+          <Text style={[styles.outlineBtnText, { color: colors.textPrimary }]}>تسجيل الخروج من الحساب الحالي</Text>
         </Pressable>
 
         <Pressable
