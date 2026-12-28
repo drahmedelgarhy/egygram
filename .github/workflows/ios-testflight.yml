@@ -7,14 +7,18 @@ on:
         description: 'Optional override for CFBundleVersion (defaults to github.run_number)'
         required: false
         default: ''
+      runner:
+        description: 'macOS runner label (default macos-latest; use macos-26-intel when arm64 pool is congested)'
+        required: false
+        default: 'macos-latest'
 
 permissions:
   contents: read
 
 jobs:
   build-and-upload-testflight:
-    runs-on: macos-latest
-    timeout-minutes: 45
+    runs-on: ${{ github.event.inputs.runner || 'macos-latest' }}
+    timeout-minutes: 55
 
     steps:
       - name: Checkout repository
