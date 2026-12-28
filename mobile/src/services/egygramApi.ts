@@ -1068,7 +1068,29 @@ export async function updateFullProfileNative(
     hidden_words?: string[];
   }
 ): Promise<{ error?: string }> {
-  const cleanPayload: Record<string, unknown> = { ...payload };
+  const cleanPayload: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(payload)) {
+    if (v !== undefined) {
+      cleanPayload[k] = v;
+    }
+  }
+
+  // Enforce NOT NULL defaults on profiles text columns so saving username/bio never fails!
+  if ('cover_url' in cleanPayload) {
+    cleanPayload.cover_url = typeof cleanPayload.cover_url === 'string' ? cleanPayload.cover_url : '';
+  }
+  if ('bio' in cleanPayload) {
+    cleanPayload.bio = typeof cleanPayload.bio === 'string' ? cleanPayload.bio : '';
+  }
+  if ('category' in cleanPayload) {
+    cleanPayload.category = typeof cleanPayload.category === 'string' ? cleanPayload.category : '';
+  }
+  if ('headline' in cleanPayload) {
+    cleanPayload.headline = typeof cleanPayload.headline === 'string' ? cleanPayload.headline : '';
+  }
+  if ('location' in cleanPayload) {
+    cleanPayload.location = typeof cleanPayload.location === 'string' ? cleanPayload.location : '';
+  }
   if (typeof payload.category === 'string' && payload.headline === undefined) {
     cleanPayload.headline = payload.category;
   }
@@ -1079,6 +1101,7 @@ export async function updateFullProfileNative(
     }
     cleanPayload.handle = clean;
   }
+
   const { error } = await supabase.from('profiles').update(cleanPayload).eq('id', userId);
   if (error) {
     if (error.message.includes('duplicate key') || error.message.includes('already taken')) {

@@ -75,6 +75,49 @@ export interface CameraFunnyOverlay {
   accent: string;
 }
 
+export const IDENTITY_MATRIX: number[] = [
+  1, 0, 0, 0, 0,
+  0, 1, 0, 0, 0,
+  0, 0, 1, 0, 0,
+  0, 0, 0, 1, 0,
+];
+
+/** Blend smoothly between natural (0) and full filter grade (1) for VSCO/Instagram intensity slider */
+export function interpolateColorMatrix(target: number[], intensity: number): number[] {
+  const t = Math.max(0, Math.min(1, intensity));
+  if (t >= 0.99) return target;
+  if (t <= 0.01) return IDENTITY_MATRIX;
+  return target.map((val, i) => IDENTITY_MATRIX[i] + (val - IDENTITY_MATRIX[i]) * t);
+}
+
+/** Multi-stop subtle photographic viewfinder grading (never a flat muddy color wash) */
+export function getLiveViewfinderGradient(
+  filter: CameraColorFilter,
+  intensity: number
+): [string, string, string] {
+  if (filter.id === 'normal' || intensity <= 0.02 || filter.previewTint === 'transparent') {
+    return ['transparent', 'transparent', 'transparent'];
+  }
+  const m = filter.previewTint.match(
+    /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)/i
+  );
+  if (!m) {
+    return [filter.previewTint, 'transparent', filter.previewTint];
+  }
+  const r = Number(m[1]);
+  const g = Number(m[2]);
+  const b = Number(m[3]);
+  const baseA = m[4] ? Number(m[4]) : 0.14;
+  const scaled = Math.min(0.26, baseA * intensity * 1.15);
+  const softMid = Math.max(0.02, scaled * 0.42);
+  const edge = Math.min(0.28, scaled * 1.1);
+  return [
+    `rgba(${r},${g},${b},${scaled.toFixed(3)})`,
+    `rgba(${r},${g},${b},${softMid.toFixed(3)})`,
+    `rgba(${Math.round(r * 0.72)},${Math.round(g * 0.72)},${Math.round(b * 0.72)},${edge.toFixed(3)})`,
+  ];
+}
+
 // Helper to build accurate 4x5 ColorMatrix for Skia GPU shader
 function buildMatrix(opts: {
   r?: number;

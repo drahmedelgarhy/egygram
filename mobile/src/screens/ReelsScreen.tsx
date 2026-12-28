@@ -15,6 +15,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
+import { StatusBar } from 'expo-status-bar';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
@@ -349,6 +350,7 @@ export const ReelsScreen: React.FC = () => {
       style={styles.root}
       onLayout={(e) => setContainerHeight(e.nativeEvent.layout.height)}
     >
+      {isFocused ? <StatusBar style="light" /> : null}
       {/* Exact v11 Transparent Top Tabs: لك | متابَعون | قريبون + Camera */}
       <View style={[styles.topOverlay, { top: insets.top + 8 }]}>
         <View style={styles.scopeTabs}>

@@ -458,3 +458,43 @@ export const PlaySmallIcon: React.FC<IconProps> = ({ size = 11, color = '#FFFFFF
     <Path d="M8 5v14l11-7-11-7Z" />
   </Svg>
 );
+
+export const GalleryFrameIcon: React.FC<IconProps> = ({ size = 20, color = '#FFFFFF' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Rect x="3" y="4" width="18" height="16" rx="3.5" stroke={color} strokeWidth={1.9} />
+    <Circle cx="8.5" cy="9.5" r="1.6" fill={color} />
+    <Path
+      d="M4.5 17.5l4.8-4.8a1.4 1.4 0 0 1 2 0l2.2 2.2 2.5-2.5a1.4 1.4 0 0 1 2 0l1.5 1.6"
+      stroke={color}
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
+
+export const ExposureSunIcon: React.FC<IconProps> = ({ size = 19, color = '#FFFFFF' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Circle cx="12" cy="12" r="4.2" stroke={color} strokeWidth={1.9} />
+    <Path
+      d="M12 2.8v2.2M12 19v2.2M2.8 12H5M19 12h2.2M5.5 5.5l1.6 1.6M16.9 16.9l1.6 1.6M18.5 5.5l-1.6 1.6M7.1 16.9l-1.6 1.6"
+      stroke={color}
+      strokeWidth={1.8}
+      strokeLinecap="round"
+    />
+  </Svg>
+);
+
+export const TimerClockIcon: React.FC<IconProps> = ({ size = 19, color = '#FFFFFF' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Circle cx="12" cy="13.5" r="7.5" stroke={color} strokeWidth={1.85} />
+    <Path d="M12 13.5V9.5M9.5 3h5M18 6.5l1.3-1.3" stroke={color} strokeWidth={1.85} strokeLinecap="round" />
+  </Svg>
+);
+
+export const GridLinesIcon: React.FC<IconProps> = ({ size = 18, color = '#FFFFFF' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Rect x="3.5" y="3.5" width="17" height="17" rx="2.5" stroke={color} strokeWidth={1.8} />
+    <Path d="M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17" stroke={color} strokeWidth={1.5} />
+  </Svg>
+);

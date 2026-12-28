@@ -126,8 +126,13 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
 
   const onSave = async () => {
     if (!userId || saving) return;
+    const normalizedHandle = handle.trim().toLowerCase().replace(/^@/, '');
+    if (!/^[a-z0-9._]{3,24}$/.test(normalizedHandle)) {
+      showToast('اسم المستخدم يجب أن يكون 3-24 حرفاً إنجليزياً أو أرقام أو (. _).');
+      return;
+    }
     if (handleState === 'taken') {
-      showToast('اسم المستخدم غير متاح أو غير صالح.');
+      showToast('اسم المستخدم غير متاح — اختر اسماً آخر.');
       return;
     }
     setSaving(true);
@@ -135,12 +140,12 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
     try {
       const res = await updateFullProfileNative(userId, {
         full_name: fullName.trim() || activeIdentity?.name || 'عضو إيجي غرام',
-        handle,
+        handle: normalizedHandle,
         category: category.trim(),
         bio: bio.trim(),
         location: location.trim(),
-        avatar_url: avatarUrl,
-        cover_url: coverUrl,
+        ...(avatarUrl ? { avatar_url: avatarUrl } : {}),
+        cover_url: coverUrl || '',
         external_links: links,
         sleep_mode_enabled: sleepMode,
       });

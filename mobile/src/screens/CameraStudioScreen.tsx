@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Dimensions,
@@ -20,21 +20,34 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
+import { StatusBar } from 'expo-status-bar';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { Canvas, ColorMatrix, Image as SkiaImage, useImage } from '@shopify/react-native-skia';
+import {
+  Canvas,
+  ColorMatrix,
+  Image as SkiaImage,
+  useImage,
+  type SkImage,
+} from '@shopify/react-native-skia';
 import { captureRef } from 'react-native-view-shot';
 import { CameraOverlayRenderer } from '../components/CameraOverlayRenderer';
+import { LensPreviewIcon } from '../components/LensPreviewIcon';
 import {
+  CameraIcon,
   CloseIcon,
+  ExposureSunIcon,
   FlashIcon,
   FlipCameraIcon,
+  GalleryFrameIcon,
+  GridLinesIcon,
   LockIcon,
-  MusicNoteIcon,
-  SparklesIcon,
+  TimerClockIcon,
 } from '../components/Icons';
 import {
   CAMERA_COLOR_FILTERS,
   CAMERA_FUNNY_OVERLAYS,
+  getLiveViewfinderGradient,
+  interpolateColorMatrix,
   type CameraColorFilter,
   type CameraFunnyOverlay,
 } from '../data/cameraFilters';
@@ -42,6 +55,9 @@ import { useApp } from '../context/AppContext';
 import { supabase } from '../lib/supabase';
 import { saveToVaultNative, uploadMediaNative } from '../services/egygramApi';
 import type { RootStackParamList } from '../navigation/types';
+
+// Editorial studio portrait fallback for Skia GPU filter lens previews when phone photo permission isn't granted yet
+const FILTER_SAMPLE_ASSET = require('../../assets/camera/filter-sample.jpg');
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 
@@ -73,12 +89,14 @@ const STUDIO_MODES: { id: StudioTargetMode; label: string }[] = [
   { id: 'onlyme', label: 'أنا فقط' },
 ];
 
+const INTENSITY_STEPS = [0.25, 0.5, 0.75, 1.0] as const;
+
 const SkiaFilteredPhoto: React.FC<{
   uri: string;
-  filter: CameraColorFilter;
+  matrix: number[];
   width: number;
   height: number;
-}> = ({ uri, filter, width, height }) => {
+}> = ({ uri, matrix, width, height }) => {
   const skImg = useImage(uri);
   if (!skImg) {
     return (
@@ -90,11 +108,63 @@ const SkiaFilteredPhoto: React.FC<{
   return (
     <Canvas style={{ width, height }}>
       <SkiaImage image={skImg} x={0} y={0} width={width} height={height} fit="cover">
-        <ColorMatrix matrix={filter.matrix} />
+        <ColorMatrix matrix={matrix} />
       </SkiaImage>
     </Canvas>
   );
 };
+
+/**
+ * Real GPU-graded circular filter lens thumbnail using ONE shared SkImage handle
+ * (VSCO / Instagram / Apple Photographic Styles standard — zero flat paint circles!)
+ */
+const SkiaLensThumb = React.memo<{
+  skImg: SkImage | null;
+  fallbackUri: string | null;
+  filter: CameraColorFilter;
+  active: boolean;
+}>(({ skImg, fallbackUri, filter, active }) => {
+  const dim = active ? 62 : 48;
+  return (
+    <View
+      style={[
+        styles.gpuLensRing,
+        {
+          width: dim,
+          height: dim,
+          borderRadius: dim / 2,
+          borderWidth: active ? 3 : 1.6,
+          borderColor: active ? '#FFFFFF' : 'rgba(255,255,255,0.48)',
+        },
+        active && styles.gpuLensRingActive,
+      ]}
+    >
+      <View style={styles.gpuLensClip}>
+        {skImg ? (
+          <Canvas style={{ width: dim, height: dim }}>
+            <SkiaImage image={skImg} x={0} y={0} width={dim} height={dim} fit="cover">
+              <ColorMatrix matrix={filter.matrix} />
+            </SkiaImage>
+          </Canvas>
+        ) : (
+          <>
+            <Image
+              source={fallbackUri ? { uri: fallbackUri } : FILTER_SAMPLE_ASSET}
+              style={{ width: dim, height: dim }}
+              contentFit="cover"
+            />
+            {filter.previewTint !== 'transparent' ? (
+              <View
+                pointerEvents="none"
+                style={[StyleSheet.absoluteFill, { backgroundColor: filter.previewTint }]}
+              />
+            ) : null}
+          </>
+        )}
+      </View>
+    </View>
+  );
+});
 
 const CapturedVideoPreview: React.FC<{ uri: string }> = ({ uri }) => {
   const player = useVideoPlayer(uri, (p) => {
@@ -128,20 +198,25 @@ export const CameraStudioScreen: React.FC<{
 
   const [facing, setFacing] = useState<'front' | 'back'>('front');
   const [torch, setTorch] = useState(false);
-  const [beautyBoost, setBeautyBoost] = useState(true);
-  const [speedLabel, setSpeedLabel] = useState<'1x' | '0.5x' | '2x'>('1x');
+  const [skinGlow, setSkinGlow] = useState(true);
+  const [showGrid, setShowGrid] = useState(false);
+  const [timerSec, setTimerSec] = useState<0 | 3 | 10>(0);
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const [zoomStep, setZoomStep] = useState<0 | 1 | 2>(0); // 1x | 1.5x | 2x
   const [studioMode, setStudioMode] = useState<StudioTargetMode>(initialMode);
   const [recording, setRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
 
   const [activeCategory, setActiveCategory] = useState<StudioCategory>('beauty');
   const [selectedFilter, setSelectedFilter] = useState<CameraColorFilter>(CAMERA_COLOR_FILTERS[0]);
+  const [filterIntensity, setFilterIntensity] = useState<number>(0.85);
   const [selectedOverlay, setSelectedOverlay] = useState<CameraFunnyOverlay>(CAMERA_FUNNY_OVERLAYS[0]);
   const [customText, setCustomText] = useState('');
   const [textModalOpen, setTextModalOpen] = useState(false);
   const [audience, setAudience] = useState<'everyone' | 'close_friends'>('everyone');
 
-  // Instagram-style Recents Gallery Drawer
+  // Real latest photo straight from the user's iPhone Photo Library!
+  const [latestPhonePhotoUri, setLatestPhonePhotoUri] = useState<string | null>(null);
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [recents, setRecents] = useState<MediaLibrary.Asset[]>([]);
 
@@ -150,12 +225,58 @@ export const CameraStudioScreen: React.FC<{
   const [publishing, setPublishing] = useState(false);
 
   const isVideoMode = studioMode === 'reel';
+  const zoomValue = zoomStep === 0 ? 0 : zoomStep === 1 ? 0.14 : 0.32;
+  const zoomLabel = zoomStep === 0 ? '1x' : zoomStep === 1 ? '1.5x' : '2x';
+
+  // Single shared GPU SkImage decoded ONCE for all 64 filter lens previews!
+  const sampleSkImg = useImage(FILTER_SAMPLE_ASSET);
+  const userLatestSkImg = useImage(latestPhonePhotoUri ?? null);
+  const activeLensSkImg = userLatestSkImg || sampleSkImg;
+
+  // Automatically fetch the latest photo from the user's phone on mount (Instagram/Snapchat Gallery tile!)
+  const fetchLatestPhoneThumb = useCallback(async () => {
+    try {
+      let perm = await MediaLibrary.getPermissionsAsync();
+      if (!perm.granted && perm.canAskAgain) {
+        perm = await MediaLibrary.requestPermissionsAsync();
+      }
+      if (!perm.granted) return;
+      const res = await MediaLibrary.getAssetsAsync({
+        first: 1,
+        mediaType: [MediaLibrary.MediaType.photo],
+        sortBy: [[MediaLibrary.SortBy.creationTime, false]],
+      });
+      const latest = res.assets[0];
+      if (latest) {
+        const info = await MediaLibrary.getAssetInfoAsync(latest.id);
+        setLatestPhonePhotoUri(info.localUri || latest.uri);
+      }
+    } catch {
+      // Keep graceful GalleryFrameIcon fallback if permission denied
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isFocused) {
+      void fetchLatestPhoneThumb();
+    }
+  }, [isFocused, fetchLatestPhoneThumb]);
 
   useEffect(() => {
     if (!recording) return;
     const interval = setInterval(() => setRecordSeconds((s) => s + 1), 1000);
     return () => clearInterval(interval);
   }, [recording]);
+
+  const effectiveMatrix = useMemo(
+    () => interpolateColorMatrix(selectedFilter.matrix, filterIntensity),
+    [selectedFilter.matrix, filterIntensity]
+  );
+
+  const liveGradientColors = useMemo(
+    () => getLiveViewfinderGradient(selectedFilter, filterIntensity),
+    [selectedFilter, filterIntensity]
+  );
 
   const loadRecents = async () => {
     const perm = await MediaLibrary.requestPermissionsAsync();
@@ -175,6 +296,10 @@ export const CameraStudioScreen: React.FC<{
       mediaType: [MediaLibrary.MediaType.photo, MediaLibrary.MediaType.video],
       sortBy: [[MediaLibrary.SortBy.creationTime, false]],
     });
+    if (res.assets[0]) {
+      const firstInfo = await MediaLibrary.getAssetInfoAsync(res.assets[0].id);
+      setLatestPhonePhotoUri(firstInfo.localUri || res.assets[0].uri);
+    }
     setRecents(res.assets);
     setGalleryOpen(true);
   };
@@ -210,13 +335,13 @@ export const CameraStudioScreen: React.FC<{
     }
   };
 
-  const onShutter = async () => {
+  const executeCaptureNow = async () => {
     if (!cameraRef.current) return;
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
     if (!isVideoMode) {
       try {
-        const photo = await cameraRef.current.takePictureAsync({ quality: 0.9 });
+        const photo = await cameraRef.current.takePictureAsync({ quality: 0.92 });
         if (photo?.uri) {
           setCaptured({ uri: photo.uri, kind: 'photo' });
         }
@@ -245,6 +370,31 @@ export const CameraStudioScreen: React.FC<{
         showToast('تعذر تسجيل الفيديو.');
       }
     }
+  };
+
+  const onShutter = async () => {
+    if (countdown !== null) return;
+    if (recording) {
+      await executeCaptureNow();
+      return;
+    }
+    if (timerSec > 0) {
+      let rem = timerSec;
+      setCountdown(rem);
+      const tick = setInterval(() => {
+        rem -= 1;
+        if (rem <= 0) {
+          clearInterval(tick);
+          setCountdown(null);
+          void executeCaptureNow();
+        } else {
+          void Haptics.selectionAsync();
+          setCountdown(rem);
+        }
+      }, 1000);
+      return;
+    }
+    await executeCaptureNow();
   };
 
   const bakeFinalPhotoUri = async (): Promise<string | null> => {
@@ -392,10 +542,11 @@ export const CameraStudioScreen: React.FC<{
   if (!camPerm?.granted) {
     return (
       <SafeAreaView style={styles.permRoot}>
-        <SparklesIcon size={42} color="#FFFFFF" />
+        {isFocused ? <StatusBar style="light" /> : null}
+        <CameraIcon size={44} color="#FFFFFF" />
         <Text style={styles.permTitle}>استوديو كاميرا إيجي غرام (112 فلتر مجاني)</Text>
         <Text style={styles.permSub}>
-          فلاتر تجميل البشرة، فلاتر مضحكة وأقنعة، تصوير فيديو حي، وحفظ مباشر في خزنة «أنا فقط».
+          فلاتر تجميل وسينما حقيقية، عدسات مضحكة وأقنعة، تصوير ريلز، وحفظ مباشر في خزنة «أنا فقط».
         </Text>
         <Pressable onPress={() => void requestCamPerm()} style={styles.permBtn}>
           <Text style={styles.permBtnText}>تفعيل الكاميرا والبدء</Text>
@@ -407,12 +558,12 @@ export const CameraStudioScreen: React.FC<{
     );
   }
 
-  const activeModeLabel =
-    STUDIO_MODES.find((m) => m.id === studioMode)?.label || 'قصة';
-
   return (
     <View style={styles.root}>
-      {/* 100% Edge-to-Edge Live Camera OR Skia GPU Composite Preview */}
+      {/* Always crisp WHITE iPhone Status Bar (clock, 5G, battery) over dark Camera! */}
+      {isFocused ? <StatusBar style="light" /> : null}
+
+      {/* 100% Edge-to-Edge Live Camera OR Full 20-Float Skia GPU Composite Preview */}
       {captured ? (
         <View style={StyleSheet.absoluteFill}>
           <View
@@ -423,17 +574,18 @@ export const CameraStudioScreen: React.FC<{
             {captured.kind === 'photo' ? (
               <SkiaFilteredPhoto
                 uri={captured.uri}
-                filter={selectedFilter}
+                matrix={effectiveMatrix}
                 width={SCREEN_W}
                 height={SCREEN_H}
               />
             ) : (
               <CapturedVideoPreview uri={captured.uri} />
             )}
-            {selectedFilter.previewTint !== 'transparent' && captured.kind === 'video' ? (
-              <View
+            {selectedFilter.id !== 'normal' && captured.kind === 'video' ? (
+              <LinearGradient
+                colors={liveGradientColors}
                 pointerEvents="none"
-                style={[StyleSheet.absoluteFill, { backgroundColor: selectedFilter.previewTint }]}
+                style={StyleSheet.absoluteFill}
               />
             ) : null}
             <CameraOverlayRenderer overlay={selectedOverlay} customText={customText} />
@@ -446,33 +598,55 @@ export const CameraStudioScreen: React.FC<{
             style={StyleSheet.absoluteFill}
             facing={facing}
             enableTorch={torch}
+            zoom={zoomValue}
             mode={isVideoMode ? 'video' : 'picture'}
           />
-          {selectedFilter.previewTint !== 'transparent' ? (
-            <View
+          {/* Subtle Photographic Multi-Stop Viewfinder Grade */}
+          {selectedFilter.id !== 'normal' ? (
+            <LinearGradient
+              colors={liveGradientColors}
+              start={{ x: 0.1, y: 0 }}
+              end={{ x: 0.9, y: 1 }}
               pointerEvents="none"
-              style={[StyleSheet.absoluteFill, { backgroundColor: selectedFilter.previewTint }]}
+              style={StyleSheet.absoluteFill}
             />
           ) : null}
-          {beautyBoost ? (
-            <View
+          {skinGlow ? (
+            <LinearGradient
+              colors={['rgba(255,248,236,0.06)', 'transparent', 'rgba(255,244,230,0.04)']}
               pointerEvents="none"
-              style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(255,244,224,0.06)' }]}
+              style={StyleSheet.absoluteFill}
             />
+          ) : null}
+          {/* Optional Pro 3x3 Rule-of-Thirds Photography Grid */}
+          {showGrid ? (
+            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+              <View style={[styles.gridLineV, { left: '33.33%' }]} />
+              <View style={[styles.gridLineV, { left: '66.66%' }]} />
+              <View style={[styles.gridLineH, { top: '33.33%' }]} />
+              <View style={[styles.gridLineH, { top: '66.66%' }]} />
+            </View>
           ) : null}
           <CameraOverlayRenderer overlay={selectedOverlay} customText={customText} />
         </View>
       ) : null}
 
-      {/* Soft top & bottom gradients so UI stays razor-sharp without heavy black boxes */}
+      {/* Soft cinematic edge gradients for razor-sharp white controls */}
       <LinearGradient
-        colors={['rgba(0,0,0,0.52)', 'transparent', 'transparent', 'rgba(0,0,0,0.82)']}
-        locations={[0, 0.24, 0.56, 1]}
+        colors={['rgba(0,0,0,0.52)', 'transparent', 'transparent', 'rgba(0,0,0,0.84)']}
+        locations={[0, 0.22, 0.56, 1]}
         pointerEvents="none"
         style={StyleSheet.absoluteFill}
       />
 
-      {/* Exact v11 Top Minimal Bar: [✕] | [Filter Name · 112 فلتر مجاني] | [Flip] */}
+      {/* Big Centered Countdown Overlay when 3s/10s timer active */}
+      {countdown !== null ? (
+        <View pointerEvents="none" style={styles.countdownOverlay}>
+          <Text style={styles.countdownNumber}>{countdown}</Text>
+        </View>
+      ) : null}
+
+      {/* Top Minimal Pro Camera Bar */}
       <View style={[styles.topBar, { top: insets.top + 8 }]}>
         <Pressable onPress={onCloseStudio} style={styles.glassCircle}>
           <CloseIcon size={19} color="#FFFFFF" />
@@ -481,20 +655,23 @@ export const CameraStudioScreen: React.FC<{
         <View style={styles.topCenterPill}>
           <Text style={styles.topFilterBadge} numberOfLines={1}>
             {selectedOverlay.renderKind !== 'none'
-              ? `${selectedOverlay.name} · 112 فلتر مجاني`
-              : `${selectedFilter.name} · 112 فلتر مجاني`}
+              ? `${selectedOverlay.name} · ${selectedFilter.name}`
+              : `${selectedFilter.name} · 112 فلتر`}
           </Text>
         </View>
 
         <Pressable
-          onPress={() => setFacing((f) => (f === 'front' ? 'back' : 'front'))}
+          onPress={() => {
+            void Haptics.selectionAsync();
+            setFacing((f) => (f === 'front' ? 'back' : 'front'));
+          }}
           style={styles.glassCircle}
         >
           <FlipCameraIcon size={19} color="#FFFFFF" />
         </Pressable>
       </View>
 
-      {/* Exact v11 Snapchat Slim Floating Side Tools Rail */}
+      {/* Pro Camera Side Controls Rail (Zero AI icons — authentic Halide/Instagram/Snap tools!) */}
       <View style={[styles.sideGlassRail, { top: insets.top + 68 }]}>
         <Pressable onPress={() => setTorch((t) => !t)} style={styles.sideToolBtn}>
           <FlashIcon size={18} color={torch ? '#FDE047' : '#FFFFFF'} off={!torch} />
@@ -503,12 +680,36 @@ export const CameraStudioScreen: React.FC<{
         <Pressable
           onPress={() => {
             void Haptics.selectionAsync();
-            setBeautyBoost((b) => !b);
-            showToast(!beautyBoost ? 'تم تفعيل تنعيم البشرة التلقائي' : 'تم إيقاف التنعيم التلقائي');
+            setSkinGlow((b) => !b);
+            showToast(!skinGlow ? 'إشراقة البشرة الطبيعية: مفعّلة' : 'إشراقة البشرة: متوقفة');
           }}
-          style={[styles.sideToolBtn, beautyBoost && styles.sideToolBtnActive]}
+          style={[styles.sideToolBtn, skinGlow && styles.sideToolBtnActive]}
         >
-          <SparklesIcon size={17} color="#FFFFFF" />
+          <ExposureSunIcon size={18} color={skinGlow ? '#FDE68A' : '#FFFFFF'} />
+        </Pressable>
+
+        <Pressable
+          onPress={() => {
+            void Haptics.selectionAsync();
+            setTimerSec((prev) => (prev === 0 ? 3 : prev === 3 ? 10 : 0));
+          }}
+          style={[styles.sideToolBtn, timerSec > 0 && styles.sideToolBtnActive]}
+        >
+          {timerSec > 0 ? (
+            <Text style={styles.timerValText}>{timerSec}s</Text>
+          ) : (
+            <TimerClockIcon size={18} color="#FFFFFF" />
+          )}
+        </Pressable>
+
+        <Pressable
+          onPress={() => {
+            void Haptics.selectionAsync();
+            setShowGrid((g) => !g);
+          }}
+          style={[styles.sideToolBtn, showGrid && styles.sideToolBtnActive]}
+        >
+          <GridLinesIcon size={17} color="#FFFFFF" />
         </Pressable>
 
         <Pressable onPress={() => setTextModalOpen(true)} style={styles.sideToolBtn}>
@@ -516,19 +717,13 @@ export const CameraStudioScreen: React.FC<{
         </Pressable>
 
         <Pressable
-          onPress={() => showToast('الصوت الأصلي جاهز للتسجيل في الريلز والقصص')}
+          onPress={() => {
+            void Haptics.selectionAsync();
+            setZoomStep((z) => ((z + 1) % 3) as 0 | 1 | 2);
+          }}
           style={styles.sideToolBtn}
         >
-          <MusicNoteIcon size={17} color="#FFFFFF" />
-        </Pressable>
-
-        <Pressable
-          onPress={() =>
-            setSpeedLabel((s) => (s === '1x' ? '2x' : s === '2x' ? '0.5x' : '1x'))
-          }
-          style={styles.sideToolBtn}
-        >
-          <Text style={styles.speedText}>{speedLabel}</Text>
+          <Text style={styles.speedText}>{zoomLabel}</Text>
         </Pressable>
       </View>
 
@@ -542,8 +737,34 @@ export const CameraStudioScreen: React.FC<{
         </View>
       ) : null}
 
-      {/* Exact v11 Bottom Snapchat Lens Wheel + 3-Action Row + Mode Switcher */}
+      {/* Bottom Pro Studio Controls: Intensity + Categories + Real GPU Lenses + Iconic Shutter Ring */}
       <View style={[styles.bottomDock, { paddingBottom: Math.max(insets.bottom, 12) + 6 }]}>
+        {/* VSCO / Instagram Precision Filter Intensity Bar (shown when a color filter is active) */}
+        {isColorCategory && selectedFilter.id !== 'normal' ? (
+          <View style={styles.intensityRow}>
+            <Text style={styles.intensityLabel}>حدة الفلتر</Text>
+            <View style={styles.intensityTrack}>
+              {INTENSITY_STEPS.map((val) => {
+                const active = Math.abs(filterIntensity - val) < 0.13;
+                return (
+                  <Pressable
+                    key={val}
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setFilterIntensity(val);
+                    }}
+                    style={[styles.intensityChip, active && styles.intensityChipActive]}
+                  >
+                    <Text style={[styles.intensityChipText, active && { color: '#000000' }]}>
+                      {Math.round(val * 100)}%
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        ) : null}
+
         {/* Category Pills */}
         <ScrollView
           horizontal
@@ -567,49 +788,56 @@ export const CameraStudioScreen: React.FC<{
           })}
         </ScrollView>
 
-        {/* Snapchat-Style Circular Lens Wheel */}
+        {/* Real GPU Photo-Graded Lens Carousel (64 Color Filters) OR Bespoke SVG Medallions (48 Lenses) */}
         {isColorCategory ? (
-          <ScrollView
+          <FlatList
             horizontal
+            data={visibleColorFilters}
+            keyExtractor={(item) => item.id}
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.lensWheelRow}
-          >
-            {visibleColorFilters.map((flt) => {
+            initialNumToRender={7}
+            maxToRenderPerBatch={6}
+            windowSize={5}
+            renderItem={({ item: flt }) => {
               const active = selectedFilter.id === flt.id;
               return (
                 <Pressable
-                  key={flt.id}
                   onPress={() => {
                     void Haptics.selectionAsync();
                     setSelectedFilter(flt);
                   }}
                   style={styles.lensNode}
                 >
-                  <View
-                    style={[
-                      styles.lensCircle,
-                      { backgroundColor: flt.swatch },
-                      active && styles.lensCircleActive,
-                    ]}
+                  <SkiaLensThumb
+                    skImg={activeLensSkImg}
+                    fallbackUri={latestPhonePhotoUri}
+                    filter={flt}
+                    active={active}
                   />
-                  <Text style={styles.lensName} numberOfLines={1}>
+                  <Text
+                    style={[styles.lensName, active && { color: '#FFFFFF', fontWeight: '800' }]}
+                    numberOfLines={1}
+                  >
                     {flt.name}
                   </Text>
                 </Pressable>
               );
-            })}
-          </ScrollView>
+            }}
+          />
         ) : (
-          <ScrollView
+          <FlatList
             horizontal
+            data={visibleOverlays}
+            keyExtractor={(item) => item.id}
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.lensWheelRow}
-          >
-            {visibleOverlays.map((ov) => {
+            initialNumToRender={7}
+            renderItem={({ item: ov }) => {
               const active = selectedOverlay.id === ov.id;
+              const dim = active ? 62 : 48;
               return (
                 <Pressable
-                  key={ov.id}
                   onPress={() => {
                     void Haptics.selectionAsync();
                     setSelectedOverlay(ov);
@@ -618,51 +846,72 @@ export const CameraStudioScreen: React.FC<{
                 >
                   <View
                     style={[
-                      styles.lensCircle,
-                      { backgroundColor: ov.accent },
-                      active && styles.lensCircleActive,
+                      styles.medallionCircle,
+                      {
+                        width: dim,
+                        height: dim,
+                        borderRadius: dim / 2,
+                        borderWidth: active ? 3 : 1.5,
+                        borderColor: active ? '#FFFFFF' : 'rgba(255,255,255,0.34)',
+                      },
+                      active && styles.gpuLensRingActive,
                     ]}
                   >
-                    <Text style={styles.overlayBadgeText}>{ov.badge}</Text>
+                    <LensPreviewIcon
+                      renderKind={ov.renderKind}
+                      accent={ov.accent}
+                      badge={ov.badge}
+                      size={active ? 30 : 24}
+                    />
                   </View>
-                  <Text style={styles.lensName} numberOfLines={1}>
+                  <Text
+                    style={[styles.lensName, active && { color: '#FFFFFF', fontWeight: '800' }]}
+                    numberOfLines={1}
+                  >
                     {ov.name}
                   </Text>
                 </Pressable>
               );
-            })}
-          </ScrollView>
+            }}
+          />
         )}
 
         {/* Capture Row OR Post-Capture Publish Bar */}
         {!captured ? (
           <View style={styles.captureBlock}>
             <View style={styles.shutterBar}>
-              {/* Gallery Recents */}
+              {/* Real Latest Phone Photo Thumbnail -> Gallery Recents (Zero AI Sparkles!) */}
               <Pressable onPress={() => void loadRecents()} style={styles.sideSquareAction}>
                 <View style={styles.galleryTile}>
-                  {activeIdentity?.avatarUrl ? (
-                    <Image source={{ uri: activeIdentity.avatarUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                  {latestPhonePhotoUri ? (
+                    <Image
+                      source={{ uri: latestPhonePhotoUri }}
+                      style={StyleSheet.absoluteFill}
+                      contentFit="cover"
+                    />
                   ) : (
-                    <SparklesIcon size={18} color="#FFFFFF" />
+                    <GalleryFrameIcon size={21} color="#FFFFFF" />
                   )}
                 </View>
                 <Text style={styles.sideSquareLabel}>المعرض</Text>
               </Pressable>
 
-              {/* Center Solid Capture Pill (EXACT 1:1 with Screen #4!) */}
+              {/* Iconic Flagship Circular Shutter Ring (Tap Photo / Tap-Record Video for Reels!) */}
               <Pressable
                 onPress={() => void onShutter()}
                 style={[
-                  styles.capturePillBtn,
-                  recording && { backgroundColor: '#EF4444' },
+                  styles.shutterOuterRing,
+                  isVideoMode && { borderColor: '#FCA5A5' },
+                  recording && { borderColor: '#EF4444' },
                 ]}
               >
-                <Text style={[styles.capturePillText, recording && { color: '#FFFFFF' }]}>
-                  {recording
-                    ? `إيقاف 00:${String(recordSeconds).padStart(2, '0')}`
-                    : `التقاط (${activeModeLabel})`}
-                </Text>
+                <View
+                  style={[
+                    styles.shutterInnerCore,
+                    isVideoMode && { backgroundColor: '#EF4444' },
+                    recording && styles.shutterRecordingStop,
+                  ]}
+                />
               </Pressable>
 
               {/* Direct Only Me Vault Shortcut */}
@@ -859,6 +1108,38 @@ const styles = StyleSheet.create({
   permBtnText: { color: '#000000', fontWeight: '800', fontSize: 15 },
   permAltBtn: { paddingVertical: 10 },
   permAltText: { color: '#38BDF8', fontWeight: '700', fontSize: 14 },
+  gridLineV: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: StyleSheet.hairlineWidth,
+    backgroundColor: 'rgba(255,255,255,0.28)',
+  },
+  gridLineH: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: 'rgba(255,255,255,0.28)',
+  },
+  countdownOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 35,
+  },
+  countdownNumber: {
+    color: '#FFFFFF',
+    fontSize: 96,
+    fontWeight: '900',
+    textShadowColor: 'rgba(0,0,0,0.65)',
+    textShadowOffset: { width: 0, height: 4 },
+    textShadowRadius: 16,
+  },
   topBar: {
     position: 'absolute',
     left: 16,
@@ -874,7 +1155,7 @@ const styles = StyleSheet.create({
     borderRadius: 19,
     backgroundColor: 'rgba(0,0,0,0.44)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.18)',
+    borderColor: 'rgba(255,255,255,0.2)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -892,7 +1173,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     end: 14,
     borderRadius: 999,
-    backgroundColor: 'rgba(0,0,0,0.38)',
+    backgroundColor: 'rgba(0,0,0,0.4)',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.18)',
     paddingVertical: 10,
@@ -909,8 +1190,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   sideToolBtnActive: { backgroundColor: 'rgba(255,255,255,0.22)' },
+  timerValText: { color: '#FDE68A', fontSize: 11.5, fontWeight: '800' },
   aaText: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '800' },
-  speedText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
+  speedText: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '800' },
   recTimer: {
     position: 'absolute',
     alignSelf: 'center',
@@ -930,9 +1212,29 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    gap: 12,
+    gap: 10,
     zIndex: 20,
   },
+  intensityRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    paddingHorizontal: 20,
+  },
+  intensityLabel: { color: 'rgba(255,255,255,0.8)', fontSize: 11, fontWeight: '700' },
+  intensityTrack: {
+    flexDirection: 'row',
+    backgroundColor: 'rgba(0,0,0,0.46)',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.16)',
+    padding: 3,
+    gap: 4,
+  },
+  intensityChip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+  intensityChipActive: { backgroundColor: '#FFFFFF' },
+  intensityChipText: { color: '#FFFFFF', fontSize: 10.5, fontWeight: '800' },
   catRow: { paddingHorizontal: 16, gap: 7 },
   catPill: {
     paddingHorizontal: 12,
@@ -943,72 +1245,84 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.2)',
   },
   catLabel: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '700' },
-  lensWheelRow: { paddingHorizontal: 16, gap: 12, alignItems: 'center', paddingVertical: 4 },
-  lensNode: { width: 66, alignItems: 'center', gap: 5 },
-  lensCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.52)',
+  lensWheelRow: { paddingHorizontal: 16, gap: 11, alignItems: 'center', paddingVertical: 4 },
+  lensNode: { width: 68, alignItems: 'center', gap: 5 },
+  gpuLensRing: {
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: '#111113',
   },
-  lensCircleActive: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    borderWidth: 3.5,
-    borderColor: '#FFFFFF',
+  gpuLensRingActive: {
     shadowColor: '#FFFFFF',
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.45,
-    shadowRadius: 12,
+    shadowRadius: 10,
   },
-  overlayBadgeText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
-  lensName: { color: '#FFFFFF', fontSize: 10.5, fontWeight: '700', textAlign: 'center' },
+  gpuLensClip: {
+    width: '100%',
+    height: '100%',
+    overflow: 'hidden',
+    borderRadius: 999,
+  },
+  medallionCircle: {
+    backgroundColor: 'rgba(18,18,22,0.78)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  lensName: { color: 'rgba(255,255,255,0.88)', fontSize: 10.5, fontWeight: '600', textAlign: 'center' },
   captureBlock: { gap: 12 },
   shutterBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 26,
+    paddingHorizontal: 28,
   },
   sideSquareAction: { alignItems: 'center', gap: 4 },
   galleryTile: {
-    width: 42,
-    height: 42,
+    width: 44,
+    height: 44,
     borderRadius: 12,
-    borderWidth: 2,
+    borderWidth: 1.8,
     borderColor: 'rgba(255,255,255,0.78)',
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.14)',
+    backgroundColor: 'rgba(24,24,27,0.72)',
   },
   onlyMeTile: {
-    width: 42,
-    height: 42,
+    width: 44,
+    height: 44,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.35)',
+    borderColor: 'rgba(255,255,255,0.36)',
     backgroundColor: 'rgba(0,0,0,0.55)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   sideSquareLabel: { color: '#FFFFFF', fontSize: 10.5, fontWeight: '600' },
-  capturePillBtn: {
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: 999,
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    elevation: 6,
+  shutterOuterRing: {
+    width: 78,
+    height: 78,
+    borderRadius: 39,
+    borderWidth: 4,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.08)',
   },
-  capturePillText: { color: '#000000', fontSize: 13.5, fontWeight: '800' },
+  shutterInnerCore: {
+    width: 62,
+    height: 62,
+    borderRadius: 31,
+    backgroundColor: '#FFFFFF',
+  },
+  shutterRecordingStop: {
+    width: 28,
+    height: 28,
+    borderRadius: 7,
+    backgroundColor: '#EF4444',
+  },
   modeRow: { flexDirection: 'row', justifyContent: 'center', gap: 24 },
   modeText: { color: 'rgba(255,255,255,0.56)', fontSize: 13, fontWeight: '600' },
   modeTextActive: { color: '#FFFFFF', fontWeight: '800' },
