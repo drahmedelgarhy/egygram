@@ -21,19 +21,18 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { BrandLogo } from '../components/BrandLogo';
 import {
+  BellIcon,
   BookmarkIcon,
-  CameraIcon,
   CloseIcon,
   CommentIcon,
-  GiftIcon,
   HeartIcon,
+  LocationPinIcon,
   MegaphoneIcon,
-  PlusSquareIcon,
   RepostIcon,
+  SearchIcon,
   SendIcon,
   ShareIcon,
   StarIcon,
-  VaultIcon,
   VerifiedBadge,
 } from '../components/Icons';
 import { StoryViewerModal } from '../components/StoryViewerModal';
@@ -42,57 +41,84 @@ import { supabase } from '../lib/supabase';
 import {
   fetchRankedPosts,
   fetchStories,
+  fetchThreads,
   type MobilePost,
   type MobileStory,
+  type MobileThread,
 } from '../services/egygramApi';
 import type { RootStackParamList } from '../navigation/types';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
-type FeedMood = 'all' | 'following' | 'text' | 'pages';
+type FolderFilter = 'all' | 'following' | 'text' | 'channels' | 'nearby';
 
-const MOODS: { id: FeedMood; label: string }[] = [
-  { id: 'all', label: 'لك' },
-  { id: 'following', label: 'المتابَعون' },
-  { id: 'text', label: 'خواطر' },
-  { id: 'pages', label: 'الصفحات' },
+const FOLDER_PILLS: { id: FolderFilter; label: string }[] = [
+  { id: 'all', label: 'الكل' },
+  { id: 'following', label: 'متابَعون' },
+  { id: 'text', label: 'نقاشات' },
+  { id: 'channels', label: 'قنوات' },
+  { id: 'nearby', label: 'قريبون' },
 ];
 
 export const FeedScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const {
     colors,
+    themeMode,
     userId,
-    workspace,
     activeIdentity,
+    refreshWorkspace,
     openGiftModal,
     openPromoteModal,
     showToast,
   } = useApp();
 
-  const [mood, setMood] = useState<FeedMood>('all');
+  const [folder, setFolder] = useState<FolderFilter>('all');
   const [posts, setPosts] = useState<MobilePost[]>([]);
   const [stories, setStories] = useState<MobileStory[]>([]);
+  const [channels, setChannels] = useState<MobileThread[]>([]);
+  const [unreadThreadsCount, setUnreadThreadsCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
   const [activeStoryIndex, setActiveStoryIndex] = useState<number | null>(null);
   const [commentsPost, setCommentsPost] = useState<MobilePost | null>(null);
   const [commentDraft, setCommentDraft] = useState('');
   const [postingComment, setPostingComment] = useState(false);
+
+  // Quick 24h Note modal
+  const [noteModalOpen, setNoteModalOpen] = useState(false);
+  const [noteDraft, setNoteDraft] = useState(activeIdentity?.activeNoteText || '');
+  const [savingNote, setSavingNote] = useState(false);
+
   const lastTapRef = useRef<{ postId: string; ts: number }>({ postId: '', ts: 0 });
 
   const loadData = useCallback(
-    async (selectedMood: FeedMood, isRefresh = false) => {
+    async (selectedFolder: FolderFilter, isRefresh = false) => {
       if (!userId) return;
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
       try {
-        const [pList, sList] = await Promise.all([
-          fetchRankedPosts(userId, selectedMood),
+        const apiMood =
+          selectedFolder === 'following'
+            ? 'following'
+            : selectedFolder === 'text'
+              ? 'text'
+              : 'all';
+
+        const [pList, sList, tList] = await Promise.all([
+          selectedFolder === 'channels' || selectedFolder === 'nearby'
+            ? Promise.resolve<MobilePost[]>([])
+            : fetchRankedPosts(userId, apiMood),
           fetchStories(userId),
+          fetchThreads(userId),
         ]);
+
         setPosts(pList);
         setStories(sList);
+        const chs = tList.filter((t) => t.kind === 'channel');
+        setChannels(chs);
+        setUnreadThreadsCount(Math.min(9, tList.length));
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -102,8 +128,28 @@ export const FeedScreen: React.FC = () => {
   );
 
   useEffect(() => {
-    void loadData(mood, false);
-  }, [mood, loadData]);
+    void loadData(folder, false);
+  }, [folder, loadData]);
+
+  const saveQuickNote = async () => {
+    if (!userId || savingNote) return;
+    setSavingNote(true);
+    try {
+      const clean = noteDraft.trim().slice(0, 60);
+      await supabase.from('status_notes').delete().eq('user_id', userId);
+      if (clean) {
+        await supabase.from('status_notes').insert({
+          user_id: userId,
+          note_text: clean,
+        });
+      }
+      await refreshWorkspace();
+      setNoteModalOpen(false);
+      showToast(clean ? 'تم تحديث ملاحظتك لمدة 24 ساعة' : 'تمت إزالة الملاحظة');
+    } finally {
+      setSavingNote(false);
+    }
+  };
 
   const toggleLike = async (post: MobilePost) => {
     if (!userId) return;
@@ -126,11 +172,8 @@ export const FeedScreen: React.FC = () => {
   const handleMediaTap = (post: MobilePost) => {
     const now = Date.now();
     if (lastTapRef.current.postId === post.id && now - lastTapRef.current.ts < 300) {
-      if (!post.likedByMe) {
-        void toggleLike(post);
-      } else {
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      }
+      if (!post.likedByMe) void toggleLike(post);
+      else void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       lastTapRef.current = { postId: '', ts: 0 };
     } else {
       lastTapRef.current = { postId: post.id, ts: now };
@@ -144,7 +187,7 @@ export const FeedScreen: React.FC = () => {
     setPosts((prev) => prev.map((p) => (p.id === post.id ? { ...p, savedByMe: nextSaved } : p)));
     if (nextSaved) {
       await supabase.from('post_saves').insert({ post_id: post.id, user_id: userId });
-      showToast('تم حفظ المنشور في محفوظاتك');
+      showToast('تم الحفظ في مجموعاتك');
     } else {
       await supabase.from('post_saves').delete().eq('post_id', post.id).eq('user_id', userId);
     }
@@ -167,7 +210,7 @@ export const FeedScreen: React.FC = () => {
     );
     if (next) {
       await supabase.from('post_reposts').insert({ post_id: post.id, user_id: userId });
-      showToast('تمت إعادة النشر على ملفك');
+      showToast('تمت إعادة النشر في بروفايلك');
     } else {
       await supabase.from('post_reposts').delete().eq('post_id', post.id).eq('user_id', userId);
     }
@@ -248,9 +291,50 @@ export const FeedScreen: React.FC = () => {
     [userId]
   );
 
-  const renderHeader = () => (
-    <View>
-      {/* 24h Stories Tray */}
+  const ringColors: [string, string] =
+    themeMode === 'dark' ? ['#FFFFFF', '#38BDF8'] : ['#0A0A0A', '#0284C7'];
+
+  const renderFeedTop = () => (
+    <View style={{ backgroundColor: colors.bgSurface }}>
+      {/* 1) Telegram-Inspired Quick Folder Filter Pills Strip */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={[
+          styles.folderStrip,
+          { borderBottomColor: colors.borderSubtle },
+        ]}
+      >
+        {FOLDER_PILLS.map((pill) => {
+          const active = folder === pill.id;
+          return (
+            <Pressable
+              key={pill.id}
+              onPress={() => {
+                void Haptics.selectionAsync();
+                setFolder(pill.id);
+              }}
+              style={[
+                styles.folderPill,
+                {
+                  backgroundColor: active ? colors.textPrimary : colors.bgElevated,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.folderLabel,
+                  { color: active ? colors.bgSurface : colors.textPrimary },
+                ]}
+              >
+                {pill.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+
+      {/* 2) Instagram × Telegram Stories & Live Note Strip */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -259,11 +343,25 @@ export const FeedScreen: React.FC = () => {
           { borderBottomColor: colors.borderSubtle },
         ]}
       >
-        <Pressable
-          onPress={() => navigation.navigate('CameraStudio', { initialTarget: 'story' })}
-          style={styles.storyItem}
-        >
-          <View
+        {/* Own Story + Floating Note Pill */}
+        <View style={styles.storyItem}>
+          <Pressable
+            onPress={() => {
+              setNoteDraft(activeIdentity?.activeNoteText || '');
+              setNoteModalOpen(true);
+            }}
+            style={[
+              styles.floatingNotePill,
+              { backgroundColor: colors.bgSurface, borderColor: colors.borderHairline },
+            ]}
+          >
+            <Text style={[styles.floatingNoteText, { color: colors.textPrimary }]} numberOfLines={1}>
+              {activeIdentity?.activeNoteText || 'ملاحظة...'}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => navigation.navigate('CameraStudio', { initialTarget: 'story' })}
             style={[
               styles.storyAddCircle,
               { backgroundColor: colors.bgElevated, borderColor: colors.borderHairline },
@@ -276,37 +374,44 @@ export const FeedScreen: React.FC = () => {
                 {(activeIdentity?.name || 'أ').slice(0, 1)}
               </Text>
             )}
-            <View style={[styles.storyPlusBadge, { backgroundColor: colors.accentBlue, borderColor: colors.bgSurface }]}>
-              <Text style={styles.storyPlusText}>+</Text>
+            <View
+              style={[
+                styles.storyPlusBadge,
+                { backgroundColor: colors.textPrimary, borderColor: colors.bgSurface },
+              ]}
+            >
+              <Text style={[styles.storyPlusText, { color: colors.bgSurface }]}>+</Text>
             </View>
-          </View>
-          <Text style={[styles.storyName, { color: colors.textSecondary }]} numberOfLines={1}>
+          </Pressable>
+          <Text style={[styles.storyName, { color: colors.textPrimary, fontWeight: '600' }]} numberOfLines={1}>
             قصتك
           </Text>
-        </Pressable>
+        </View>
 
         {stories.map((st, idx) => (
           <Pressable
             key={st.id}
             onPress={() => setActiveStoryIndex(idx)}
-            style={styles.storyItem}
+            style={[styles.storyItem, { paddingTop: 14 }]}
           >
             <LinearGradient
               colors={
-                st.seen
-                  ? [colors.borderHairline, colors.borderHairline]
-                  : [colors.storyRingStart, colors.storyRingEnd]
+                st.audience === 'close_friends'
+                  ? ['#16A34A', '#22C55E']
+                  : st.seen
+                    ? [colors.borderHairline, colors.borderHairline]
+                    : ringColors
               }
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={styles.storyRing}
             >
               <View style={[styles.storyInner, { backgroundColor: colors.bgSurface }]}>
-                {st.authorAvatar ? (
-                  <Image source={{ uri: st.authorAvatar }} style={styles.storyAvatarImg} contentFit="cover" />
-                ) : (
-                  <Image source={{ uri: st.mediaUrl }} style={styles.storyAvatarImg} contentFit="cover" />
-                )}
+                <Image
+                  source={{ uri: st.authorAvatar || st.mediaUrl }}
+                  style={styles.storyAvatarImg}
+                  contentFit="cover"
+                />
               </View>
             </LinearGradient>
             <Text style={[styles.storyName, { color: colors.textPrimary }]} numberOfLines={1}>
@@ -316,59 +421,222 @@ export const FeedScreen: React.FC = () => {
         ))}
       </ScrollView>
 
-      {/* Mood Pills */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.moodBar}
-      >
-        {MOODS.map((m) => {
-          const active = mood === m.id;
-          return (
-            <Pressable
-              key={m.id}
-              onPress={() => {
-                void Haptics.selectionAsync();
-                setMood(m.id);
-              }}
-              style={[
-                styles.moodChip,
-                {
-                  backgroundColor: active ? colors.textPrimary : colors.bgElevated,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.moodLabel,
-                  { color: active ? colors.bgSurface : colors.textSecondary },
-                ]}
-              >
-                {m.label}
+      {/* Inline Nearby Radar Banner when 'قريبون' folder is active */}
+      {folder === 'nearby' ? (
+        <View
+          style={[
+            styles.nearbyCard,
+            { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
+          ]}
+        >
+          <View style={styles.nearbyHead}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <LocationPinIcon size={17} color={colors.textPrimary} />
+              <Text style={[styles.nearbyTitle, { color: colors.textPrimary }]}>
+                رادار القريبين منك (نطاق 500م)
               </Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+            </View>
+            <View style={[styles.softBadge, { backgroundColor: colors.bgElevated }]}>
+              <Text style={[styles.softBadgeText, { color: colors.textSecondary }]}>خصوصية كاملة</Text>
+            </View>
+          </View>
+          <Text style={[styles.nearbyDesc, { color: colors.textSecondary }]}>
+            لا نشارك موقعك الدقيق أبداً — يظهر فقط المسافة التقريبية لمن فعّل الرادار اختيارياً.
+          </Text>
+          <Pressable
+            onPress={() => navigation.navigate('Explore', { initialTab: 'nearby' })}
+            style={[styles.nearbyCta, { backgroundColor: colors.textPrimary }]}
+          >
+            <Text style={[styles.nearbyCtaText, { color: colors.bgSurface }]}>
+              تفعيل واستكشاف القريبين الآن
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {/* Inline Telegram Hybrid Channels List when 'قنوات' folder is active */}
+      {folder === 'channels' ? (
+        <View style={{ paddingBottom: 12 }}>
+          {channels.length === 0 ? (
+            <View style={styles.emptyBox}>
+              <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
+                لا توجد قنوات عامة حالياً
+              </Text>
+              <Text style={[styles.emptySub, { color: colors.textSecondary }]}>
+                افتح قسم الرسائل والقنوات لإنشاء أول قناة بث أو الانضمام للقنوات المميزة.
+              </Text>
+              <Pressable
+                onPress={() => navigation.navigate('Messages')}
+                style={[styles.emptyBtn, { backgroundColor: colors.textPrimary }]}
+              >
+                <Text style={[styles.emptyBtnText, { color: colors.bgSurface }]}>
+                  فتح القنوات والرسائل
+                </Text>
+              </Pressable>
+            </View>
+          ) : (
+            channels.map((ch) => {
+              const lastMsg = ch.messages[ch.messages.length - 1];
+              return (
+                <Pressable
+                  key={ch.id}
+                  onPress={() => navigation.navigate('ChatRoom', { threadId: ch.id, title: ch.title })}
+                  style={[
+                    styles.channelCard,
+                    { backgroundColor: colors.bgSurface, borderBottomColor: colors.borderSubtle },
+                  ]}
+                >
+                  <View style={styles.channelHeader}>
+                    <View style={styles.authorLeft}>
+                      {ch.avatarUrl ? (
+                        <Image source={{ uri: ch.avatarUrl }} style={styles.channelAvatar} contentFit="cover" />
+                      ) : (
+                        <View
+                          style={[
+                            styles.channelAvatar,
+                            { backgroundColor: colors.textPrimary, alignItems: 'center', justifyContent: 'center' },
+                          ]}
+                        >
+                          <Text style={{ color: colors.bgSurface, fontWeight: '800', fontSize: 15 }}>
+                            {ch.title.slice(0, 1)}
+                          </Text>
+                        </View>
+                      )}
+                      <View style={{ flex: 1 }}>
+                        <View style={styles.authorNameRow}>
+                          <Text style={[styles.authorName, { color: colors.textPrimary }]} numberOfLines={1}>
+                            {ch.title}
+                          </Text>
+                          {ch.verified ? <VerifiedBadge size={14} /> : null}
+                        </View>
+                        <Text style={[styles.postMeta, { color: colors.textMuted }]} numberOfLines={1}>
+                          قناة عامة {ch.handle ? `· @${ch.handle}` : ''} · {ch.messages.length} منشور
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={[styles.softBadge, { backgroundColor: colors.bgElevated }]}>
+                      <Text style={[styles.softBadgeText, { color: colors.textPrimary }]}>
+                        {ch.isMember ? 'منضم ✓' : 'عرض'}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={[styles.channelBody, { color: colors.textPrimary }]} numberOfLines={3}>
+                    {lastMsg?.body || ch.subtitle || 'اضغط للدخول إلى القناة ومشاهدة التحديثات.'}
+                  </Text>
+                </Pressable>
+              );
+            })
+          )}
+        </View>
+      ) : null}
     </View>
   );
 
   const renderPost = ({ item }: { item: MobilePost }) => {
+    const isThreadCard = item.mediaUrls.length === 0 && !item.poll;
     const totalPollVotes = item.poll
       ? item.poll.options.reduce((sum, o) => sum + o.votes, 0)
       : 0;
 
+    // 2) Threads-Inspired Connected Discussion Card (when text-only)
+    if (isThreadCard) {
+      const latestReply = item.comments[item.comments.length - 1];
+      return (
+        <View
+          style={[
+            styles.threadCard,
+            { backgroundColor: colors.bgSurface, borderBottomColor: colors.borderSubtle },
+          ]}
+        >
+          <View style={styles.threadRail}>
+            {item.authorAvatar ? (
+              <Image source={{ uri: item.authorAvatar }} style={styles.postAvatar} contentFit="cover" />
+            ) : (
+              <View style={[styles.postAvatar, { backgroundColor: colors.bgElevated, alignItems: 'center', justifyContent: 'center' }]}>
+                <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>
+                  {item.authorName.slice(0, 1)}
+                </Text>
+              </View>
+            )}
+            <View style={[styles.threadLine, { backgroundColor: colors.borderHairline }]} />
+            <View style={[styles.threadMiniDot, { backgroundColor: colors.bgElevated, borderColor: colors.borderHairline }]}>
+              <Text style={{ color: colors.textSecondary, fontSize: 10, fontWeight: '700' }}>
+                {latestReply ? latestReply.authorName.slice(0, 1) : '↵'}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.threadMain}>
+            <View style={styles.threadHeadRow}>
+              <View style={styles.authorNameRow}>
+                <Text style={[styles.authorName, { color: colors.textPrimary }]} numberOfLines={1}>
+                  @{item.authorHandle}
+                </Text>
+                {item.authorVerified ? <VerifiedBadge size={13} /> : null}
+                <View style={[styles.softBadge, { backgroundColor: colors.bgElevated }]}>
+                  <Text style={[styles.softBadgeText, { color: colors.textSecondary }]}>نقاش</Text>
+                </View>
+              </View>
+              <Text style={[styles.postMeta, { color: colors.textMuted }]}>{item.timeAgo}</Text>
+            </View>
+
+            <Text style={[styles.threadBody, { color: colors.textPrimary }]}>{item.body}</Text>
+
+            <View style={styles.threadActions}>
+              <Pressable onPress={() => void toggleLike(item)} style={styles.actionBtn} hitSlop={6}>
+                <HeartIcon size={20} color={colors.textPrimary} active={item.likedByMe} />
+                {item.likesCount > 0 ? (
+                  <Text style={[styles.actionCount, { color: colors.textSecondary }]}>{item.likesCount}</Text>
+                ) : null}
+              </Pressable>
+              <Pressable onPress={() => setCommentsPost(item)} style={styles.actionBtn} hitSlop={6}>
+                <CommentIcon size={19} color={colors.textPrimary} />
+                {item.commentsCount > 0 ? (
+                  <Text style={[styles.actionCount, { color: colors.textSecondary }]}>{item.commentsCount}</Text>
+                ) : null}
+              </Pressable>
+              <Pressable onPress={() => void toggleRepost(item)} style={styles.actionBtn} hitSlop={6}>
+                <RepostIcon size={19} color={colors.textPrimary} active={item.repostedByMe} />
+                {item.repostsCount > 0 ? (
+                  <Text style={[styles.actionCount, { color: colors.textSecondary }]}>{item.repostsCount}</Text>
+                ) : null}
+              </Pressable>
+              <Pressable
+                onPress={() =>
+                  openGiftModal({
+                    targetName: item.authorName,
+                    recipientUserId: item.authorUserId,
+                    postId: item.id,
+                  })
+                }
+                style={[styles.giftPillBtn, { backgroundColor: colors.bgElevated }]}
+              >
+                <StarIcon size={12} color={colors.accentGold} />
+                <Text style={[styles.giftPillText, { color: colors.textPrimary }]}>هدية 3D</Text>
+              </Pressable>
+            </View>
+
+            {latestReply ? (
+              <Pressable onPress={() => setCommentsPost(item)} style={styles.threadReplyPreview}>
+                <Text style={[styles.threadReplyText, { color: colors.textSecondary }]} numberOfLines={2}>
+                  <Text style={{ fontWeight: '700', color: colors.textPrimary }}>{latestReply.authorName} </Text>
+                  {latestReply.body}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+      );
+    }
+
+    // 1) Instagram 4:5 Editorial Photo / Carousel / Poll Post
     return (
       <View
         style={[
           styles.postCard,
-          {
-            backgroundColor: colors.bgSurface,
-            borderBottomColor: colors.borderSubtle,
-          },
+          { backgroundColor: colors.bgSurface, borderBottomColor: colors.borderSubtle },
         ]}
       >
-        {/* Post Header */}
         <View style={styles.postHeader}>
           <View style={styles.authorLeft}>
             {item.authorAvatar ? (
@@ -387,14 +655,14 @@ export const FeedScreen: React.FC = () => {
                 </Text>
                 {item.authorVerified ? <VerifiedBadge size={14} /> : null}
                 {item.isPage ? (
-                  <View style={[styles.pageTag, { backgroundColor: colors.bgElevated }]}>
-                    <Text style={[styles.pageTagText, { color: colors.textSecondary }]}>صفحة</Text>
+                  <View style={[styles.softBadge, { backgroundColor: colors.bgElevated }]}>
+                    <Text style={[styles.softBadgeText, { color: colors.textSecondary }]}>صفحة</Text>
                   </View>
                 ) : null}
               </View>
               <Text style={[styles.postMeta, { color: colors.textMuted }]} numberOfLines={1}>
-                @{item.authorHandle} · {item.timeAgo}
-                {item.location ? ` · ${item.location}` : ''}
+                {item.location ? `${item.location} · ` : ''}
+                {item.timeAgo}
               </Text>
             </View>
           </View>
@@ -403,34 +671,36 @@ export const FeedScreen: React.FC = () => {
             onPress={() => openPromoteModal(item.body.slice(0, 40) || item.authorName, 'post')}
             style={[styles.promoteChip, { backgroundColor: colors.bgElevated }]}
           >
-            <MegaphoneIcon size={14} color={colors.textPrimary} />
+            <MegaphoneIcon size={13} color={colors.textPrimary} />
             <Text style={[styles.promoteChipText, { color: colors.textPrimary }]}>ترويج</Text>
           </Pressable>
         </View>
 
-        {/* Body Text */}
-        {item.body ? (
-          <Text style={[styles.postBody, { color: colors.textPrimary }]}>{item.body}</Text>
-        ) : null}
-
-        {/* Media Gallery */}
+        {/* Edge-to-Edge 4:5 Media */}
         {item.mediaUrls.length > 0 ? (
-          <ScrollView
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-            style={styles.mediaScroll}
-          >
-            {item.mediaUrls.map((url, idx) => (
-              <Pressable key={`${item.id}-${idx}`} onPress={() => handleMediaTap(item)}>
-                <Image
-                  source={{ uri: url }}
-                  style={{ width: SCREEN_W, height: Math.round(SCREEN_W * 1.05) }}
-                  contentFit="cover"
-                />
-              </Pressable>
-            ))}
-          </ScrollView>
+          <View style={{ position: 'relative' }}>
+            <ScrollView
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              style={styles.mediaScroll}
+            >
+              {item.mediaUrls.map((url, idx) => (
+                <Pressable key={`${item.id}-${idx}`} onPress={() => handleMediaTap(item)}>
+                  <Image
+                    source={{ uri: url }}
+                    style={{ width: SCREEN_W, height: Math.round(SCREEN_W * 1.15) }}
+                    contentFit="cover"
+                  />
+                </Pressable>
+              ))}
+            </ScrollView>
+            {item.mediaUrls.length > 1 ? (
+              <View style={styles.carouselBadge}>
+                <Text style={styles.carouselBadgeText}>1 / {item.mediaUrls.length}</Text>
+              </View>
+            ) : null}
+          </View>
         ) : null}
 
         {/* Poll */}
@@ -474,13 +744,13 @@ export const FeedScreen: React.FC = () => {
           </View>
         ) : null}
 
-        {/* Actions Bar */}
+        {/* Crisp Action Row with Prominent ★ 3D Gift Pill */}
         <View style={styles.actionsBar}>
           <View style={styles.actionsLeft}>
             <Pressable onPress={() => void toggleLike(item)} style={styles.actionBtn} hitSlop={6}>
               <HeartIcon size={22} color={colors.textPrimary} active={item.likedByMe} />
               {item.likesCount > 0 ? (
-                <Text style={[styles.actionCount, { color: colors.textPrimary }]}>
+                <Text style={[styles.actionCount, { color: item.likedByMe ? '#ED4956' : colors.textPrimary }]}>
                   {item.likesCount}
                 </Text>
               ) : null}
@@ -512,15 +782,12 @@ export const FeedScreen: React.FC = () => {
                   postId: item.id,
                 })
               }
-              style={styles.actionBtn}
-              hitSlop={6}
+              style={[styles.giftPillBtn, { backgroundColor: colors.bgElevated }]}
             >
-              <GiftIcon size={21} color={colors.textPrimary} />
-              {item.giftsReceivedStars > 0 ? (
-                <Text style={[styles.actionCount, { color: colors.accentGold }]}>
-                  {item.giftsReceivedStars} ★
-                </Text>
-              ) : null}
+              <StarIcon size={12} color={colors.accentGold} />
+              <Text style={[styles.giftPillText, { color: colors.textPrimary }]}>
+                {item.giftsReceivedStars > 0 ? `${item.giftsReceivedStars} ★` : 'هدية 3D'}
+              </Text>
             </Pressable>
 
             <Pressable onPress={() => void sharePost(item)} style={styles.actionBtn} hitSlop={6}>
@@ -532,64 +799,62 @@ export const FeedScreen: React.FC = () => {
             <BookmarkIcon size={21} color={colors.textPrimary} active={item.savedByMe} />
           </Pressable>
         </View>
+
+        {item.body ? (
+          <Text style={[styles.postCaption, { color: colors.textPrimary }]}>
+            <Text style={{ fontWeight: '800' }}>{item.authorHandle} </Text>
+            {item.body}
+          </Text>
+        ) : null}
       </View>
     );
   };
 
   return (
     <SafeAreaView edges={['top']} style={[styles.safe, { backgroundColor: colors.bgSurface }]}>
-      {/* Instagram/Threads Top Header */}
+      {/* Exact v11 Top Brand Header: Logo + [Search, Bell, Messages] */}
       <View
         style={[
           styles.topBar,
-          {
-            backgroundColor: colors.bgSurface,
-            borderBottomColor: colors.borderSubtle,
-          },
+          { backgroundColor: colors.bgSurface, borderBottomColor: colors.borderSubtle },
         ]}
       >
         <BrandLogo iconSize={28} showWordmark />
         <View style={styles.topActions}>
           <Pressable
-            onPress={() => navigation.navigate('Vault')}
+            onPress={() => navigation.navigate('Explore')}
             style={styles.topIconBtn}
             hitSlop={8}
           >
-            <VaultIcon size={22} color={colors.textPrimary} />
+            <SearchIcon size={22} color={colors.textPrimary} />
           </Pressable>
           <Pressable
-            onPress={() => navigation.navigate('CameraStudio', { initialTarget: 'story' })}
+            onPress={() => navigation.navigate('SavedArchive', { initialTab: 'activity' })}
             style={styles.topIconBtn}
             hitSlop={8}
           >
-            <CameraIcon size={23} color={colors.textPrimary} />
+            <BellIcon size={22} color={colors.textPrimary} />
+            <View style={styles.redDot} />
           </Pressable>
           <Pressable
-            onPress={() => navigation.navigate('Wallet')}
-            style={[styles.starsPill, { backgroundColor: colors.bgElevated }]}
-          >
-            <StarIcon size={14} color={colors.accentGold} />
-            <Text style={[styles.starsText, { color: colors.textPrimary }]}>
-              {(workspace?.starsBalance ?? 0).toLocaleString('en-US')}
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => navigation.navigate('Create', { initialMode: 'post' })}
+            onPress={() => navigation.navigate('Messages')}
             style={styles.topIconBtn}
             hitSlop={8}
           >
-            <PlusSquareIcon size={24} color={colors.textPrimary} />
+            <SendIcon size={21} color={colors.textPrimary} />
+            {unreadThreadsCount > 0 ? (
+              <View style={styles.msgCountBadge}>
+                <Text style={styles.msgCountText}>{unreadThreadsCount}</Text>
+              </View>
+            ) : null}
           </Pressable>
         </View>
       </View>
 
       {loading ? (
         <View style={[styles.skeletonWrap, { backgroundColor: colors.bgPage }]}>
-          {[0, 1, 2].map((i) => (
-            <View
-              key={i}
-              style={[styles.skeletonCard, { backgroundColor: colors.bgSurface }]}
-            >
+          {[0, 1].map((i) => (
+            <View key={i} style={[styles.skeletonCard, { backgroundColor: colors.bgSurface }]}>
               <View style={styles.skelRow}>
                 <View style={[styles.skelCircle, { backgroundColor: colors.bgElevated }]} />
                 <View style={{ flex: 1, gap: 6 }}>
@@ -606,34 +871,36 @@ export const FeedScreen: React.FC = () => {
           data={posts}
           keyExtractor={(item) => item.id}
           renderItem={renderPost}
-          ListHeaderComponent={renderHeader}
+          ListHeaderComponent={renderFeedTop}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
-              onRefresh={() => void loadData(mood, true)}
+              onRefresh={() => void loadData(folder, true)}
               tintColor={colors.textPrimary}
             />
           }
           ListEmptyComponent={
-            <View style={styles.emptyBox}>
-              <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
-                الخلاصة جاهزة لانطلاقتك
-              </Text>
-              <Text style={[styles.emptySub, { color: colors.textSecondary }]}>
-                انشر أول صورة أو خاطرة أو قصة 24 ساعة لتظهر فوراً في مجتمع إيجي غرام.
-              </Text>
-              <Pressable
-                onPress={() => navigation.navigate('Create', { initialMode: 'post' })}
-                style={[styles.emptyBtn, { backgroundColor: colors.textPrimary }]}
-              >
-                <Text style={[styles.emptyBtnText, { color: colors.bgSurface }]}>
-                  إنشاء أول منشور
+            folder === 'channels' || folder === 'nearby' ? undefined : (
+              <View style={styles.emptyBox}>
+                <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
+                  الخلاصة جاهزة لانطلاقتك
                 </Text>
-              </Pressable>
-            </View>
+                <Text style={[styles.emptySub, { color: colors.textSecondary }]}>
+                  انشر أول صورة 4:5 أو نقاش أو قصة 24 ساعة من الكاميرا الآن.
+                </Text>
+                <Pressable
+                  onPress={() => navigation.navigate('Create', { initialMode: 'post' })}
+                  style={[styles.emptyBtn, { backgroundColor: colors.textPrimary }]}
+                >
+                  <Text style={[styles.emptyBtnText, { color: colors.bgSurface }]}>
+                    إنشاء أول منشور
+                  </Text>
+                </Pressable>
+              </View>
+            )
           }
           style={{ backgroundColor: colors.bgPage }}
-          contentContainerStyle={{ paddingBottom: 110 }}
+          contentContainerStyle={{ paddingBottom: 112 }}
           showsVerticalScrollIndicator={false}
         />
       )}
@@ -643,8 +910,49 @@ export const FeedScreen: React.FC = () => {
         initialIndex={activeStoryIndex}
         onClose={() => setActiveStoryIndex(null)}
         onSeen={markStorySeen}
-        onStoryUpdated={() => void loadData(mood, true)}
+        onStoryUpdated={() => void loadData(folder, true)}
       />
+
+      {/* Quick 24h Note Composer Modal */}
+      <Modal
+        visible={noteModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setNoteModalOpen(false)}
+      >
+        <View style={styles.centerModalBackdrop}>
+          <View style={[styles.noteCard, { backgroundColor: colors.bgSurface }]}>
+            <Text style={[styles.commentTitle, { color: colors.textPrimary }]}>ملاحظتك لمدة 24 ساعة</Text>
+            <TextInput
+              value={noteDraft}
+              onChangeText={setNoteDraft}
+              maxLength={60}
+              placeholder="شارك فكرة سريعة تظهر فوق صورتك..."
+              placeholderTextColor={colors.textMuted}
+              style={[styles.commentInput, { backgroundColor: colors.bgElevated, color: colors.textPrimary }]}
+            />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Pressable
+                onPress={() => setNoteModalOpen(false)}
+                style={[styles.noteBtn, { backgroundColor: colors.bgElevated }]}
+              >
+                <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>إلغاء</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => void saveQuickNote()}
+                disabled={savingNote}
+                style={[styles.noteBtn, { backgroundColor: colors.textPrimary }]}
+              >
+                {savingNote ? (
+                  <ActivityIndicator size="small" color={colors.bgSurface} />
+                ) : (
+                  <Text style={{ color: colors.bgSurface, fontWeight: '700' }}>حفظ</Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* Comments Sheet Modal */}
       <Modal
@@ -689,10 +997,7 @@ export const FeedScreen: React.FC = () => {
                 onChangeText={setCommentDraft}
                 placeholder="أضف تعليقاً..."
                 placeholderTextColor={colors.textMuted}
-                style={[
-                  styles.commentInput,
-                  { backgroundColor: colors.bgElevated, color: colors.textPrimary },
-                ]}
+                style={[styles.commentInput, { backgroundColor: colors.bgElevated, color: colors.textPrimary }]}
               />
               <Pressable
                 onPress={() => void submitComment()}
@@ -716,7 +1021,7 @@ export const FeedScreen: React.FC = () => {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   topBar: {
-    height: 52,
+    height: 50,
     paddingHorizontal: 16,
     flexDirection: 'row',
     alignItems: 'center',
@@ -726,38 +1031,76 @@ const styles = StyleSheet.create({
   topActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-  },
-  starsPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-  },
-  starsText: {
-    fontSize: 12.5,
-    fontWeight: '700',
+    gap: 16,
   },
   topIconBtn: {
     padding: 2,
+    position: 'relative',
+  },
+  redDot: {
+    position: 'absolute',
+    top: 1,
+    end: 1,
+    width: 7.5,
+    height: 7.5,
+    borderRadius: 4,
+    backgroundColor: '#EF4444',
+  },
+  msgCountBadge: {
+    position: 'absolute',
+    top: -4,
+    start: -6,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#EF4444',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  msgCountText: { color: '#FFFFFF', fontSize: 9.5, fontWeight: '800' },
+  folderStrip: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    gap: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  folderPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 6.5,
+    borderRadius: 999,
+  },
+  folderLabel: {
+    fontSize: 12.5,
+    fontWeight: '700',
   },
   storiesTray: {
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingTop: 10,
+    paddingBottom: 12,
     gap: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   storyItem: {
     width: 68,
     alignItems: 'center',
+    position: 'relative',
   },
+  floatingNotePill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    marginBottom: -8,
+    zIndex: 4,
+    maxWidth: 74,
+  },
+  floatingNoteText: { fontSize: 9.5, fontWeight: '700' },
   storyAddCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    borderWidth: 1,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
@@ -766,23 +1109,18 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: -2,
     end: -2,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    width: 21,
+    height: 21,
+    borderRadius: 10.5,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  storyPlusText: {
-    color: '#FFFFFF',
-    fontWeight: '800',
-    fontSize: 13,
-    lineHeight: 15,
-  },
+  storyPlusText: { fontWeight: '800', fontSize: 13, lineHeight: 15 },
   storyRing: {
-    width: 66,
-    height: 66,
-    borderRadius: 33,
+    width: 62,
+    height: 62,
+    borderRadius: 31,
     padding: 2.5,
     alignItems: 'center',
     justifyContent: 'center',
@@ -790,275 +1128,172 @@ const styles = StyleSheet.create({
   storyInner: {
     width: '100%',
     height: '100%',
-    borderRadius: 31,
+    borderRadius: 29,
     padding: 2,
   },
-  storyAvatarImg: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 30,
+  storyAvatarImg: { width: '100%', height: '100%', borderRadius: 28 },
+  avatarInitial: { fontSize: 22, fontWeight: '800' },
+  storyName: { fontSize: 11, marginTop: 5, textAlign: 'center' },
+  nearbyCard: {
+    margin: 14,
+    padding: 16,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    gap: 10,
   },
-  avatarInitial: {
-    fontSize: 22,
-    fontWeight: '700',
-  },
-  storyName: {
-    fontSize: 11.5,
-    marginTop: 5,
-    fontWeight: '500',
-  },
-  moodBar: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+  nearbyHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  nearbyTitle: { fontSize: 14, fontWeight: '800' },
+  nearbyDesc: { fontSize: 12.5, lineHeight: 19 },
+  nearbyCta: { borderRadius: 12, paddingVertical: 11, alignItems: 'center' },
+  nearbyCtaText: { fontSize: 13.5, fontWeight: '800' },
+  channelCard: {
+    paddingHorizontal: 15,
+    paddingVertical: 13,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     gap: 8,
   },
-  moodChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 999,
-  },
-  moodLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
+  channelHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  channelAvatar: { width: 38, height: 38, borderRadius: 12 },
+  channelBody: { fontSize: 14, lineHeight: 20 },
   postCard: {
     borderBottomWidth: StyleSheet.hairlineWidth,
     paddingBottom: 12,
-    marginBottom: 6,
   },
   postHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 14,
-    paddingVertical: 11,
+    paddingVertical: 10,
     gap: 10,
   },
-  authorLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    flex: 1,
-  },
-  postAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-  },
-  authorNameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  authorName: {
-    fontSize: 14.5,
-    fontWeight: '700',
-  },
-  pageTag: {
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 6,
-  },
-  pageTagText: {
-    fontSize: 10.5,
-    fontWeight: '600',
-  },
-  postMeta: {
-    fontSize: 12,
-    marginTop: 2,
-  },
+  authorLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
+  postAvatar: { width: 36, height: 36, borderRadius: 18 },
+  authorNameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  authorName: { fontSize: 13.5, fontWeight: '800' },
+  postMeta: { fontSize: 11.5, marginTop: 1 },
+  softBadge: { paddingHorizontal: 8, paddingVertical: 2.5, borderRadius: 999 },
+  softBadgeText: { fontSize: 10.5, fontWeight: '700' },
   promoteChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 4,
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingVertical: 5,
     borderRadius: 999,
   },
-  promoteChipText: {
-    fontSize: 12,
-    fontWeight: '700',
+  promoteChipText: { fontSize: 11.5, fontWeight: '700' },
+  mediaScroll: { width: SCREEN_W },
+  carouselBadge: {
+    position: 'absolute',
+    top: 12,
+    end: 12,
+    backgroundColor: 'rgba(0,0,0,0.62)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
   },
-  postBody: {
-    paddingHorizontal: 14,
-    paddingBottom: 10,
-    fontSize: 15,
-    lineHeight: 22,
-  },
-  mediaScroll: {
-    marginBottom: 4,
-  },
+  carouselBadgeText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
   pollBox: {
     marginHorizontal: 14,
-    marginTop: 4,
-    marginBottom: 8,
-    padding: 12,
+    marginVertical: 8,
+    padding: 13,
     borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
     gap: 8,
   },
-  pollQ: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
+  pollQ: { fontSize: 14.5, fontWeight: '700' },
   pollOpt: {
     borderRadius: 10,
     borderWidth: 1,
     paddingHorizontal: 12,
     paddingVertical: 10,
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
+    alignItems: 'center',
     overflow: 'hidden',
+    position: 'relative',
   },
-  pollFill: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    start: 0,
-  },
-  pollOptText: {
-    fontSize: 13.5,
-    fontWeight: '600',
-    zIndex: 1,
-  },
-  pollPct: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    zIndex: 1,
-  },
+  pollFill: { position: 'absolute', top: 0, bottom: 0, start: 0 },
+  pollOptText: { fontSize: 13.5, fontWeight: '600', zIndex: 1 },
+  pollPct: { fontSize: 12.5, fontWeight: '700', zIndex: 1 },
   actionsBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 14,
-    paddingTop: 8,
+    paddingTop: 10,
+    paddingBottom: 6,
   },
-  actionsLeft: {
+  actionsLeft: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  actionBtn: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  actionCount: { fontSize: 12.5, fontWeight: '700' },
+  giftPillBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
-  },
-  actionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  actionCount: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  skeletonWrap: {
-    flex: 1,
-    padding: 14,
-    gap: 14,
-  },
-  skeletonCard: {
-    borderRadius: 16,
-    padding: 14,
-    gap: 12,
-  },
-  skelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  skelCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-  },
-  skelLine: {
-    height: 12,
-    borderRadius: 6,
-  },
-  skelMedia: {
-    height: 220,
-    borderRadius: 12,
-  },
-  emptyBox: {
-    paddingHorizontal: 28,
-    paddingVertical: 56,
-    alignItems: 'center',
-  },
-  emptyTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-  },
-  emptySub: {
-    fontSize: 13.5,
-    textAlign: 'center',
-    lineHeight: 20,
-    marginTop: 8,
-  },
-  emptyBtn: {
-    marginTop: 18,
-    paddingHorizontal: 22,
-    paddingVertical: 12,
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 4.5,
     borderRadius: 999,
   },
-  emptyBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'flex-end',
-  },
-  commentSheet: {
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    padding: 16,
-    paddingBottom: 28,
-  },
-  commentHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  commentTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  commentRow: {
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  commentAuthor: {
-    fontSize: 13.5,
-    fontWeight: '700',
-  },
-  commentBody: {
-    fontSize: 14,
-    marginTop: 3,
+  giftPillText: { fontSize: 11.5, fontWeight: '800' },
+  postCaption: {
+    paddingHorizontal: 14,
+    fontSize: 13.8,
     lineHeight: 20,
   },
-  noComments: {
-    textAlign: 'center',
-    paddingVertical: 28,
-    fontSize: 13.5,
+  threadCard: {
+    flexDirection: 'row',
+    gap: 11,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  threadRail: { alignItems: 'center', width: 38 },
+  threadLine: { width: 2, flex: 1, minHeight: 22, marginVertical: 5, borderRadius: 1 },
+  threadMiniDot: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  threadMain: { flex: 1, gap: 6 },
+  threadHeadRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  threadBody: { fontSize: 14.5, lineHeight: 21.5 },
+  threadActions: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingTop: 2 },
+  threadReplyPreview: { paddingTop: 2 },
+  threadReplyText: { fontSize: 12.5, lineHeight: 18 },
+  skeletonWrap: { flex: 1, paddingTop: 8, gap: 12 },
+  skeletonCard: { padding: 14, gap: 12 },
+  skelRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  skelCircle: { width: 40, height: 40, borderRadius: 20 },
+  skelLine: { height: 11, borderRadius: 6 },
+  skelMedia: { height: 260, borderRadius: 14 },
+  emptyBox: { padding: 40, alignItems: 'center', gap: 8 },
+  emptyTitle: { fontSize: 17, fontWeight: '800' },
+  emptySub: { fontSize: 13.5, textAlign: 'center', lineHeight: 20 },
+  emptyBtn: { marginTop: 8, paddingHorizontal: 22, paddingVertical: 11, borderRadius: 999 },
+  emptyBtnText: { fontSize: 13.5, fontWeight: '800' },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.48)', justifyContent: 'flex-end' },
+  centerModalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 24 },
+  noteCard: { borderRadius: 20, padding: 18, gap: 12 },
+  noteBtn: { flex: 1, borderRadius: 12, paddingVertical: 11, alignItems: 'center' },
+  commentSheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 18, paddingBottom: 32, gap: 10 },
+  commentHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  commentTitle: { fontSize: 16, fontWeight: '800' },
+  commentRow: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, gap: 3 },
+  commentAuthor: { fontSize: 13, fontWeight: '700' },
+  commentBody: { fontSize: 14, lineHeight: 19 },
+  noComments: { textAlign: 'center', paddingVertical: 28, fontSize: 13.5 },
   commentInputBar: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingTop: 12,
+    paddingTop: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  commentInput: {
-    flex: 1,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    fontSize: 14,
-  },
-  commentSendBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  commentInput: { flex: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, fontSize: 14 },
+  commentSendBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
 });

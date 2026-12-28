@@ -420,3 +420,41 @@ export const EyeSmallIcon: React.FC<IconProps> = ({ size = 14, color = '#FFFFFF'
     <Circle cx="12" cy="12" r="2.6" fill={color} />
   </Svg>
 );
+
+export const FaceIdIcon: React.FC<IconProps> = ({ size = 32, color = '#0A0A0A' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"
+      stroke={color}
+      strokeWidth={1.8}
+      strokeLinecap="round"
+    />
+    <Path
+      d="M9 10v1.2M15 10v1.2M12 9.8v3.6h-1M9 15.6c.8.9 1.9 1.3 3 1.3s2.2-.4 3-1.3"
+      stroke={color}
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
+
+export const ChevronDownIcon: React.FC<IconProps> = ({ size = 14, color = '#FFFFFF' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path d="M6 9l6 6 6-6" stroke={color} strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round" />
+  </Svg>
+);
+
+export const MusicNoteIcon: React.FC<IconProps> = ({ size = 14, color = '#FFFFFF' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path d="M9 18V5l12-2v13" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    <Circle cx="6" cy="18" r="3" stroke={color} strokeWidth={2} />
+    <Circle cx="18" cy="16" r="3" stroke={color} strokeWidth={2} />
+  </Svg>
+);
+
+export const PlaySmallIcon: React.FC<IconProps> = ({ size = 11, color = '#FFFFFF' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
+    <Path d="M8 5v14l11-7-11-7Z" />
+  </Svg>
+);

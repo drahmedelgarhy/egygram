@@ -151,7 +151,7 @@ export const MessagesScreen: React.FC = () => {
   };
 
   return (
-    <SafeAreaView edges={['top']} style={[styles.safe, { backgroundColor: colors.bgSurface }]}>
+    <SafeAreaView edges={['bottom']} style={[styles.safe, { backgroundColor: colors.bgSurface }]}>
       <View style={[styles.header, { borderBottomColor: colors.borderSubtle }]}>
         <Text style={[styles.title, { color: colors.textPrimary }]}>الرسائل والقنوات</Text>
         <Pressable

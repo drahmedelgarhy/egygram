@@ -130,7 +130,7 @@ export const SettingsScreen: React.FC = () => {
           />
           <RowItem
             icon={<VaultIcon size={19} color={colors.textPrimary} />}
-            label="خزنة الذكريات والصور السرية (Face ID)"
+            label="الذكريات وخزنة «أنا فقط» (Only Me · Face ID)"
             onPress={() => navigation.navigate('Vault')}
             last
           />

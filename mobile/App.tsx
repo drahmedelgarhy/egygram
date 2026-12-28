@@ -1,5 +1,13 @@
 import React from 'react';
-import { ActivityIndicator, I18nManager, Platform, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  I18nManager,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -7,16 +15,20 @@ import {
   DefaultTheme,
   NavigationContainer,
 } from '@react-navigation/native';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import {
+  createBottomTabNavigator,
+  type BottomTabBarProps,
+} from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { BlurView } from 'expo-blur';
+import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
+import * as Haptics from 'expo-haptics';
 import {
   CameraIcon,
   HomeIcon,
-  MessagesIcon,
+  LockIcon,
   ReelsIcon,
-  SearchIcon,
   UserIcon,
 } from './src/components/Icons';
 import { GiftBurstOverlay, GiftModal } from './src/components/GiftModal';
@@ -51,136 +63,186 @@ if (!I18nManager.isRTL) {
 const Tab = createBottomTabNavigator<RootTabParamList>();
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
-const MainTabs: React.FC = () => {
-  const { colors, themeMode } = useApp();
+/**
+ * Exact Egygram v11 iOS 26 Floating Liquid-Glass 5-Icon Pill Dock:
+ * [ Home | Reels | Camera Pill | Only Me Lock | Profile Avatar ]
+ * - Automatically hides on fullscreen CameraTab
+ * - Automatically adapts to dark glass on ReelsTab (True OLED 9:16) or Dark Mode
+ * - Floats safely above iPhone Face ID Home Indicator via useSafeAreaInsets()
+ */
+const LiquidGlassDock: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
+  const { themeMode, activeIdentity } = useApp();
   const insets = useSafeAreaInsets();
-  const bottomOffset = Math.max(insets.bottom, 12);
+  const currentRoute = state.routes[state.index]?.name;
+
+  // Hide dock completely on fullscreen Camera Studio (Snapchat Zero-Chrome 1:1)
+  if (currentRoute === 'CameraTab') {
+    return null;
+  }
+
+  const forceDarkGlass = currentRoute === 'ReelsTab' || themeMode === 'dark';
+  const bottomOffset = Math.max(insets.bottom, 12) + 4;
+  const iconColor = forceDarkGlass ? '#FFFFFF' : '#0A0A0A';
+  const activePillBg = forceDarkGlass
+    ? 'rgba(255,255,255,0.16)'
+    : 'rgba(0,0,0,0.08)';
+  const dockBorder = forceDarkGlass
+    ? 'rgba(255,255,255,0.16)'
+    : 'rgba(0,0,0,0.09)';
+
+  const onPressTab = (routeName: string, routeKey: string, isFocused: boolean) => {
+    void Haptics.selectionAsync();
+    const event = navigation.emit({
+      type: 'tabPress',
+      target: routeKey,
+      canPreventDefault: true,
+    });
+    if (!isFocused && !event.defaultPrevented) {
+      navigation.navigate(routeName as never);
+    }
+  };
 
   return (
-    <Tab.Navigator
-      screenOptions={{
-        headerShown: false,
-        tabBarShowLabel: false,
-        tabBarActiveTintColor: colors.textPrimary,
-        tabBarInactiveTintColor: colors.textMuted,
-        // Floating iOS 26 Liquid Glass Pill Tab Bar — NEVER collides with Home Indicator!
-        tabBarStyle: {
-          position: 'absolute',
-          left: 16,
-          right: 16,
-          bottom: bottomOffset,
-          height: 60,
-          borderRadius: 30,
-          borderTopWidth: 0,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor:
-            themeMode === 'dark' ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.08)',
-          backgroundColor:
-            Platform.OS === 'ios'
-              ? 'transparent'
-              : themeMode === 'dark'
-                ? 'rgba(18,18,18,0.94)'
-                : 'rgba(255,255,255,0.95)',
-          elevation: 12,
-          shadowColor: '#000000',
-          shadowOffset: { width: 0, height: 8 },
-          shadowOpacity: themeMode === 'dark' ? 0.4 : 0.12,
-          shadowRadius: 18,
-          overflow: 'hidden',
-          paddingBottom: 0,
-        },
-        tabBarItemStyle: {
-          height: 60,
-          justifyContent: 'center',
-          alignItems: 'center',
-        },
-        tabBarBackground: () =>
-          Platform.OS === 'ios' ? (
-            <BlurView
-              tint={themeMode === 'dark' ? 'dark' : 'light'}
-              intensity={85}
-              style={[
-                StyleSheet.absoluteFill,
-                {
-                  backgroundColor:
-                    themeMode === 'dark'
-                      ? 'rgba(18,18,18,0.68)'
-                      : 'rgba(255,255,255,0.74)',
-                },
-              ]}
-            />
-          ) : null,
-      }}
+    <View
+      pointerEvents="box-none"
+      style={[styles.dockWrapper, { bottom: bottomOffset }]}
     >
-      <Tab.Screen
-        name="FeedTab"
-        component={FeedScreen}
-        options={{
-          tabBarAccessibilityLabel: 'الرئيسية',
-          tabBarIcon: ({ color, focused }) => (
-            <HomeIcon size={24} color={color} active={focused} />
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="ReelsTab"
-        component={ReelsScreen}
-        options={{
-          tabBarAccessibilityLabel: 'ريلز',
-          tabBarIcon: ({ color, focused }) => (
-            <ReelsIcon size={24} color={color} active={focused} />
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="CameraTab"
-        component={CameraStudioScreen}
-        options={{
-          tabBarAccessibilityLabel: 'الكاميرا والفلاتر',
-          tabBarIcon: ({ focused }) => (
-            <View
+      <View
+        style={[
+          styles.dockPill,
+          {
+            borderColor: dockBorder,
+            shadowOpacity: forceDarkGlass ? 0.42 : 0.14,
+            backgroundColor:
+              Platform.OS === 'ios'
+                ? 'transparent'
+                : forceDarkGlass
+                  ? 'rgba(18,18,20,0.92)'
+                  : 'rgba(255,255,255,0.94)',
+          },
+        ]}
+      >
+        {Platform.OS === 'ios' ? (
+          <BlurView
+            tint={forceDarkGlass ? 'dark' : 'light'}
+            intensity={82}
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                backgroundColor: forceDarkGlass
+                  ? 'rgba(16,16,18,0.68)'
+                  : 'rgba(255,255,255,0.76)',
+              },
+            ]}
+          />
+        ) : null}
+
+        {state.routes.map((route, idx) => {
+          const focused = state.index === idx;
+
+          if (route.name === 'CameraTab') {
+            return (
+              <Pressable
+                key={route.key}
+                accessibilityLabel="الكاميرا والاستوديو"
+                onPress={() => onPressTab(route.name, route.key, focused)}
+                style={styles.dockItem}
+              >
+                <View
+                  style={[
+                    styles.cameraCircle,
+                    {
+                      backgroundColor: forceDarkGlass ? '#FFFFFF' : '#0A0A0A',
+                    },
+                  ]}
+                >
+                  <CameraIcon
+                    size={19}
+                    color={forceDarkGlass ? '#0A0A0A' : '#FFFFFF'}
+                  />
+                </View>
+              </Pressable>
+            );
+          }
+
+          return (
+            <Pressable
+              key={route.key}
+              accessibilityLabel={route.name}
+              onPress={() => onPressTab(route.name, route.key, focused)}
               style={[
-                styles.cameraTabCircle,
-                {
-                  backgroundColor: focused ? colors.accentBlue : colors.textPrimary,
-                },
+                styles.dockItem,
+                focused && { backgroundColor: activePillBg },
               ]}
             >
-              <CameraIcon size={21} color={focused ? '#FFFFFF' : colors.bgSurface} />
-            </View>
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="MessagesTab"
-        component={MessagesScreen}
-        options={{
-          tabBarAccessibilityLabel: 'الرسائل',
-          tabBarIcon: ({ color, focused }) => (
-            <MessagesIcon size={24} color={color} active={focused} />
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="ExploreTab"
-        component={ExploreScreen}
-        options={{
-          tabBarAccessibilityLabel: 'استكشاف وقريبون',
-          tabBarIcon: ({ color, focused }) => (
-            <SearchIcon size={24} color={color} active={focused} />
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="ProfileTab"
-        component={ProfileScreen}
-        options={{
-          tabBarAccessibilityLabel: 'حسابي',
-          tabBarIcon: ({ color, focused }) => (
-            <UserIcon size={24} color={color} active={focused} />
-          ),
-        }}
-      />
+              {route.name === 'FeedTab' ? (
+                <HomeIcon size={23} color={iconColor} active={focused} />
+              ) : route.name === 'ReelsTab' ? (
+                <ReelsIcon size={22} color={iconColor} active={focused} />
+              ) : route.name === 'VaultTab' ? (
+                <LockIcon size={21} color={iconColor} />
+              ) : activeIdentity?.avatarUrl ? (
+                <View
+                  style={[
+                    styles.dockAvatarRing,
+                    { borderColor: iconColor },
+                  ]}
+                >
+                  <Image
+                    source={{ uri: activeIdentity.avatarUrl }}
+                    style={styles.dockAvatarImg}
+                    contentFit="cover"
+                  />
+                </View>
+              ) : (
+                <View
+                  style={[
+                    styles.dockAvatarRing,
+                    styles.dockAvatarFallback,
+                    {
+                      borderColor: iconColor,
+                      backgroundColor: forceDarkGlass
+                        ? 'rgba(255,255,255,0.16)'
+                        : 'rgba(0,0,0,0.08)',
+                    },
+                  ]}
+                >
+                  {activeIdentity?.name ? (
+                    <Text
+                      style={{
+                        color: iconColor,
+                        fontSize: 12,
+                        fontWeight: '800',
+                      }}
+                    >
+                      {activeIdentity.name.slice(0, 1)}
+                    </Text>
+                  ) : (
+                    <UserIcon size={17} color={iconColor} active={focused} />
+                  )}
+                </View>
+              )}
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+};
+
+const MainTabs: React.FC = () => {
+  return (
+    <Tab.Navigator
+      tabBar={(props) => <LiquidGlassDock {...props} />}
+      screenOptions={{
+        headerShown: false,
+      }}
+    >
+      <Tab.Screen name="FeedTab" component={FeedScreen} />
+      <Tab.Screen name="ReelsTab" component={ReelsScreen} />
+      <Tab.Screen name="CameraTab" component={CameraStudioScreen} />
+      <Tab.Screen name="VaultTab" component={VaultScreen} />
+      <Tab.Screen name="ProfileTab" component={ProfileScreen} />
     </Tab.Navigator>
   );
 };
@@ -242,6 +304,16 @@ const RootNavigator: React.FC = () => {
               options={{ headerShown: false }}
             />
             <Stack.Screen
+              name="Explore"
+              component={ExploreScreen}
+              options={{ title: 'استكشاف وقريبون منك' }}
+            />
+            <Stack.Screen
+              name="Messages"
+              component={MessagesScreen}
+              options={{ title: 'الرسائل والقنوات' }}
+            />
+            <Stack.Screen
               name="Create"
               component={CreateScreen}
               options={{ title: 'إنشاء محتوى جديد', presentation: 'modal' }}
@@ -254,7 +326,7 @@ const RootNavigator: React.FC = () => {
             <Stack.Screen
               name="Vault"
               component={VaultScreen}
-              options={{ title: 'خزنة الذكريات (Memories)' }}
+              options={{ headerShown: false }}
             />
             <Stack.Screen
               name="EditProfile"
@@ -264,7 +336,7 @@ const RootNavigator: React.FC = () => {
             <Stack.Screen
               name="ProDashboard"
               component={ProDashboardScreen}
-              options={{ title: 'لوحة التحكم الاحترافية' }}
+              options={{ title: 'لوحة المحترفين' }}
             />
             <Stack.Screen
               name="SavedArchive"
@@ -326,10 +398,52 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  cameraTabCircle: {
-    width: 42,
+  dockWrapper: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    zIndex: 40,
+  },
+  dockPill: {
+    height: 58,
+    borderRadius: 29,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    paddingHorizontal: 8,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowRadius: 24,
+    elevation: 14,
+  },
+  dockItem: {
+    width: 52,
     height: 42,
     borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cameraCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dockAvatarRing: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 1.8,
+    overflow: 'hidden',
+  },
+  dockAvatarImg: {
+    width: '100%',
+    height: '100%',
+  },
+  dockAvatarFallback: {
     alignItems: 'center',
     justifyContent: 'center',
   },

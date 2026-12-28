@@ -1222,7 +1222,7 @@ export async function createHighlightNative(params: {
   return {};
 }
 
-// === Snapchat Memories & Private "My Eyes Only" Vault ===
+// === Memories & Private "Only Me" (أنا فقط) Vault ===
 
 export async function saveToVaultNative(params: {
   userId: string;

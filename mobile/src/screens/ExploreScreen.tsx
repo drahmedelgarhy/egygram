@@ -40,11 +40,15 @@ function formatDistanceBucket(m: number): string {
   return '~1 كم';
 }
 
-export const ExploreScreen: React.FC = () => {
+export const ExploreScreen: React.FC<{
+  route?: { params?: { initialTab?: 'people' | 'nearby' | 'hashtags' } };
+}> = ({ route }) => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { colors, userId, showToast } = useApp();
 
-  const [tab, setTab] = useState<TabMode>('discover');
+  const [tab, setTab] = useState<TabMode>(
+    route?.params?.initialTab === 'nearby' ? 'nearby' : 'discover'
+  );
   const [query, setQuery] = useState('');
   const [people, setPeople] = useState<MobileDiscoverPerson[]>([]);
   const [loading, setLoading] = useState(true);
@@ -199,7 +203,7 @@ export const ExploreScreen: React.FC = () => {
   };
 
   return (
-    <SafeAreaView edges={['top']} style={[styles.safe, { backgroundColor: colors.bgSurface }]}>
+    <SafeAreaView edges={['bottom']} style={[styles.safe, { backgroundColor: colors.bgSurface }]}>
       <View style={[styles.header, { borderBottomColor: colors.borderSubtle }]}>
         <Text style={[styles.title, { color: colors.textPrimary }]}>استكشاف وقريبون</Text>
         <View style={[styles.tabs, { backgroundColor: colors.bgElevated }]}>

@@ -3,28 +3,30 @@ import {
   ActivityIndicator,
   Alert,
   Dimensions,
-  FlatList,
   Modal,
   Pressable,
+  RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
 import * as Haptics from 'expo-haptics';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import {
-  CameraIcon,
   CloseIcon,
+  FaceIdIcon,
   LockIcon,
   PlusSquareIcon,
-  ShieldIcon,
   StarIcon,
 } from '../components/Icons';
 import { useApp } from '../context/AppContext';
@@ -38,9 +40,8 @@ import {
 } from '../services/egygramApi';
 import type { RootStackParamList } from '../navigation/types';
 
-type Props = NativeStackScreenProps<RootStackParamList, 'Vault'>;
 const { width: SCREEN_W } = Dimensions.get('window');
-const CELL = Math.floor((SCREEN_W - 6) / 3);
+const GRID_CELL = Math.floor((SCREEN_W - 44) / 3);
 const VAULT_PIN_KEY = 'egygram_vault_pin_v1';
 
 const VaultVideoPlayer: React.FC<{ uri: string }> = ({ uri }) => {
@@ -51,14 +52,24 @@ const VaultVideoPlayer: React.FC<{ uri: string }> = ({ uri }) => {
   return <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls />;
 };
 
-export const VaultScreen: React.FC<Props> = ({ navigation }) => {
+export const VaultScreen: React.FC<{
+  route?: { params?: { initialTab?: 'memories' | 'onlyme' } };
+}> = ({ route }) => {
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { colors, userId, showToast } = useApp();
-  const [tab, setTab] = useState<'memories' | 'secret'>('memories');
-  const [secretUnlocked, setSecretUnlocked] = useState(false);
+
+  const [tab, setTab] = useState<'memories' | 'onlyme'>(
+    route?.params?.initialTab || 'onlyme'
+  );
+  const [onlyMeUnlocked, setOnlyMeUnlocked] = useState(false);
+  const [showPinForm, setShowPinForm] = useState(false);
   const [savedPin, setSavedPin] = useState<string | null>(null);
   const [pinInput, setPinInput] = useState('');
-  const [memories, setMemories] = useState<MobileVaultMemory[]>([]);
+
+  const [publicMemories, setPublicMemories] = useState<MobileVaultMemory[]>([]);
+  const [onlyMeItems, setOnlyMeItems] = useState<MobileVaultMemory[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [selected, setSelected] = useState<MobileVaultMemory | null>(null);
 
@@ -66,51 +77,55 @@ export const VaultScreen: React.FC<Props> = ({ navigation }) => {
     void SecureStore.getItemAsync(VAULT_PIN_KEY).then(setSavedPin).catch(() => {});
   }, []);
 
-  const loadMemories = useCallback(
-    async (isSecret: boolean) => {
+  const loadData = useCallback(
+    async (isRefresh = false) => {
       if (!userId) return;
-      setLoading(true);
+      if (isRefresh) setRefreshing(true);
+      else setLoading(true);
       try {
-        const list = await fetchVaultMemoriesNative(userId, isSecret);
-        setMemories(list);
+        const [memList, secList] = await Promise.all([
+          fetchVaultMemoriesNative(userId, false),
+          onlyMeUnlocked ? fetchVaultMemoriesNative(userId, true) : Promise.resolve([]),
+        ]);
+        setPublicMemories(memList);
+        if (onlyMeUnlocked) setOnlyMeItems(secList);
       } finally {
         setLoading(false);
+        setRefreshing(false);
       }
     },
-    [userId]
+    [userId, onlyMeUnlocked]
   );
 
   useEffect(() => {
-    if (tab === 'memories') {
-      void loadMemories(false);
-    } else if (secretUnlocked) {
-      void loadMemories(true);
-    }
-  }, [tab, secretUnlocked, loadMemories]);
+    void loadData(false);
+  }, [loadData]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadData(false);
+    }, [loadData])
+  );
 
   const tryBiometricUnlock = async () => {
     const hasHw = await LocalAuthentication.hasHardwareAsync();
     const enrolled = await LocalAuthentication.isEnrolledAsync();
     if (hasHw && enrolled) {
       const res = await LocalAuthentication.authenticateAsync({
-        promptMessage: 'افتح خزنة إيجي غرام السرية (لعيوني فقط)',
+        promptMessage: 'فتح خزنة «أنا فقط / Only Me»',
         cancelLabel: 'استخدام الرمز السري',
         fallbackLabel: 'رمز الجهاز',
       });
       if (res.success) {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        setSecretUnlocked(true);
+        setOnlyMeUnlocked(true);
+        setShowPinForm(false);
+        showToast('تم فتح خزنة «أنا فقط / Only Me»');
         return;
       }
     }
-    showToast('أدخل الرمز السري المكون من 4 أرقام لفتح الخزنة.');
-  };
-
-  const onSwitchToSecret = async () => {
-    setTab('secret');
-    if (!secretUnlocked) {
-      await tryBiometricUnlock();
-    }
+    setShowPinForm(true);
+    showToast('أدخل الرمز السري المكون من 4 أرقام لفتح «أنا فقط».');
   };
 
   const submitPin = async () => {
@@ -121,14 +136,16 @@ export const VaultScreen: React.FC<Props> = ({ navigation }) => {
     if (!savedPin) {
       await SecureStore.setItemAsync(VAULT_PIN_KEY, pinInput.trim());
       setSavedPin(pinInput.trim());
-      setSecretUnlocked(true);
+      setOnlyMeUnlocked(true);
+      setShowPinForm(false);
       setPinInput('');
-      showToast('تم تفعيل رمز الخزنة السرية بنجاح!');
+      showToast('تم تفعيل رمز خزنة «أنا فقط» بنجاح!');
       return;
     }
     if (pinInput.trim() === savedPin) {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setSecretUnlocked(true);
+      setOnlyMeUnlocked(true);
+      setShowPinForm(false);
       setPinInput('');
     } else {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -136,7 +153,7 @@ export const VaultScreen: React.FC<Props> = ({ navigation }) => {
     }
   };
 
-  const importFromLibrary = async () => {
+  const importFromLibrary = async (targetOnlyMe: boolean) => {
     if (!userId || uploading) return;
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
@@ -157,13 +174,13 @@ export const VaultScreen: React.FC<Props> = ({ navigation }) => {
         uri: asset.uri,
         mimeType: asset.mimeType || (isVid ? 'video/mp4' : 'image/jpeg'),
         mediaType: isVid ? 'video' : 'photo',
-        isSecret: tab === 'secret',
+        isSecret: targetOnlyMe,
       });
       if (saveRes.error) {
         showToast(saveRes.error);
       } else {
-        showToast(tab === 'secret' ? 'تم الحفظ في الخزنة السرية!' : 'تمت الإضافة إلى الذكريات!');
-        await loadMemories(tab === 'secret');
+        showToast(targetOnlyMe ? 'تم الحفظ في «أنا فقط / Only Me»!' : 'تمت الإضافة إلى الذكريات!');
+        await loadData(false);
       }
     } finally {
       setUploading(false);
@@ -173,20 +190,21 @@ export const VaultScreen: React.FC<Props> = ({ navigation }) => {
   const onMoveVault = async (item: MobileVaultMemory) => {
     const nextSecret = !item.isSecret;
     await toggleVaultSecretNative(item.id, nextSecret);
-    showToast(nextSecret ? 'نُقلت إلى الخزنة السرية (لعيوني فقط)' : 'نُقلت إلى الذكريات العامة');
+    showToast(nextSecret ? 'نُقلت إلى خزنة «أنا فقط / Only Me»' : 'نُقلت إلى الذكريات');
     setSelected(null);
-    await loadMemories(tab === 'secret');
+    await loadData(false);
   };
 
   const onToggleFav = async (item: MobileVaultMemory) => {
     const nextFav = !item.isFavorite;
     await toggleVaultFavoriteNative(item.id, nextFav);
-    setMemories((prev) => prev.map((m) => (m.id === item.id ? { ...m, isFavorite: nextFav } : m)));
+    setPublicMemories((prev) => prev.map((m) => (m.id === item.id ? { ...m, isFavorite: nextFav } : m)));
+    setOnlyMeItems((prev) => prev.map((m) => (m.id === item.id ? { ...m, isFavorite: nextFav } : m)));
     setSelected((prev) => (prev ? { ...prev, isFavorite: nextFav } : null));
   };
 
   const onDeleteItem = (item: MobileVaultMemory) => {
-    Alert.alert('حذف من الخزنة', 'هل تريد حذف هذا الملف نهائياً من خزنتك السحابية؟', [
+    Alert.alert('حذف نهائي', 'هل تريد حذف هذا الملف نهائياً من السحابة؟', [
       { text: 'إلغاء', style: 'cancel' },
       {
         text: 'حذف نهائي',
@@ -194,153 +212,338 @@ export const VaultScreen: React.FC<Props> = ({ navigation }) => {
         onPress: async () => {
           await deleteVaultMemoryNative(item.id, item.storagePath);
           setSelected(null);
-          showToast('تم الحذف من الخزنة');
-          await loadMemories(tab === 'secret');
+          showToast('تم الحذف بنجاح');
+          await loadData(false);
         },
       },
     ]);
   };
 
-  return (
-    <SafeAreaView edges={['bottom']} style={[styles.safe, { backgroundColor: colors.bgPage }]}>
-      {/* Snapchat Memories / My Eyes Only Tabs */}
-      <View style={[styles.topHeader, { backgroundColor: colors.bgSurface, borderBottomColor: colors.borderSubtle }]}>
-        <View style={[styles.segment, { backgroundColor: colors.bgElevated }]}>
-          <Pressable
-            onPress={() => setTab('memories')}
-            style={[styles.segBtn, tab === 'memories' && { backgroundColor: colors.bgSurface }]}
-          >
-            <Text style={[styles.segText, { color: tab === 'memories' ? colors.textPrimary : colors.textSecondary }]}>
-              الذكريات (Memories)
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => void onSwitchToSecret()}
-            style={[styles.segBtn, tab === 'secret' && { backgroundColor: colors.bgSurface }]}
-          >
-            <LockIcon size={13} color={tab === 'secret' ? colors.accentGold : colors.textSecondary} />
-            <Text style={[styles.segText, { color: tab === 'secret' ? colors.textPrimary : colors.textSecondary }]}>
-              لعيوني فقط
-            </Text>
-          </Pressable>
-        </View>
+  const heroMemory = publicMemories[0];
 
-        <View style={styles.actionsBar}>
-          <Pressable
-            onPress={() => navigation.navigate('CameraStudio', { initialTarget: 'vault' })}
-            style={[styles.topActionBtn, { backgroundColor: colors.textPrimary }]}
-          >
-            <CameraIcon size={17} color={colors.bgSurface} />
-            <Text style={{ color: colors.bgSurface, fontWeight: '700', fontSize: 13 }}>
-              تصوير بفلاتر
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => void importFromLibrary()}
-            disabled={uploading}
-            style={[styles.topActionBtn, { backgroundColor: colors.bgElevated }]}
-          >
-            {uploading ? (
-              <ActivityIndicator size="small" color={colors.textPrimary} />
-            ) : (
-              <>
-                <PlusSquareIcon size={17} color={colors.textPrimary} />
-                <Text style={{ color: colors.textPrimary, fontWeight: '700', fontSize: 13 }}>
-                  استيراد صورة/فيديو
-                </Text>
-              </>
-            )}
-          </Pressable>
-        </View>
+  const renderMemoriesBlock = (compactPreview: boolean) => (
+    <View style={styles.sectionBlock}>
+      <View style={styles.sectionHead}>
+        <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+          {compactPreview ? 'ذكرياتك الأخيرة (Memories)' : 'كل الذكريات المحفوظة'}
+        </Text>
+        <Pressable
+          onPress={() => void importFromLibrary(false)}
+          disabled={uploading}
+          style={styles.inlineActionBtn}
+        >
+          {uploading ? (
+            <ActivityIndicator size="small" color={colors.textPrimary} />
+          ) : (
+            <>
+              <PlusSquareIcon size={15} color={colors.textSecondary} />
+              <Text style={[styles.sectionMeta, { color: colors.textSecondary }]}>استيراد</Text>
+            </>
+          )}
+        </Pressable>
       </View>
 
-      {/* Locked My Eyes Only Gate */}
-      {tab === 'secret' && !secretUnlocked ? (
-        <View style={styles.lockGate}>
-          <View style={[styles.lockCircle, { backgroundColor: colors.accentGoldSoft }]}>
-            <LockIcon size={30} color={colors.accentGold} />
-          </View>
-          <Text style={[styles.lockTitle, { color: colors.textPrimary }]}>
-            الخزنة السرية (My Eyes Only)
-          </Text>
-          <Text style={[styles.lockSub, { color: colors.textSecondary }]}>
-            {savedPin
-              ? 'افتح خزنتك بـ Face ID أو أدخل الرمز السري الخاص بك.'
-              : 'أنشئ رمزاً سرياً (4 أرقام) لحماية صورك وفيديوهاتك الخاصة مع Face ID.'}
-          </Text>
-          <TextInput
-            value={pinInput}
-            onChangeText={setPinInput}
-            keyboardType="number-pad"
-            secureTextEntry
-            maxLength={6}
-            placeholder="••••"
-            placeholderTextColor={colors.textMuted}
-            style={[styles.pinInput, { backgroundColor: colors.bgSurface, color: colors.textPrimary, borderColor: colors.borderHairline }]}
-          />
+      {heroMemory ? (
+        <>
+          {/* Flashback Hero Card (EXACT 1:1 with Screen #5!) */}
           <Pressable
-            onPress={() => void submitPin()}
-            style={[styles.unlockBtn, { backgroundColor: colors.textPrimary }]}
+            onPress={() => setSelected(heroMemory)}
+            style={styles.heroMemoryCard}
           >
-            <Text style={{ color: colors.bgSurface, fontWeight: '800', fontSize: 14.5 }}>
-              {savedPin ? 'فتح بالرمز السري' : 'حفظ الرمز وفتح الخزنة'}
-            </Text>
+            <Image source={{ uri: heroMemory.signedUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+            <LinearGradient
+              colors={['transparent', 'rgba(0,0,0,0.78)']}
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={styles.heroMemoryText}>
+              <Text style={styles.heroMemorySub}>ذكرياتك الخاصة · {heroMemory.createdAt}</Text>
+              <Text style={styles.heroMemoryTitle} numberOfLines={1}>
+                {heroMemory.caption || 'أحدث لحظة محفوظة على السحابة'}
+              </Text>
+            </View>
           </Pressable>
-          <Pressable onPress={() => void tryBiometricUnlock()} style={{ paddingVertical: 10 }}>
-            <Text style={{ color: colors.accentBlue, fontWeight: '700', fontSize: 14 }}>
-              استخدام Face ID / Touch ID
-            </Text>
-          </Pressable>
-        </View>
-      ) : loading ? (
-        <ActivityIndicator style={{ marginTop: 48 }} color={colors.textPrimary} />
+
+          {/* 3-Column Rounded Grid */}
+          <View style={styles.tileGrid}>
+            {(compactPreview ? publicMemories.slice(0, 6) : publicMemories).map((item) => (
+              <Pressable
+                key={item.id}
+                onPress={() => setSelected(item)}
+                style={[styles.tile, { width: GRID_CELL, height: Math.round(GRID_CELL * 1.15), backgroundColor: colors.bgElevated }]}
+              >
+                {item.signedUrl ? (
+                  <Image source={{ uri: item.signedUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                ) : null}
+                {item.isFavorite ? (
+                  <View style={styles.favBadge}>
+                    <StarIcon size={11} color="#F5B82E" />
+                  </View>
+                ) : null}
+                {item.mediaType === 'video' ? (
+                  <View style={styles.vidBadge}>
+                    <Text style={styles.vidBadgeText}>▶</Text>
+                  </View>
+                ) : null}
+              </Pressable>
+            ))}
+          </View>
+        </>
       ) : (
-        <FlatList
-          data={memories}
-          keyExtractor={(item) => item.id}
-          numColumns={3}
-          ListHeaderComponent={
-            <View style={styles.privacyBanner}>
-              <ShieldIcon size={15} color={colors.accentGreen} />
-              <Text style={{ color: colors.textSecondary, fontSize: 12, flex: 1 }}>
-                {tab === 'secret'
-                  ? 'ملفاتك هنا مخزّنة في مساحة معزولة بروابط موقّعة خاصة بك وحدك.'
-                  : 'احفظ لقطاتك وذكرياتك في السحابة وانشرها متى شئت أو انقلها للخزنة السرية.'}
-              </Text>
-            </View>
-          }
-          renderItem={({ item }) => (
-            <Pressable
-              onPress={() => setSelected(item)}
-              style={[styles.tile, { width: CELL, height: Math.round(CELL * 1.28), backgroundColor: colors.bgElevated }]}
-            >
-              {item.signedUrl ? (
-                <Image source={{ uri: item.signedUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
-              ) : null}
-              {item.isFavorite ? (
-                <View style={styles.favBadge}>
-                  <StarIcon size={12} color="#F5B82E" />
-                </View>
-              ) : null}
-              {item.mediaType === 'video' ? (
-                <View style={styles.vidBadge}>
-                  <Text style={{ color: '#FFFFFF', fontSize: 10.5, fontWeight: '700' }}>▶ فيديو</Text>
-                </View>
-              ) : null}
-            </Pressable>
-          )}
-          ListEmptyComponent={
-            <View style={styles.emptyBox}>
-              <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
-                {tab === 'secret' ? 'الخزنة السرية فارغة' : 'ذكرياتك فارغة بعد'}
-              </Text>
-              <Text style={[styles.emptySub, { color: colors.textSecondary }]}>
-                التقط صوراً وفيديوهات بـ 112 فلتر أو استورد من جهازك لحفظها بأمان هنا.
-              </Text>
-            </View>
-          }
-        />
+        <View style={[styles.emptyMemoriesCard, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
+          <Text style={[styles.emptyMemTitle, { color: colors.textPrimary }]}>
+            ذكرياتك فارغة بعد
+          </Text>
+          <Text style={[styles.emptyMemSub, { color: colors.textSecondary }]}>
+            التقط صوراً وفيديوهات بكاميرا إيجي غرام أو استورد من معرض جهازك لحفظها بأمان هنا.
+          </Text>
+        </View>
       )}
+    </View>
+  );
+
+  return (
+    <SafeAreaView edges={['top']} style={[styles.safe, { backgroundColor: colors.bgPage }]}>
+      {/* Exact v11 Header: الذكريات و«أنا فقط» + [+ التقط جديد] */}
+      <View
+        style={[
+          styles.topHeader,
+          { backgroundColor: colors.bgSurface, borderBottomColor: colors.borderSubtle },
+        ]}
+      >
+        <View>
+          <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>
+            الذكريات و«أنا فقط»
+          </Text>
+          <Text style={[styles.headerSub, { color: colors.textMuted }]}>
+            Memories & Only Me Vault
+          </Text>
+        </View>
+        <Pressable
+          onPress={() => navigation.navigate('CameraStudio', { initialTarget: 'vault' })}
+          style={[styles.captureCtaPill, { backgroundColor: colors.textPrimary }]}
+        >
+          <Text style={[styles.captureCtaText, { color: colors.bgSurface }]}>+ التقط جديد</Text>
+        </Pressable>
+      </View>
+
+      {/* Clean 2-Tab Segmented Row */}
+      <View
+        style={[
+          styles.segBar,
+          { backgroundColor: colors.bgSurface, borderBottomColor: colors.borderSubtle },
+        ]}
+      >
+        <Pressable
+          onPress={() => {
+            void Haptics.selectionAsync();
+            setTab('memories');
+          }}
+          style={[
+            styles.segBtn,
+            { backgroundColor: tab === 'memories' ? colors.textPrimary : colors.bgElevated },
+          ]}
+        >
+          <Text
+            style={[
+              styles.segText,
+              { color: tab === 'memories' ? colors.bgSurface : colors.textPrimary },
+            ]}
+          >
+            الذكريات
+          </Text>
+        </Pressable>
+
+        <Pressable
+          onPress={() => {
+            void Haptics.selectionAsync();
+            setTab('onlyme');
+          }}
+          style={[
+            styles.segBtn,
+            { backgroundColor: tab === 'onlyme' ? colors.textPrimary : colors.bgElevated },
+          ]}
+        >
+          <LockIcon
+            size={13}
+            color={tab === 'onlyme' ? colors.bgSurface : colors.textPrimary}
+          />
+          <Text
+            style={[
+              styles.segText,
+              { color: tab === 'onlyme' ? colors.bgSurface : colors.textPrimary },
+            ]}
+          >
+            أنا فقط (Only Me)
+          </Text>
+        </Pressable>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: 116 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void loadData(true)}
+            tintColor={colors.textPrimary}
+          />
+        }
+        showsVerticalScrollIndicator={false}
+      >
+        {tab === 'onlyme' ? (
+          !onlyMeUnlocked ? (
+            <>
+              {/* Exact v11 Apple-Native Face ID Lock Card */}
+              <View style={styles.lockCardWrap}>
+                <View
+                  style={[
+                    styles.lockCard,
+                    { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
+                  ]}
+                >
+                  <View style={[styles.faceIdBox, { backgroundColor: colors.bgElevated }]}>
+                    <FaceIdIcon size={34} color={colors.textPrimary} />
+                  </View>
+
+                  <Text style={[styles.lockTitle, { color: colors.textPrimary }]}>
+                    خزنة «أنا فقط / Only Me»
+                  </Text>
+                  <Text style={[styles.lockSub, { color: colors.textSecondary }]}>
+                    محمية بـ Face ID · مشفّرة سحابياً · مخفية تماماً عن معرض الهاتف والملف الشخصي العام.
+                  </Text>
+
+                  <Pressable
+                    onPress={() => void tryBiometricUnlock()}
+                    style={[styles.faceIdCtaBtn, { backgroundColor: colors.textPrimary }]}
+                  >
+                    <Text style={[styles.faceIdCtaText, { color: colors.bgSurface }]}>
+                      فتح عبر Face ID
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => setShowPinForm((v) => !v)}
+                    style={{ paddingVertical: 6 }}
+                  >
+                    <Text style={[styles.pinToggleText, { color: colors.textMuted }]}>
+                      {showPinForm ? 'إخفاء الرمز السري' : 'استخدام الرقم السري الاحتياطي (Keychain)'}
+                    </Text>
+                  </Pressable>
+
+                  {showPinForm ? (
+                    <View style={styles.pinFormRow}>
+                      <TextInput
+                        value={pinInput}
+                        onChangeText={setPinInput}
+                        keyboardType="number-pad"
+                        secureTextEntry
+                        maxLength={6}
+                        placeholder="••••"
+                        placeholderTextColor={colors.textMuted}
+                        style={[
+                          styles.pinInput,
+                          {
+                            backgroundColor: colors.bgElevated,
+                            color: colors.textPrimary,
+                            borderColor: colors.borderHairline,
+                          },
+                        ]}
+                      />
+                      <Pressable
+                        onPress={() => void submitPin()}
+                        style={[styles.pinSubmitBtn, { backgroundColor: colors.textPrimary }]}
+                      >
+                        <Text style={{ color: colors.bgSurface, fontWeight: '800', fontSize: 13 }}>
+                          {savedPin ? 'فتح' : 'حفظ وفتح'}
+                        </Text>
+                      </Pressable>
+                    </View>
+                  ) : null}
+                </View>
+              </View>
+
+              {/* Recent Memories Preview Below Lock Card (EXACT 1:1 with Screen #5!) */}
+              {loading ? (
+                <ActivityIndicator style={{ marginTop: 20 }} color={colors.textPrimary} />
+              ) : (
+                renderMemoriesBlock(true)
+              )}
+            </>
+          ) : (
+            <View style={styles.sectionBlock}>
+              {/* Unlocked Only Me Security Banner */}
+              <View
+                style={[
+                  styles.unlockedBar,
+                  { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
+                ]}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <View style={styles.greenDot} />
+                  <Text style={[styles.unlockedTitle, { color: colors.textPrimary }]}>
+                    أنا فقط · مفتوحة لك وحدك
+                  </Text>
+                </View>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <Pressable
+                    onPress={() => void importFromLibrary(true)}
+                    style={[styles.smallBarBtn, { backgroundColor: colors.bgElevated }]}
+                  >
+                    <Text style={{ color: colors.textPrimary, fontSize: 11.5, fontWeight: '700' }}>
+                      + استيراد
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      setOnlyMeUnlocked(false);
+                      showToast('تم قفل خزنة «أنا فقط»');
+                    }}
+                    style={[styles.smallBarBtn, { backgroundColor: colors.textPrimary }]}
+                  >
+                    <Text style={{ color: colors.bgSurface, fontSize: 11.5, fontWeight: '700' }}>
+                      قفل الآن
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+
+              {onlyMeItems.length > 0 ? (
+                <View style={styles.tileGrid}>
+                  {onlyMeItems.map((item) => (
+                    <Pressable
+                      key={item.id}
+                      onPress={() => setSelected(item)}
+                      style={[
+                        styles.tile,
+                        { width: GRID_CELL, height: Math.round(GRID_CELL * 1.2), backgroundColor: colors.bgElevated },
+                      ]}
+                    >
+                      {item.signedUrl ? (
+                        <Image source={{ uri: item.signedUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                      ) : null}
+                      <View style={styles.lockTileBadge}>
+                        <LockIcon size={10} color="#FFFFFF" />
+                      </View>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : (
+                <View style={[styles.emptyMemoriesCard, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
+                  <Text style={[styles.emptyMemTitle, { color: colors.textPrimary }]}>
+                    خزنة «أنا فقط» فارغة حالياً
+                  </Text>
+                  <Text style={[styles.emptyMemSub, { color: colors.textSecondary }]}>
+                    اضغط «+ التقط جديد» أو «+ استيراد» لإضافة صورك وفيديوهاتك الخاصة المحمية بـ Face ID.
+                  </Text>
+                </View>
+              )}
+            </View>
+          )
+        ) : loading ? (
+          <ActivityIndicator style={{ marginTop: 40 }} color={colors.textPrimary} />
+        ) : (
+          renderMemoriesBlock(false)
+        )}
+      </ScrollView>
 
       {/* Full-Screen Vault Item Viewer */}
       <Modal
@@ -373,9 +576,9 @@ export const VaultScreen: React.FC<Props> = ({ navigation }) => {
                 onPress={() => void onMoveVault(selected)}
                 style={[styles.vAction, { backgroundColor: '#1F2937' }]}
               >
-                <LockIcon size={15} color="#F5B82E" />
+                <LockIcon size={15} color="#FFFFFF" />
                 <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>
-                  {selected.isSecret ? 'نقل للذكريات' : 'نقل للخزنة السرية'}
+                  {selected.isSecret ? 'نقل إلى الذكريات' : 'نقل إلى «أنا فقط»'}
                 </Text>
               </Pressable>
               <Pressable
@@ -394,43 +597,109 @@ export const VaultScreen: React.FC<Props> = ({ navigation }) => {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  topHeader: { padding: 14, gap: 10, borderBottomWidth: StyleSheet.hairlineWidth },
-  segment: { flexDirection: 'row', borderRadius: 13, padding: 4 },
+  topHeader: {
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  headerTitle: { fontSize: 17, fontWeight: '800' },
+  headerSub: { fontSize: 11, marginTop: 1 },
+  captureCtaPill: { paddingHorizontal: 14, paddingVertical: 7.5, borderRadius: 999 },
+  captureCtaText: { fontSize: 12, fontWeight: '800' },
+  segBar: {
+    flexDirection: 'row',
+    gap: 9,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
   segBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
-    paddingVertical: 9,
-    borderRadius: 10,
-  },
-  segText: { fontSize: 13, fontWeight: '700' },
-  actionsBar: { flexDirection: 'row', gap: 8 },
-  topActionBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
     gap: 6,
-    paddingVertical: 10,
+    paddingVertical: 9.5,
     borderRadius: 12,
   },
-  privacyBanner: {
-    flexDirection: 'row',
+  segText: { fontSize: 12.5, fontWeight: '800' },
+  lockCardWrap: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 10 },
+  lockCard: {
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 20,
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
   },
-  tile: { margin: 1, overflow: 'hidden', position: 'relative' },
+  faceIdBox: {
+    width: 64,
+    height: 64,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  lockTitle: { fontSize: 16.5, fontWeight: '800' },
+  lockSub: { fontSize: 12.5, textAlign: 'center', lineHeight: 19 },
+  faceIdCtaBtn: {
+    width: '100%',
+    borderRadius: 14,
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginTop: 6,
+  },
+  faceIdCtaText: { fontSize: 13.5, fontWeight: '800' },
+  pinToggleText: { fontSize: 11.5, fontWeight: '600' },
+  pinFormRow: { flexDirection: 'row', gap: 8, width: '100%', marginTop: 4 },
+  pinInput: {
+    flex: 1,
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    textAlign: 'center',
+    fontSize: 18,
+    letterSpacing: 8,
+    fontWeight: '800',
+  },
+  pinSubmitBtn: { paddingHorizontal: 18, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
+  sectionBlock: { paddingHorizontal: 16, paddingTop: 12, gap: 10 },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  sectionTitle: { fontSize: 13.5, fontWeight: '800' },
+  inlineActionBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  sectionMeta: { fontSize: 12, fontWeight: '600' },
+  heroMemoryCard: {
+    height: 138,
+    borderRadius: 18,
+    overflow: 'hidden',
+    position: 'relative',
+    backgroundColor: '#111',
+  },
+  heroMemoryText: { position: 'absolute', bottom: 12, left: 14, right: 14 },
+  heroMemorySub: { color: 'rgba(255,255,255,0.85)', fontSize: 10.5, fontWeight: '700' },
+  heroMemoryTitle: { color: '#FFFFFF', fontSize: 14.5, fontWeight: '800', marginTop: 2 },
+  tileGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  tile: { borderRadius: 12, overflow: 'hidden', position: 'relative' },
   favBadge: {
     position: 'absolute',
     top: 6,
     end: 6,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    padding: 5,
+    backgroundColor: 'rgba(0,0,0,0.58)',
+    padding: 4,
     borderRadius: 99,
+  },
+  lockTileBadge: {
+    position: 'absolute',
+    top: 6,
+    end: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: 'rgba(0,0,0,0.62)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   vidBadge: {
     position: 'absolute',
@@ -441,24 +710,27 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: 6,
   },
-  lockGate: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 12 },
-  lockCircle: { width: 68, height: 68, borderRadius: 34, alignItems: 'center', justifyContent: 'center' },
-  lockTitle: { fontSize: 20, fontWeight: '800' },
-  lockSub: { fontSize: 13.5, textAlign: 'center', lineHeight: 20 },
-  pinInput: {
-    width: 180,
-    height: 54,
+  vidBadgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '700' },
+  unlockedBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 12,
     borderRadius: 16,
-    borderWidth: 1.2,
-    textAlign: 'center',
-    fontSize: 24,
-    letterSpacing: 10,
-    fontWeight: '800',
+    borderWidth: StyleSheet.hairlineWidth,
   },
-  unlockBtn: { width: '100%', maxWidth: 260, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' },
-  emptyBox: { padding: 48, alignItems: 'center', gap: 6 },
-  emptyTitle: { fontSize: 17, fontWeight: '800' },
-  emptySub: { fontSize: 13.5, textAlign: 'center', lineHeight: 20 },
+  greenDot: { width: 9, height: 9, borderRadius: 4.5, backgroundColor: '#10B981' },
+  unlockedTitle: { fontSize: 12.5, fontWeight: '800' },
+  smallBarBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 },
+  emptyMemoriesCard: {
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 24,
+    alignItems: 'center',
+    gap: 6,
+  },
+  emptyMemTitle: { fontSize: 15, fontWeight: '800' },
+  emptyMemSub: { fontSize: 12.5, textAlign: 'center', lineHeight: 19 },
   viewerRoot: { flex: 1, backgroundColor: '#000000' },
   viewerTop: {
     flexDirection: 'row',

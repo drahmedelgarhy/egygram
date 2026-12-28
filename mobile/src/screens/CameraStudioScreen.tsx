@@ -19,6 +19,7 @@ import * as MediaLibrary from 'expo-media-library/legacy';
 import * as ImagePicker from 'expo-image-picker';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Canvas, ColorMatrix, Image as SkiaImage, useImage } from '@shopify/react-native-skia';
 import { captureRef } from 'react-native-view-shot';
@@ -28,8 +29,8 @@ import {
   FlashIcon,
   FlipCameraIcon,
   LockIcon,
+  MusicNoteIcon,
   SparklesIcon,
-  VaultIcon,
 } from '../components/Icons';
 import {
   CAMERA_COLOR_FILTERS,
@@ -46,12 +47,14 @@ const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 
 type StudioCategory =
   | 'beauty'
+  | 'funny'
   | 'cinema'
+  | 'frames'
   | 'mood'
   | 'art'
-  | 'funny'
-  | 'frames'
   | 'stamps';
+
+type StudioTargetMode = 'post' | 'story' | 'reel' | 'onlyme';
 
 const CATEGORIES: { id: StudioCategory; label: string }[] = [
   { id: 'beauty', label: 'تجميل (12)' },
@@ -61,6 +64,13 @@ const CATEGORIES: { id: StudioCategory; label: string }[] = [
   { id: 'mood', label: 'مزاج (16)' },
   { id: 'art', label: 'فن ونيون (20)' },
   { id: 'stamps', label: 'طوابع (15)' },
+];
+
+const STUDIO_MODES: { id: StudioTargetMode; label: string }[] = [
+  { id: 'post', label: 'منشور' },
+  { id: 'story', label: 'قصة' },
+  { id: 'reel', label: 'ريلز' },
+  { id: 'onlyme', label: 'أنا فقط' },
 ];
 
 const SkiaFilteredPhoto: React.FC<{
@@ -107,11 +117,20 @@ export const CameraStudioScreen: React.FC<{
   const cameraRef = useRef<CameraView>(null);
   const compositeRef = useRef<React.ComponentRef<typeof View>>(null);
 
+  const initialMode: StudioTargetMode =
+    route?.params?.initialTarget === 'reel'
+      ? 'reel'
+      : route?.params?.initialTarget === 'vault'
+        ? 'onlyme'
+        : route?.params?.initialTarget === 'post'
+          ? 'post'
+          : 'story';
+
   const [facing, setFacing] = useState<'front' | 'back'>('front');
   const [torch, setTorch] = useState(false);
-  const [captureMode, setCaptureMode] = useState<'photo' | 'video'>(
-    route?.params?.initialTarget === 'reel' ? 'video' : 'photo'
-  );
+  const [beautyBoost, setBeautyBoost] = useState(true);
+  const [speedLabel, setSpeedLabel] = useState<'1x' | '0.5x' | '2x'>('1x');
+  const [studioMode, setStudioMode] = useState<StudioTargetMode>(initialMode);
   const [recording, setRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
 
@@ -130,6 +149,8 @@ export const CameraStudioScreen: React.FC<{
   const [captured, setCaptured] = useState<{ uri: string; kind: 'photo' | 'video' } | null>(null);
   const [publishing, setPublishing] = useState(false);
 
+  const isVideoMode = studioMode === 'reel';
+
   useEffect(() => {
     if (!recording) return;
     const interval = setInterval(() => setRecordSeconds((s) => s + 1), 1000);
@@ -139,7 +160,6 @@ export const CameraStudioScreen: React.FC<{
   const loadRecents = async () => {
     const perm = await MediaLibrary.requestPermissionsAsync();
     if (!perm.granted) {
-      // Fallback to native ImagePicker
       const picked = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images', 'videos'],
         quality: 0.9,
@@ -178,11 +198,23 @@ export const CameraStudioScreen: React.FC<{
     [activeCategory]
   );
 
+  const onCloseStudio = () => {
+    if (captured) {
+      setCaptured(null);
+      return;
+    }
+    if (navigation.canGoBack()) {
+      navigation.goBack();
+    } else {
+      navigation.navigate('MainTabs');
+    }
+  };
+
   const onShutter = async () => {
     if (!cameraRef.current) return;
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
-    if (captureMode === 'photo') {
+    if (!isVideoMode) {
       try {
         const photo = await cameraRef.current.takePictureAsync({ quality: 0.9 });
         if (photo?.uri) {
@@ -233,7 +265,7 @@ export const CameraStudioScreen: React.FC<{
   };
 
   const publishCaptured = async (
-    target: 'story' | 'post' | 'reel' | 'vault_memories' | 'vault_secret'
+    target: 'story' | 'post' | 'reel' | 'vault_memories' | 'vault_onlyme'
   ) => {
     if (!captured || !userId || !activeIdentity || publishing) return;
     setPublishing(true);
@@ -249,7 +281,7 @@ export const CameraStudioScreen: React.FC<{
       const mime = isVideo ? 'video/mp4' : 'image/jpeg';
       const authorType = activeIdentity.kind === 'page' ? 'page' : 'profile';
 
-      if (target === 'vault_memories' || target === 'vault_secret') {
+      if (target === 'vault_memories' || target === 'vault_onlyme') {
         const res = await saveToVaultNative({
           userId,
           uri: finalUri,
@@ -257,7 +289,7 @@ export const CameraStudioScreen: React.FC<{
           mediaType: isVideo ? 'video' : 'photo',
           caption: customText,
           filterId: selectedFilter.id,
-          isSecret: target === 'vault_secret',
+          isSecret: target === 'vault_onlyme',
         });
         if (res.error) {
           showToast(res.error);
@@ -265,8 +297,8 @@ export const CameraStudioScreen: React.FC<{
         }
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         showToast(
-          target === 'vault_secret'
-            ? 'تم الحفظ في الخزنة السرية (لعيوني فقط) بنجاح!'
+          target === 'vault_onlyme'
+            ? 'تم الحفظ في خزنة «أنا فقط / Only Me» بنجاح!'
             : 'تم الحفظ في ذكرياتك الخاصة بنجاح!'
         );
         setCaptured(null);
@@ -357,19 +389,15 @@ export const CameraStudioScreen: React.FC<{
     }
   };
 
-  // Permission Prompt
   if (!camPerm?.granted) {
     return (
       <SafeAreaView style={styles.permRoot}>
         <SparklesIcon size={42} color="#FFFFFF" />
         <Text style={styles.permTitle}>استوديو كاميرا إيجي غرام (112 فلتر مجاني)</Text>
         <Text style={styles.permSub}>
-          فلاتر تجميل البشرة، فلاتر مضحكة وأقنعة، تصوير فيديو حي، وحفظ مباشر في خزنة الذكريات.
+          فلاتر تجميل البشرة، فلاتر مضحكة وأقنعة، تصوير فيديو حي، وحفظ مباشر في خزنة «أنا فقط».
         </Text>
-        <Pressable
-          onPress={() => void requestCamPerm()}
-          style={styles.permBtn}
-        >
+        <Pressable onPress={() => void requestCamPerm()} style={styles.permBtn}>
           <Text style={styles.permBtnText}>تفعيل الكاميرا والبدء</Text>
         </Pressable>
         <Pressable onPress={() => void loadRecents()} style={styles.permAltBtn}>
@@ -379,9 +407,12 @@ export const CameraStudioScreen: React.FC<{
     );
   }
 
+  const activeModeLabel =
+    STUDIO_MODES.find((m) => m.id === studioMode)?.label || 'قصة';
+
   return (
     <View style={styles.root}>
-      {/* Live Camera OR Captured Skia GPU Composite Preview */}
+      {/* 100% Edge-to-Edge Live Camera OR Skia GPU Composite Preview */}
       {captured ? (
         <View style={StyleSheet.absoluteFill}>
           <View
@@ -415,7 +446,7 @@ export const CameraStudioScreen: React.FC<{
             style={StyleSheet.absoluteFill}
             facing={facing}
             enableTorch={torch}
-            mode={captureMode === 'video' ? 'video' : 'picture'}
+            mode={isVideoMode ? 'video' : 'picture'}
           />
           {selectedFilter.previewTint !== 'transparent' ? (
             <View
@@ -423,52 +454,87 @@ export const CameraStudioScreen: React.FC<{
               style={[StyleSheet.absoluteFill, { backgroundColor: selectedFilter.previewTint }]}
             />
           ) : null}
+          {beautyBoost ? (
+            <View
+              pointerEvents="none"
+              style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(255,244,224,0.06)' }]}
+            />
+          ) : null}
           <CameraOverlayRenderer overlay={selectedOverlay} customText={customText} />
         </View>
       ) : null}
 
-      {/* Top Controls Bar */}
+      {/* Soft top & bottom gradients so UI stays razor-sharp without heavy black boxes */}
+      <LinearGradient
+        colors={['rgba(0,0,0,0.52)', 'transparent', 'transparent', 'rgba(0,0,0,0.82)']}
+        locations={[0, 0.24, 0.56, 1]}
+        pointerEvents="none"
+        style={StyleSheet.absoluteFill}
+      />
+
+      {/* Exact v11 Top Minimal Bar: [✕] | [Filter Name · 112 فلتر مجاني] | [Flip] */}
       <View style={[styles.topBar, { top: insets.top + 8 }]}>
-        <Pressable
-          onPress={() => {
-            if (captured) setCaptured(null);
-            else if (navigation.canGoBack()) navigation.goBack();
-          }}
-          style={styles.glassCircle}
-        >
-          <CloseIcon size={20} color="#FFFFFF" />
+        <Pressable onPress={onCloseStudio} style={styles.glassCircle}>
+          <CloseIcon size={19} color="#FFFFFF" />
         </Pressable>
 
         <View style={styles.topCenterPill}>
           <Text style={styles.topFilterBadge} numberOfLines={1}>
-            {selectedFilter.name}
-            {selectedOverlay.renderKind !== 'none' ? ` + ${selectedOverlay.name}` : ''}
+            {selectedOverlay.renderKind !== 'none'
+              ? `${selectedOverlay.name} · 112 فلتر مجاني`
+              : `${selectedFilter.name} · 112 فلتر مجاني`}
           </Text>
         </View>
 
-        <View style={styles.topRightCol}>
-          {!captured ? (
-            <>
-              <Pressable onPress={() => setFacing((f) => (f === 'front' ? 'back' : 'front'))} style={styles.glassCircle}>
-                <FlipCameraIcon size={20} color="#FFFFFF" />
-              </Pressable>
-              <Pressable onPress={() => setTorch((t) => !t)} style={styles.glassCircle}>
-                <FlashIcon size={19} color={torch ? '#FDE047' : '#FFFFFF'} off={!torch} />
-              </Pressable>
-            </>
-          ) : null}
-          <Pressable onPress={() => setTextModalOpen(true)} style={styles.glassCircle}>
-            <Text style={styles.aaText}>Aa</Text>
-          </Pressable>
-          <Pressable onPress={() => navigation.navigate('Vault')} style={styles.glassCircle}>
-            <VaultIcon size={19} color="#FFFFFF" />
-          </Pressable>
-        </View>
+        <Pressable
+          onPress={() => setFacing((f) => (f === 'front' ? 'back' : 'front'))}
+          style={styles.glassCircle}
+        >
+          <FlipCameraIcon size={19} color="#FFFFFF" />
+        </Pressable>
+      </View>
+
+      {/* Exact v11 Snapchat Slim Floating Side Tools Rail */}
+      <View style={[styles.sideGlassRail, { top: insets.top + 68 }]}>
+        <Pressable onPress={() => setTorch((t) => !t)} style={styles.sideToolBtn}>
+          <FlashIcon size={18} color={torch ? '#FDE047' : '#FFFFFF'} off={!torch} />
+        </Pressable>
+
+        <Pressable
+          onPress={() => {
+            void Haptics.selectionAsync();
+            setBeautyBoost((b) => !b);
+            showToast(!beautyBoost ? 'تم تفعيل تنعيم البشرة التلقائي' : 'تم إيقاف التنعيم التلقائي');
+          }}
+          style={[styles.sideToolBtn, beautyBoost && styles.sideToolBtnActive]}
+        >
+          <SparklesIcon size={17} color="#FFFFFF" />
+        </Pressable>
+
+        <Pressable onPress={() => setTextModalOpen(true)} style={styles.sideToolBtn}>
+          <Text style={styles.aaText}>Aa</Text>
+        </Pressable>
+
+        <Pressable
+          onPress={() => showToast('الصوت الأصلي جاهز للتسجيل في الريلز والقصص')}
+          style={styles.sideToolBtn}
+        >
+          <MusicNoteIcon size={17} color="#FFFFFF" />
+        </Pressable>
+
+        <Pressable
+          onPress={() =>
+            setSpeedLabel((s) => (s === '1x' ? '2x' : s === '2x' ? '0.5x' : '1x'))
+          }
+          style={styles.sideToolBtn}
+        >
+          <Text style={styles.speedText}>{speedLabel}</Text>
+        </Pressable>
       </View>
 
       {/* Recording Timer Pill */}
       {recording ? (
-        <View style={[styles.recTimer, { top: insets.top + 62 }]}>
+        <View style={[styles.recTimer, { top: insets.top + 58 }]}>
           <View style={styles.recRedDot} />
           <Text style={styles.recTimerText}>
             00:{String(recordSeconds).padStart(2, '0')}
@@ -476,9 +542,9 @@ export const CameraStudioScreen: React.FC<{
         </View>
       ) : null}
 
-      {/* Bottom Studio Dock: 112+ Filter Categories + Tray + Shutter OR Publish Actions */}
-      <View style={[styles.bottomDock, { paddingBottom: Math.max(insets.bottom, 14) + 74 }]}>
-        {/* Category Tabs */}
+      {/* Exact v11 Bottom Snapchat Lens Wheel + 3-Action Row + Mode Switcher */}
+      <View style={[styles.bottomDock, { paddingBottom: Math.max(insets.bottom, 12) + 6 }]}>
+        {/* Category Pills */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -493,10 +559,7 @@ export const CameraStudioScreen: React.FC<{
                   void Haptics.selectionAsync();
                   setActiveCategory(cat.id);
                 }}
-                style={[
-                  styles.catPill,
-                  active && { backgroundColor: '#FFFFFF' },
-                ]}
+                style={[styles.catPill, active && { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' }]}
               >
                 <Text style={[styles.catLabel, active && { color: '#000000' }]}>{cat.label}</Text>
               </Pressable>
@@ -504,12 +567,12 @@ export const CameraStudioScreen: React.FC<{
           })}
         </ScrollView>
 
-        {/* Horizontal Filter / Overlay Carousel */}
+        {/* Snapchat-Style Circular Lens Wheel */}
         {isColorCategory ? (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.filterCarousel}
+            contentContainerStyle={styles.lensWheelRow}
           >
             {visibleColorFilters.map((flt) => {
               const active = selectedFilter.id === flt.id;
@@ -520,16 +583,16 @@ export const CameraStudioScreen: React.FC<{
                     void Haptics.selectionAsync();
                     setSelectedFilter(flt);
                   }}
-                  style={styles.filterNode}
+                  style={styles.lensNode}
                 >
                   <View
                     style={[
-                      styles.filterSwatch,
+                      styles.lensCircle,
                       { backgroundColor: flt.swatch },
-                      active && styles.filterSwatchActive,
+                      active && styles.lensCircleActive,
                     ]}
                   />
-                  <Text style={styles.filterName} numberOfLines={1}>
+                  <Text style={styles.lensName} numberOfLines={1}>
                     {flt.name}
                   </Text>
                 </Pressable>
@@ -540,7 +603,7 @@ export const CameraStudioScreen: React.FC<{
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.filterCarousel}
+            contentContainerStyle={styles.lensWheelRow}
           >
             {visibleOverlays.map((ov) => {
               const active = selectedOverlay.id === ov.id;
@@ -551,17 +614,18 @@ export const CameraStudioScreen: React.FC<{
                     void Haptics.selectionAsync();
                     setSelectedOverlay(ov);
                   }}
-                  style={styles.filterNode}
+                  style={styles.lensNode}
                 >
                   <View
                     style={[
-                      styles.overlaySwatch,
-                      { borderColor: active ? '#FFFFFF' : 'rgba(255,255,255,0.3)', backgroundColor: ov.accent },
+                      styles.lensCircle,
+                      { backgroundColor: ov.accent },
+                      active && styles.lensCircleActive,
                     ]}
                   >
                     <Text style={styles.overlayBadgeText}>{ov.badge}</Text>
                   </View>
-                  <Text style={styles.filterName} numberOfLines={1}>
+                  <Text style={styles.lensName} numberOfLines={1}>
                     {ov.name}
                   </Text>
                 </Pressable>
@@ -570,63 +634,67 @@ export const CameraStudioScreen: React.FC<{
           </ScrollView>
         )}
 
-        {/* Shutter Row OR Post-Capture Publish Bar */}
+        {/* Capture Row OR Post-Capture Publish Bar */}
         {!captured ? (
-          <View style={styles.shutterSection}>
-            <View style={styles.modeRow}>
-              <Pressable onPress={() => setCaptureMode('photo')}>
-                <Text
-                  style={[
-                    styles.modeText,
-                    captureMode === 'photo' && styles.modeTextActive,
-                  ]}
-                >
-                  صورة
+          <View style={styles.captureBlock}>
+            <View style={styles.shutterBar}>
+              {/* Gallery Recents */}
+              <Pressable onPress={() => void loadRecents()} style={styles.sideSquareAction}>
+                <View style={styles.galleryTile}>
+                  {activeIdentity?.avatarUrl ? (
+                    <Image source={{ uri: activeIdentity.avatarUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                  ) : (
+                    <SparklesIcon size={18} color="#FFFFFF" />
+                  )}
+                </View>
+                <Text style={styles.sideSquareLabel}>المعرض</Text>
+              </Pressable>
+
+              {/* Center Solid Capture Pill (EXACT 1:1 with Screen #4!) */}
+              <Pressable
+                onPress={() => void onShutter()}
+                style={[
+                  styles.capturePillBtn,
+                  recording && { backgroundColor: '#EF4444' },
+                ]}
+              >
+                <Text style={[styles.capturePillText, recording && { color: '#FFFFFF' }]}>
+                  {recording
+                    ? `إيقاف 00:${String(recordSeconds).padStart(2, '0')}`
+                    : `التقاط (${activeModeLabel})`}
                 </Text>
               </Pressable>
-              <Pressable onPress={() => setCaptureMode('video')}>
-                <Text
-                  style={[
-                    styles.modeText,
-                    captureMode === 'video' && styles.modeTextActive,
-                  ]}
-                >
-                  فيديو
-                </Text>
+
+              {/* Direct Only Me Vault Shortcut */}
+              <Pressable
+                onPress={() => navigation.navigate('Vault', { initialTab: 'onlyme' })}
+                style={styles.sideSquareAction}
+              >
+                <View style={styles.onlyMeTile}>
+                  <LockIcon size={18} color="#FFFFFF" />
+                </View>
+                <Text style={[styles.sideSquareLabel, { fontWeight: '800' }]}>أنا فقط</Text>
               </Pressable>
             </View>
 
-            <View style={styles.shutterBar}>
-              <Pressable onPress={() => void loadRecents()} style={styles.galleryBtn}>
-                <Text style={styles.galleryBtnText}>المعرض</Text>
-              </Pressable>
-
-              <Pressable
-                onPress={() => void onShutter()}
-                style={[styles.shutterOuter, recording && { borderColor: '#EF4444' }]}
-              >
-                <View
-                  style={[
-                    styles.shutterInner,
-                    captureMode === 'video' && { backgroundColor: '#EF4444' },
-                    recording && { width: 30, height: 30, borderRadius: 8 },
-                  ]}
-                />
-              </Pressable>
-
-              <Pressable
-                onPress={() =>
-                  setAudience((a) => (a === 'everyone' ? 'close_friends' : 'everyone'))
-                }
-                style={[
-                  styles.audienceBtn,
-                  audience === 'close_friends' && { backgroundColor: '#16A34A' },
-                ]}
-              >
-                <Text style={styles.galleryBtnText}>
-                  {audience === 'close_friends' ? 'مقربون' : 'الجميع'}
-                </Text>
-              </Pressable>
+            {/* Bottom Mode Switcher: منشور · قصة · ريلز · أنا فقط */}
+            <View style={styles.modeRow}>
+              {STUDIO_MODES.map((m) => {
+                const active = studioMode === m.id;
+                return (
+                  <Pressable
+                    key={m.id}
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setStudioMode(m.id);
+                    }}
+                  >
+                    <Text style={[styles.modeText, active && styles.modeTextActive]}>
+                      {m.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </View>
           </View>
         ) : (
@@ -640,30 +708,58 @@ export const CameraStudioScreen: React.FC<{
                 contentContainerStyle={styles.publishRow}
               >
                 <Pressable
-                  onPress={() => void publishCaptured('story')}
+                  onPress={() =>
+                    void publishCaptured(
+                      studioMode === 'onlyme'
+                        ? 'vault_onlyme'
+                        : studioMode === 'post'
+                          ? 'post'
+                          : studioMode === 'reel'
+                            ? 'reel'
+                            : 'story'
+                    )
+                  }
                   style={[styles.pubBtn, { backgroundColor: '#FFFFFF' }]}
                 >
-                  <Text style={[styles.pubBtnText, { color: '#000000' }]}>نشر كقصة 24س</Text>
+                  <Text style={[styles.pubBtnText, { color: '#000000' }]}>
+                    {studioMode === 'onlyme'
+                      ? 'حفظ في «أنا فقط»'
+                      : studioMode === 'post'
+                        ? 'نشر بالخلاصة'
+                        : studioMode === 'reel'
+                          ? 'نشر كريلز'
+                          : 'نشر كقصة 24س'}
+                  </Text>
                 </Pressable>
+
+                {studioMode !== 'onlyme' ? (
+                  <Pressable
+                    onPress={() => void publishCaptured('vault_onlyme')}
+                    style={[styles.pubBtn, { backgroundColor: '#18181B', borderColor: '#FFFFFF', borderWidth: 1 }]}
+                  >
+                    <LockIcon size={14} color="#FFFFFF" />
+                    <Text style={styles.pubBtnText}>حفظ في «أنا فقط»</Text>
+                  </Pressable>
+                ) : null}
+
                 <Pressable
                   onPress={() => void publishCaptured('vault_memories')}
-                  style={[styles.pubBtn, { backgroundColor: '#0EA5E9' }]}
+                  style={[styles.pubBtn, { backgroundColor: 'rgba(255,255,255,0.2)' }]}
                 >
                   <Text style={styles.pubBtnText}>حفظ بالذكريات</Text>
                 </Pressable>
+
                 <Pressable
-                  onPress={() => void publishCaptured('vault_secret')}
-                  style={[styles.pubBtn, { backgroundColor: '#18181B', borderColor: '#F5B82E', borderWidth: 1 }]}
-                >
-                  <LockIcon size={14} color="#F5B82E" />
-                  <Text style={[styles.pubBtnText, { color: '#F5B82E' }]}>الخزنة السرية</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => void publishCaptured(captured.kind === 'video' ? 'reel' : 'post')}
-                  style={[styles.pubBtn, { backgroundColor: '#16A34A' }]}
+                  onPress={() =>
+                    setAudience((a) => (a === 'everyone' ? 'close_friends' : 'everyone'))
+                  }
+                  style={[
+                    styles.pubBtn,
+                    { backgroundColor: audience === 'close_friends' ? '#16A34A' : 'rgba(255,255,255,0.16)' },
+                  ]}
                 >
                   <Text style={styles.pubBtnText}>
-                    {captured.kind === 'video' ? 'نشر كريلز' : 'نشر بالخلاصة'}
+                    {audience === 'close_friends' ? 'أصدقاء مقربون ✓' : 'للجميع'}
                   </Text>
                 </Pressable>
               </ScrollView>
@@ -701,7 +797,7 @@ export const CameraStudioScreen: React.FC<{
         </View>
       </Modal>
 
-      {/* Instagram-style Recents Gallery Drawer (like Screenshot #6!) */}
+      {/* Instagram-style Recents Gallery Drawer */}
       <Modal
         visible={galleryOpen}
         animationType="slide"
@@ -759,50 +855,69 @@ const styles = StyleSheet.create({
   },
   permTitle: { color: '#FFFFFF', fontSize: 20, fontWeight: '800', textAlign: 'center' },
   permSub: { color: 'rgba(255,255,255,0.75)', fontSize: 14, textAlign: 'center', lineHeight: 21 },
-  permBtn: {
-    marginTop: 10,
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 28,
-    paddingVertical: 14,
-    borderRadius: 999,
-  },
+  permBtn: { marginTop: 10, backgroundColor: '#FFFFFF', paddingHorizontal: 28, paddingVertical: 14, borderRadius: 999 },
   permBtnText: { color: '#000000', fontWeight: '800', fontSize: 15 },
   permAltBtn: { paddingVertical: 10 },
   permAltText: { color: '#38BDF8', fontWeight: '700', fontSize: 14 },
   topBar: {
     position: 'absolute',
-    left: 14,
-    right: 14,
+    left: 16,
+    right: 16,
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'space-between',
     zIndex: 20,
   },
   glassCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(0,0,0,0.48)',
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(0,0,0,0.44)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  aaText: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
   topCenterPill: {
     backgroundColor: 'rgba(0,0,0,0.48)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
     paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingVertical: 7,
     borderRadius: 999,
-    maxWidth: '52%',
+    maxWidth: '62%',
   },
-  topFilterBadge: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' },
-  topRightCol: { gap: 10 },
+  topFilterBadge: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
+  sideGlassRail: {
+    position: 'absolute',
+    end: 14,
+    borderRadius: 999,
+    backgroundColor: 'rgba(0,0,0,0.38)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+    alignItems: 'center',
+    gap: 10,
+    zIndex: 20,
+  },
+  sideToolBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sideToolBtnActive: { backgroundColor: 'rgba(255,255,255,0.22)' },
+  aaText: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '800' },
+  speedText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
   recTimer: {
     position: 'absolute',
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(220,38,38,0.88)',
+    backgroundColor: 'rgba(220,38,38,0.9)',
     paddingHorizontal: 14,
     paddingVertical: 5,
     borderRadius: 999,
@@ -815,94 +930,100 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    paddingTop: 12,
-    backgroundColor: 'rgba(0,0,0,0.42)',
-    gap: 10,
+    gap: 12,
     zIndex: 20,
   },
-  catRow: { paddingHorizontal: 14, gap: 8 },
+  catRow: { paddingHorizontal: 16, gap: 7 },
   catPill: {
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 5.5,
     borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.16)',
+    backgroundColor: 'rgba(0,0,0,0.48)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
   },
-  catLabel: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
-  filterCarousel: { paddingHorizontal: 14, gap: 12 },
-  filterNode: { width: 64, alignItems: 'center', gap: 4 },
-  filterSwatch: {
+  catLabel: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '700' },
+  lensWheelRow: { paddingHorizontal: 16, gap: 12, alignItems: 'center', paddingVertical: 4 },
+  lensNode: { width: 66, alignItems: 'center', gap: 5 },
+  lensCircle: {
     width: 48,
     height: 48,
     borderRadius: 24,
     borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.4)',
-  },
-  filterSwatchActive: { borderColor: '#FFFFFF', borderWidth: 3.5, transform: [{ scale: 1.08 }] },
-  overlaySwatch: {
-    width: 50,
-    height: 50,
-    borderRadius: 16,
-    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.52)',
     alignItems: 'center',
     justifyContent: 'center',
   },
+  lensCircleActive: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    borderWidth: 3.5,
+    borderColor: '#FFFFFF',
+    shadowColor: '#FFFFFF',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.45,
+    shadowRadius: 12,
+  },
   overlayBadgeText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
-  filterName: { color: '#FFFFFF', fontSize: 10.5, fontWeight: '600', textAlign: 'center' },
-  shutterSection: { gap: 10, paddingTop: 4 },
-  modeRow: { flexDirection: 'row', justifyContent: 'center', gap: 22 },
-  modeText: { color: 'rgba(255,255,255,0.6)', fontSize: 13.5, fontWeight: '700' },
-  modeTextActive: { color: '#FFFFFF', textDecorationLine: 'underline' },
+  lensName: { color: '#FFFFFF', fontSize: 10.5, fontWeight: '700', textAlign: 'center' },
+  captureBlock: { gap: 12 },
   shutterBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-around',
-    paddingHorizontal: 20,
+    justifyContent: 'space-between',
+    paddingHorizontal: 26,
   },
-  galleryBtn: {
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 999,
+  sideSquareAction: { alignItems: 'center', gap: 4 },
+  galleryTile: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.78)',
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.14)',
   },
-  audienceBtn: {
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 999,
-  },
-  galleryBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
-  shutterOuter: {
-    width: 74,
-    height: 74,
-    borderRadius: 37,
-    borderWidth: 4,
-    borderColor: '#FFFFFF',
+  onlyMeTile: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.35)',
+    backgroundColor: 'rgba(0,0,0,0.55)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  shutterInner: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
+  sideSquareLabel: { color: '#FFFFFF', fontSize: 10.5, fontWeight: '600' },
+  capturePillBtn: {
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: 999,
     backgroundColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    elevation: 6,
   },
+  capturePillText: { color: '#000000', fontSize: 13.5, fontWeight: '800' },
+  modeRow: { flexDirection: 'row', justifyContent: 'center', gap: 24 },
+  modeText: { color: 'rgba(255,255,255,0.56)', fontSize: 13, fontWeight: '600' },
+  modeTextActive: { color: '#FFFFFF', fontWeight: '800' },
   publishWrap: { paddingVertical: 8 },
-  publishRow: { paddingHorizontal: 14, gap: 10 },
+  publishRow: { paddingHorizontal: 16, gap: 10 },
   pubBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 18,
-    paddingVertical: 13,
+    paddingVertical: 12,
     borderRadius: 999,
   },
-  pubBtnText: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '800' },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    justifyContent: 'center',
-    padding: 24,
-  },
+  pubBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 24 },
   textCard: { borderRadius: 20, padding: 18, gap: 12 },
   textInput: { borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15 },
   doneBtn: { borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
