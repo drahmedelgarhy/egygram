@@ -269,6 +269,7 @@ export const MessagesScreen: React.FC = () => {
             />
           }
           style={{ backgroundColor: colors.bgPage }}
+          contentContainerStyle={{ paddingBottom: 112 }}
           renderItem={({ item }) => {
             const lastMsg = item.messages[item.messages.length - 1];
             return (

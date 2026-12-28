@@ -292,3 +292,131 @@ export const ChevronBackIcon: React.FC<IconProps> = ({ size = 20, color = '#0505
     <Path d="M9.5 6l6 6-6 6" stroke={color} strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round" />
   </Svg>
 );
+
+export const CameraIcon: React.FC<IconProps> = ({ size = 23, color = '#050505', active }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1.3-2h5.2l1.3 2h1.6A2.5 2.5 0 0 1 20 8.5v9A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5v-9Z"
+      stroke={color}
+      fill={active ? color : 'none'}
+      strokeWidth={1.85}
+      strokeLinejoin="round"
+    />
+    <Circle
+      cx="12"
+      cy="12.8"
+      r="3.2"
+      stroke={active ? '#FFFFFF' : color}
+      strokeWidth={1.85}
+    />
+  </Svg>
+);
+
+export const GridIcon: React.FC<IconProps> = ({ size = 20, color = '#050505' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Rect x="3" y="3" width="7.5" height="7.5" rx="1.5" stroke={color} strokeWidth={1.8} />
+    <Rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5" stroke={color} strokeWidth={1.8} />
+    <Rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5" stroke={color} strokeWidth={1.8} />
+    <Rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5" stroke={color} strokeWidth={1.8} />
+  </Svg>
+);
+
+export const VaultIcon: React.FC<IconProps> = ({ size = 20, color = '#050505' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Rect x="3" y="4" width="18" height="16" rx="3" stroke={color} strokeWidth={1.8} />
+    <Circle cx="12" cy="12" r="3" stroke={color} strokeWidth={1.8} />
+    <Path d="M12 9v-2M12 17v-2M9 12H7M17 12h-2" stroke={color} strokeWidth={1.6} strokeLinecap="round" />
+  </Svg>
+);
+
+export const LinkChainIcon: React.FC<IconProps> = ({ size = 16, color = '#0095F6' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1.5 1.5M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1.5-1.5"
+      stroke={color}
+      strokeWidth={1.9}
+      strokeLinecap="round"
+    />
+  </Svg>
+);
+
+export const ChartIcon: React.FC<IconProps> = ({ size = 20, color = '#050505' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path d="M4 20h16M7 16v-5M12 16V7M17 16v-8" stroke={color} strokeWidth={2} strokeLinecap="round" />
+  </Svg>
+);
+
+export const PinIcon: React.FC<IconProps> = ({ size = 14, color = '#FFFFFF' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
+    <Path d="M16 3l5 5-2 2-2-1-4 4 1 4-2 2-4-4-5 5-1-1 5-5-4-4 2-2 4 1 4-4-1-2 2-2Z" />
+  </Svg>
+);
+
+export const SparklesIcon: React.FC<IconProps> = ({ size = 20, color = '#050505' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3ZM19 15l.9 2.6L22.5 18.5l-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9L19 15Z"
+      stroke={color}
+      strokeWidth={1.7}
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
+
+export const FlipCameraIcon: React.FC<IconProps> = ({ size = 22, color = '#FFFFFF' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M20 11a8 8 0 0 0-14.5-4.6M4 4v3.5h3.5M4 13a8 8 0 0 0 14.5 4.6M20 20v-3.5h-3.5"
+      stroke={color}
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
+
+export const FlashIcon: React.FC<IconProps & { off?: boolean }> = ({ size = 21, color = '#FFFFFF', off }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path d="M13 2L4 14h7l-1 8 9-12h-7l1-8Z" stroke={color} strokeWidth={1.85} strokeLinejoin="round" />
+    {off ? <Path d="M4 4l16 16" stroke={color} strokeWidth={2} strokeLinecap="round" /> : null}
+  </Svg>
+);
+
+export const ArchiveIcon: React.FC<IconProps> = ({ size = 20, color = '#050505' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Rect x="3" y="4" width="18" height="4.5" rx="1.5" stroke={color} strokeWidth={1.8} />
+    <Path d="M5 8.5v9.5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5M10 13h4" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+  </Svg>
+);
+
+export const BellIcon: React.FC<IconProps> = ({ size = 20, color = '#050505' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M18 16v-5a6 6 0 1 0-12 0v5l-2 2h16l-2-2ZM10 20a2 2 0 0 0 4 0"
+      stroke={color}
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
+
+export const BanIcon: React.FC<IconProps> = ({ size = 20, color = '#050505' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Circle cx="12" cy="12" r="9" stroke={color} strokeWidth={1.8} />
+    <Path d="M5.6 5.6l12.8 12.8" stroke={color} strokeWidth={1.8} />
+  </Svg>
+);
+
+export const MenuLinesIcon: React.FC<IconProps> = ({ size = 23, color = '#050505' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path d="M4 7h16M4 12h16M4 17h16" stroke={color} strokeWidth={2} strokeLinecap="round" />
+  </Svg>
+);
+
+export const EyeSmallIcon: React.FC<IconProps> = ({ size = 14, color = '#FFFFFF' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" stroke={color} strokeWidth={1.9} />
+    <Circle cx="12" cy="12" r="2.6" fill={color} />
+  </Svg>
+);

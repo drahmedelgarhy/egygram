@@ -1,7 +1,7 @@
 import React from 'react';
-import { ActivityIndicator, I18nManager, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, I18nManager, Platform, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   DarkTheme,
   DefaultTheme,
@@ -9,8 +9,10 @@ import {
 } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { BlurView } from 'expo-blur';
 import { StatusBar } from 'expo-status-bar';
 import {
+  CameraIcon,
   HomeIcon,
   MessagesIcon,
   ReelsIcon,
@@ -22,14 +24,21 @@ import { PromoteModal } from './src/components/PromoteModal';
 import { ToastBanner } from './src/components/ToastBanner';
 import { AppProvider, useApp } from './src/context/AppContext';
 import { AuthScreen } from './src/screens/AuthScreen';
+import { CameraStudioScreen } from './src/screens/CameraStudioScreen';
 import { ChatRoomScreen } from './src/screens/ChatRoomScreen';
 import { CreateScreen } from './src/screens/CreateScreen';
+import { EditProfileScreen } from './src/screens/EditProfileScreen';
 import { ExploreScreen } from './src/screens/ExploreScreen';
 import { FeedScreen } from './src/screens/FeedScreen';
 import { MessagesScreen } from './src/screens/MessagesScreen';
+import { NativeLegalScreen } from './src/screens/NativeLegalScreen';
+import { PrivacyCenterScreen } from './src/screens/PrivacyCenterScreen';
+import { ProDashboardScreen } from './src/screens/ProDashboardScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
 import { ReelsScreen } from './src/screens/ReelsScreen';
+import { SavedArchiveScreen } from './src/screens/SavedArchiveScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
+import { VaultScreen } from './src/screens/VaultScreen';
 import { WalletScreen } from './src/screens/WalletScreen';
 import type { RootStackParamList, RootTabParamList } from './src/navigation/types';
 
@@ -43,46 +52,73 @@ const Tab = createBottomTabNavigator<RootTabParamList>();
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 const MainTabs: React.FC = () => {
-  const { colors } = useApp();
+  const { colors, themeMode } = useApp();
+  const insets = useSafeAreaInsets();
+  const bottomOffset = Math.max(insets.bottom, 12);
 
   return (
     <Tab.Navigator
       screenOptions={{
         headerShown: false,
-        tabBarShowLabel: true,
+        tabBarShowLabel: false,
         tabBarActiveTintColor: colors.textPrimary,
         tabBarInactiveTintColor: colors.textMuted,
+        // Floating iOS 26 Liquid Glass Pill Tab Bar — NEVER collides with Home Indicator!
         tabBarStyle: {
-          backgroundColor: colors.bgSurface,
-          borderTopColor: colors.borderSubtle,
-          borderTopWidth: StyleSheet.hairlineWidth,
-          height: 62,
-          paddingBottom: 6,
-          paddingTop: 4,
+          position: 'absolute',
+          left: 16,
+          right: 16,
+          bottom: bottomOffset,
+          height: 60,
+          borderRadius: 30,
+          borderTopWidth: 0,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor:
+            themeMode === 'dark' ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.08)',
+          backgroundColor:
+            Platform.OS === 'ios'
+              ? 'transparent'
+              : themeMode === 'dark'
+                ? 'rgba(18,18,18,0.94)'
+                : 'rgba(255,255,255,0.95)',
+          elevation: 12,
+          shadowColor: '#000000',
+          shadowOffset: { width: 0, height: 8 },
+          shadowOpacity: themeMode === 'dark' ? 0.4 : 0.12,
+          shadowRadius: 18,
+          overflow: 'hidden',
+          paddingBottom: 0,
         },
-        tabBarLabelStyle: {
-          fontSize: 10.5,
-          fontWeight: '600',
+        tabBarItemStyle: {
+          height: 60,
+          justifyContent: 'center',
+          alignItems: 'center',
         },
+        tabBarBackground: () =>
+          Platform.OS === 'ios' ? (
+            <BlurView
+              tint={themeMode === 'dark' ? 'dark' : 'light'}
+              intensity={85}
+              style={[
+                StyleSheet.absoluteFill,
+                {
+                  backgroundColor:
+                    themeMode === 'dark'
+                      ? 'rgba(18,18,18,0.68)'
+                      : 'rgba(255,255,255,0.74)',
+                },
+              ]}
+            />
+          ) : null,
       }}
     >
       <Tab.Screen
         name="FeedTab"
         component={FeedScreen}
         options={{
-          title: 'الرئيسية',
+          tabBarAccessibilityLabel: 'الرئيسية',
           tabBarIcon: ({ color, focused }) => (
-            <HomeIcon size={23} color={color} active={focused} />
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="ExploreTab"
-        component={ExploreScreen}
-        options={{
-          title: 'استكشاف',
-          tabBarIcon: ({ color, focused }) => (
-            <SearchIcon size={23} color={color} active={focused} />
+            <HomeIcon size={24} color={color} active={focused} />
           ),
         }}
       />
@@ -90,9 +126,28 @@ const MainTabs: React.FC = () => {
         name="ReelsTab"
         component={ReelsScreen}
         options={{
-          title: 'ريلز',
+          tabBarAccessibilityLabel: 'ريلز',
           tabBarIcon: ({ color, focused }) => (
-            <ReelsIcon size={23} color={color} active={focused} />
+            <ReelsIcon size={24} color={color} active={focused} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="CameraTab"
+        component={CameraStudioScreen}
+        options={{
+          tabBarAccessibilityLabel: 'الكاميرا والفلاتر',
+          tabBarIcon: ({ focused }) => (
+            <View
+              style={[
+                styles.cameraTabCircle,
+                {
+                  backgroundColor: focused ? colors.accentBlue : colors.textPrimary,
+                },
+              ]}
+            >
+              <CameraIcon size={21} color={focused ? '#FFFFFF' : colors.bgSurface} />
+            </View>
           ),
         }}
       />
@@ -100,9 +155,19 @@ const MainTabs: React.FC = () => {
         name="MessagesTab"
         component={MessagesScreen}
         options={{
-          title: 'الرسائل',
+          tabBarAccessibilityLabel: 'الرسائل',
           tabBarIcon: ({ color, focused }) => (
-            <MessagesIcon size={23} color={color} active={focused} />
+            <MessagesIcon size={24} color={color} active={focused} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="ExploreTab"
+        component={ExploreScreen}
+        options={{
+          tabBarAccessibilityLabel: 'استكشاف وقريبون',
+          tabBarIcon: ({ color, focused }) => (
+            <SearchIcon size={24} color={color} active={focused} />
           ),
         }}
       />
@@ -110,9 +175,9 @@ const MainTabs: React.FC = () => {
         name="ProfileTab"
         component={ProfileScreen}
         options={{
-          title: 'حسابي',
+          tabBarAccessibilityLabel: 'حسابي',
           tabBarIcon: ({ color, focused }) => (
-            <UserIcon size={23} color={color} active={focused} />
+            <UserIcon size={24} color={color} active={focused} />
           ),
         }}
       />
@@ -182,6 +247,41 @@ const RootNavigator: React.FC = () => {
               options={{ title: 'إنشاء محتوى جديد', presentation: 'modal' }}
             />
             <Stack.Screen
+              name="CameraStudio"
+              component={CameraStudioScreen}
+              options={{ headerShown: false, presentation: 'fullScreenModal' }}
+            />
+            <Stack.Screen
+              name="Vault"
+              component={VaultScreen}
+              options={{ title: 'خزنة الذكريات (Memories)' }}
+            />
+            <Stack.Screen
+              name="EditProfile"
+              component={EditProfileScreen}
+              options={{ title: 'تعديل الملف الشخصي' }}
+            />
+            <Stack.Screen
+              name="ProDashboard"
+              component={ProDashboardScreen}
+              options={{ title: 'لوحة التحكم الاحترافية' }}
+            />
+            <Stack.Screen
+              name="SavedArchive"
+              component={SavedArchiveScreen}
+              options={{ title: 'المحفوظات والأرشيف والنشاط' }}
+            />
+            <Stack.Screen
+              name="PrivacyCenter"
+              component={PrivacyCenterScreen}
+              options={{ title: 'الخصوصية والأصدقاء المقربون' }}
+            />
+            <Stack.Screen
+              name="NativeLegal"
+              component={NativeLegalScreen}
+              options={{ title: 'المعلومات والسياسات' }}
+            />
+            <Stack.Screen
               name="ChatRoom"
               component={ChatRoomScreen}
               options={{ title: 'المحادثة' }}
@@ -194,7 +294,7 @@ const RootNavigator: React.FC = () => {
             <Stack.Screen
               name="Settings"
               component={SettingsScreen}
-              options={{ title: 'الإعدادات والخصوصية' }}
+              options={{ title: 'الإعدادات والنشاط' }}
             />
           </Stack.Navigator>
 
@@ -223,6 +323,13 @@ export default function App() {
 const styles = StyleSheet.create({
   splash: {
     flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cameraTabCircle: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',
   },

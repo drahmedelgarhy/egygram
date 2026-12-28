@@ -5,6 +5,11 @@ import { supabase } from '../lib/supabase';
 
 WebBrowser.maybeCompleteAuthSession();
 
+export interface ProfileLinkItem {
+  title: string;
+  url: string;
+}
+
 export interface MobileIdentity {
   id: string;
   kind: 'personal' | 'page';
@@ -17,6 +22,14 @@ export interface MobileIdentity {
   headline?: string;
   location?: string;
   category?: string;
+  externalLinks: ProfileLinkItem[];
+  pinnedPostIds: string[];
+  sleepModeEnabled?: boolean;
+  hideLikeCounts?: boolean;
+  commentsControl?: 'everyone' | 'followers' | 'off';
+  mentionsControl?: 'everyone' | 'followers' | 'off';
+  hiddenWords: string[];
+  activeNoteText?: string;
   followersCount: number;
   followingCount: number;
   postsCount: number;
@@ -24,6 +37,42 @@ export interface MobileIdentity {
   badges: string[];
   pinnedGiftId?: string;
   platformRole: 'user' | 'moderator' | 'super_admin';
+}
+
+export interface MobileHighlightItem {
+  id: string;
+  mediaUrl: string;
+  mediaType: 'image' | 'video';
+  caption: string;
+}
+
+export interface MobileHighlight {
+  id: string;
+  userId: string;
+  title: string;
+  coverUrl: string;
+  items: MobileHighlightItem[];
+}
+
+export interface MobileStoryViewer {
+  userId: string;
+  fullName: string;
+  handle: string;
+  liked: boolean;
+}
+
+export interface MobileVaultMemory {
+  id: string;
+  storagePath: string;
+  signedUrl: string;
+  mediaType: 'photo' | 'video';
+  caption: string;
+  filterId: string;
+  albumName: string;
+  isSecret: boolean;
+  isFavorite: boolean;
+  durationSec: number;
+  createdAt: string;
 }
 
 export interface MobilePoll {
@@ -67,6 +116,7 @@ export interface MobilePost {
 
 export interface MobileStory {
   id: string;
+  authorUserId: string;
   authorName: string;
   authorHandle: string;
   authorAvatar: string | null;
@@ -74,6 +124,12 @@ export interface MobileStory {
   caption: string;
   timeAgo: string;
   seen: boolean;
+  likesCount: number;
+  likedByMe: boolean;
+  viewsCount: number;
+  audience: 'everyone' | 'close_friends';
+  filterId: string;
+  mediaType: 'image' | 'video';
 }
 
 export interface MobileReel {
@@ -455,6 +511,21 @@ export async function fetchWorkspace(userId: string): Promise<MobileWorkspace | 
     .maybeSingle();
   if (!prof || prof.is_deleted) return null;
 
+  const rawLinks = Array.isArray(prof.external_links)
+    ? (prof.external_links as { title?: string; url?: string }[])
+        .filter((l) => Boolean(l?.url))
+        .map((l) => ({ title: String(l.title || l.url || ''), url: String(l.url || '') }))
+    : [];
+
+  const { data: myNoteRow } = await supabase
+    .from('status_notes')
+    .select('note_text')
+    .eq('user_id', userId)
+    .gt('expires_at', new Date().toISOString())
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
   const personal: MobileIdentity = {
     id: prof.id,
     kind: 'personal',
@@ -466,6 +537,15 @@ export async function fetchWorkspace(userId: string): Promise<MobileWorkspace | 
     bio: prof.bio || '',
     headline: prof.headline || undefined,
     location: prof.location || undefined,
+    category: prof.category || '',
+    externalLinks: rawLinks,
+    pinnedPostIds: Array.isArray(prof.pinned_post_ids) ? (prof.pinned_post_ids as string[]) : [],
+    sleepModeEnabled: Boolean(prof.sleep_mode_enabled),
+    hideLikeCounts: Boolean(prof.hide_like_counts),
+    commentsControl: (prof.comments_control as MobileIdentity['commentsControl']) || 'everyone',
+    mentionsControl: (prof.mentions_control as MobileIdentity['mentionsControl']) || 'everyone',
+    hiddenWords: Array.isArray(prof.hidden_words) ? (prof.hidden_words as string[]) : [],
+    activeNoteText: myNoteRow?.note_text || undefined,
     followersCount: prof.followers_count || 0,
     followingCount: prof.following_count || 0,
     postsCount: prof.posts_count || 0,
@@ -503,6 +583,9 @@ export async function fetchWorkspace(userId: string): Promise<MobileWorkspace | 
     verified: Boolean(p.verified),
     bio: p.bio || '',
     category: p.category || 'صفحة رسمية',
+    externalLinks: [],
+    pinnedPostIds: [],
+    hiddenWords: [],
     followersCount: p.followers_count || 0,
     followingCount: 0,
     postsCount: p.posts_count || 0,
@@ -705,22 +788,26 @@ export async function fetchStories(userId: string): Promise<MobileStory[]> {
     .select('*')
     .gt('expires_at', new Date().toISOString())
     .order('created_at', { ascending: false })
-    .limit(20);
+    .limit(24);
   if (!rows || rows.length === 0) return [];
 
+  const storyIds = rows.map((s) => s.id);
   const authorIds = Array.from(new Set(rows.map((s) => s.author_user_id)));
-  const [{ data: profs }, { data: views }] = await Promise.all([
+  const [{ data: profs }, { data: views }, { data: likes }] = await Promise.all([
     supabase.from('profiles').select('id, full_name, handle, avatar_url').in('id', authorIds),
-    supabase.from('story_views').select('story_id').eq('viewer_id', userId),
+    supabase.from('story_views').select('story_id').eq('viewer_id', userId).in('story_id', storyIds),
+    supabase.from('story_likes').select('story_id').eq('user_id', userId).in('story_id', storyIds),
   ]);
 
   const pMap = new Map((profs || []).map((p) => [p.id, p]));
   const seenSet = new Set((views || []).map((v) => v.story_id));
+  const likedSet = new Set((likes || []).map((l) => l.story_id));
 
   return rows.map((s) => {
     const p = pMap.get(s.author_user_id);
     return {
       id: s.id,
+      authorUserId: s.author_user_id,
       authorName: p?.full_name || 'عضو',
       authorHandle: p?.handle || 'user',
       authorAvatar: p?.avatar_url || null,
@@ -728,6 +815,12 @@ export async function fetchStories(userId: string): Promise<MobileStory[]> {
       caption: s.caption || '',
       timeAgo: formatTimeAgo(s.created_at),
       seen: seenSet.has(s.id),
+      likesCount: s.likes_count || 0,
+      likedByMe: likedSet.has(s.id),
+      viewsCount: s.views_count || 0,
+      audience: s.audience === 'close_friends' ? 'close_friends' : 'everyone',
+      filterId: s.filter_id || 'normal',
+      mediaType: s.media_type === 'video' ? 'video' : 'image',
     };
   });
 }
@@ -949,4 +1042,273 @@ export async function sendGiftNative(params: {
     newStarsBalance: res?.new_stars_balance,
     editionLabel: res?.edition_label,
   };
+}
+
+// === v10 Pro Profile, Story Interactions, Highlights, Privacy & Snapchat Vault APIs ===
+
+export async function updateFullProfileNative(
+  userId: string,
+  payload: {
+    full_name?: string;
+    handle?: string;
+    bio?: string;
+    category?: string;
+    headline?: string;
+    location?: string;
+    avatar_url?: string | null;
+    cover_url?: string | null;
+    external_links?: ProfileLinkItem[];
+    pinned_post_ids?: string[];
+    sleep_mode_enabled?: boolean;
+    hide_like_counts?: boolean;
+    private_account?: boolean;
+    online_status_visible?: boolean;
+    comments_control?: 'everyone' | 'followers' | 'off';
+    mentions_control?: 'everyone' | 'followers' | 'off';
+    hidden_words?: string[];
+  }
+): Promise<{ error?: string }> {
+  const cleanPayload: Record<string, unknown> = { ...payload };
+  if (typeof payload.category === 'string' && payload.headline === undefined) {
+    cleanPayload.headline = payload.category;
+  }
+  if (typeof payload.handle === 'string') {
+    const clean = payload.handle.trim().toLowerCase().replace(/^@/, '');
+    if (!/^[a-z0-9._]{3,24}$/.test(clean)) {
+      return { error: 'اسم المستخدم يجب أن يكون 3-24 حرفاً إنجليزياً أو أرقام أو (. _).' };
+    }
+    cleanPayload.handle = clean;
+  }
+  const { error } = await supabase.from('profiles').update(cleanPayload).eq('id', userId);
+  if (error) {
+    if (error.message.includes('duplicate key') || error.message.includes('already taken')) {
+      return { error: 'اسم المستخدم هذا محجوز بالفعل — اختر اسماً آخر.' };
+    }
+    return { error: error.message };
+  }
+  return {};
+}
+
+export async function toggleStoryLikeNative(
+  storyId: string,
+  userId: string,
+  currentlyLiked: boolean
+): Promise<void> {
+  if (currentlyLiked) {
+    await supabase.from('story_likes').delete().eq('story_id', storyId).eq('user_id', userId);
+  } else {
+    await supabase.from('story_likes').insert({ story_id: storyId, user_id: userId });
+  }
+}
+
+export async function sendStoryReplyNative(params: {
+  storyId: string;
+  storyAuthorUserId: string;
+  storyAuthorHandle: string;
+  senderId: string;
+  body: string;
+}): Promise<{ error?: string }> {
+  const { error } = await supabase.from('story_replies').insert({
+    story_id: params.storyId,
+    sender_id: params.senderId,
+    body: params.body.trim(),
+  });
+  if (error) return { error: error.message };
+
+  // Also deliver reply into Direct Messages so the author receives it immediately in Chat!
+  if (params.storyAuthorUserId !== params.senderId && params.storyAuthorHandle) {
+    const { data: threadId } = await supabase.rpc('start_direct_thread', {
+      p_target_handle: params.storyAuthorHandle,
+    });
+    if (threadId) {
+      await supabase.from('messages').insert({
+        thread_id: String(threadId),
+        sender_id: params.senderId,
+        body: `رد على قصتك: ${params.body.trim()}`,
+      });
+    }
+  }
+  return {};
+}
+
+export async function fetchStoryViewersNative(storyId: string): Promise<MobileStoryViewer[]> {
+  const [{ data: viewRows }, { data: likeRows }] = await Promise.all([
+    supabase.from('story_views').select('viewer_id').eq('story_id', storyId),
+    supabase.from('story_likes').select('user_id').eq('story_id', storyId),
+  ]);
+  const likedSet = new Set((likeRows || []).map((l) => l.user_id));
+  const ids = Array.from(
+    new Set([
+      ...(viewRows || []).map((v) => v.viewer_id),
+      ...(likeRows || []).map((l) => l.user_id),
+    ])
+  );
+  if (ids.length === 0) return [];
+  const { data: profs } = await supabase
+    .from('profiles')
+    .select('id, full_name, handle')
+    .in('id', ids);
+  return (profs || []).map((p) => ({
+    userId: p.id,
+    fullName: p.full_name,
+    handle: p.handle,
+    liked: likedSet.has(p.id),
+  }));
+}
+
+export async function deleteStoryNative(storyId: string): Promise<{ error?: string }> {
+  const { error } = await supabase.from('stories').delete().eq('id', storyId);
+  return error ? { error: error.message } : {};
+}
+
+export async function fetchHighlightsNative(userId: string): Promise<MobileHighlight[]> {
+  const { data: hlRows } = await supabase
+    .from('story_highlights')
+    .select('*')
+    .eq('user_id', userId)
+    .order('sort_order', { ascending: true })
+    .order('created_at', { ascending: false });
+  if (!hlRows || hlRows.length === 0) return [];
+
+  const hlIds = hlRows.map((h) => h.id);
+  const { data: itemRows } = await supabase
+    .from('story_highlight_items')
+    .select('*')
+    .in('highlight_id', hlIds)
+    .order('created_at', { ascending: true });
+
+  return hlRows.map((h) => ({
+    id: h.id,
+    userId: h.user_id,
+    title: h.title,
+    coverUrl: h.cover_url || '',
+    items: (itemRows || [])
+      .filter((it) => it.highlight_id === h.id)
+      .map((it) => ({
+        id: it.id,
+        mediaUrl: it.media_url,
+        mediaType: it.media_type === 'video' ? 'video' : 'image',
+        caption: it.caption || '',
+      })),
+  }));
+}
+
+export async function createHighlightNative(params: {
+  userId: string;
+  title: string;
+  coverUrl: string;
+  storyId?: string;
+  mediaUrl: string;
+  caption?: string;
+}): Promise<{ error?: string }> {
+  const { data: hl, error } = await supabase
+    .from('story_highlights')
+    .insert({
+      user_id: params.userId,
+      title: params.title.trim(),
+      cover_url: params.coverUrl,
+    })
+    .select('id')
+    .single();
+  if (error || !hl) return { error: error?.message || 'تعذر إنشاء أبرز القصص.' };
+
+  await supabase.from('story_highlight_items').insert({
+    highlight_id: hl.id,
+    story_id: params.storyId || null,
+    media_url: params.mediaUrl,
+    media_type: 'image',
+    caption: params.caption || '',
+  });
+  return {};
+}
+
+// === Snapchat Memories & Private "My Eyes Only" Vault ===
+
+export async function saveToVaultNative(params: {
+  userId: string;
+  uri: string;
+  mimeType: string;
+  mediaType: 'photo' | 'video';
+  caption?: string;
+  filterId?: string;
+  isSecret?: boolean;
+  albumName?: string;
+}): Promise<{ error?: string }> {
+  try {
+    const response = await fetch(params.uri);
+    const arrayBuffer = await response.arrayBuffer();
+    const ext = params.mediaType === 'video' ? 'mp4' : params.mimeType.includes('png') ? 'png' : 'jpg';
+    const storagePath = `${params.userId}/${Date.now()}-${Math.random().toString(36).slice(2, 9)}.${ext}`;
+
+    const { error: upErr } = await supabase.storage.from('vault').upload(storagePath, arrayBuffer, {
+      contentType: params.mimeType || (params.mediaType === 'video' ? 'video/mp4' : 'image/jpeg'),
+      upsert: false,
+    });
+    if (upErr) return { error: upErr.message };
+
+    const { error: dbErr } = await supabase.from('vault_memories').insert({
+      user_id: params.userId,
+      storage_path: storagePath,
+      media_type: params.mediaType,
+      caption: (params.caption || '').trim(),
+      filter_id: params.filterId || 'normal',
+      album_name: params.albumName || (params.isSecret ? 'الخزنة السرية' : 'الذكريات'),
+      is_secret: Boolean(params.isSecret),
+    });
+    if (dbErr) return { error: dbErr.message };
+    return {};
+  } catch (err: unknown) {
+    const e = err as { message?: string };
+    return { error: e?.message || 'تعذر الحفظ في الخزنة السحابية.' };
+  }
+}
+
+export async function fetchVaultMemoriesNative(
+  userId: string,
+  isSecret: boolean
+): Promise<MobileVaultMemory[]> {
+  const { data: rows } = await supabase
+    .from('vault_memories')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('is_secret', isSecret)
+    .order('created_at', { ascending: false })
+    .limit(80);
+  if (!rows || rows.length === 0) return [];
+
+  const paths = rows.map((r) => r.storage_path);
+  const { data: signedList } = await supabase.storage.from('vault').createSignedUrls(paths, 3600);
+  const urlMap = new Map<string, string>();
+  for (const s of signedList || []) {
+    if (s.path && s.signedUrl) urlMap.set(s.path, s.signedUrl);
+  }
+
+  return rows.map((r) => ({
+    id: r.id,
+    storagePath: r.storage_path,
+    signedUrl: urlMap.get(r.storage_path) || '',
+    mediaType: r.media_type === 'video' ? 'video' : 'photo',
+    caption: r.caption || '',
+    filterId: r.filter_id || 'normal',
+    albumName: r.album_name || 'الذكريات',
+    isSecret: Boolean(r.is_secret),
+    isFavorite: Boolean(r.is_favorite),
+    durationSec: r.duration_sec || 0,
+    createdAt: formatTimeAgo(r.created_at),
+  }));
+}
+
+export async function toggleVaultSecretNative(memoryId: string, nextSecret: boolean): Promise<void> {
+  await supabase.from('vault_memories').update({ is_secret: nextSecret }).eq('id', memoryId);
+}
+
+export async function toggleVaultFavoriteNative(memoryId: string, nextFav: boolean): Promise<void> {
+  await supabase.from('vault_memories').update({ is_favorite: nextFav }).eq('id', memoryId);
+}
+
+export async function deleteVaultMemoryNative(memoryId: string, storagePath: string): Promise<void> {
+  await Promise.all([
+    supabase.from('vault_memories').delete().eq('id', memoryId),
+    supabase.storage.from('vault').remove([storagePath]),
+  ]);
 }

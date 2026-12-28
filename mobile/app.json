@@ -29,6 +29,7 @@
         "NSPhotoLibraryUsageDescription": "يحتاج إيجي غرام إلى مكتبة الصور لاختيار الصور والفيديوهات للمنشورات والريلز والملف الشخصي.",
         "NSPhotoLibraryAddUsageDescription": "يحتاج إيجي غرام إلى إذن لحفظ الصور ومقاطع الفيديو على جهازك.",
         "NSMicrophoneUsageDescription": "يحتاج إيجي غرام إلى الميكروفون لتسجيل الصوت في مقاطع الريلز والرسائل.",
+        "NSFaceIDUsageDescription": "يستخدم إيجي غرام Face ID لحماية خزنة صورك السرية (My Eyes Only) بخصوصية تامة.",
         "NSLocationWhenInUseUsageDescription": "يستخدم إيجي غرام موقعك التقريبي فقط عند تفعيلك الاختياري لميزة الأشخاص القريبين ولا يشارك إحداثياتك الدقيقة أبداً."
       }
     },
@@ -50,6 +51,27 @@
       "expo-apple-authentication",
       "expo-secure-store",
       "expo-video",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "يحتاج إيجي غرام إلى الكاميرا لتصوير الصور والفيديوهات بـ 112 فلتر مجاني.",
+          "microphonePermission": "يحتاج إيجي غرام إلى الميكروفون لتسجيل الصوت في الفيديوهات والريلز.",
+          "recordAudioAndroid": true
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "يحتاج إيجي غرام إلى مكتبة الصور لعرض أحدث الصور وحفظ الذكريات.",
+          "savePhotosPermission": "يحتاج إيجي غرام إلى إذن لحفظ الصور ومقاطع الفيديو في جهازك."
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "يستخدم إيجي غرام Face ID لحماية خزنة الصور السرية (My Eyes Only)."
+        }
+      ],
       [
         "expo-image-picker",
         {

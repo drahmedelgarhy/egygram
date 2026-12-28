@@ -505,7 +505,7 @@ const styles = StyleSheet.create({
   },
   listPad: {
     paddingHorizontal: 14,
-    paddingBottom: 24,
+    paddingBottom: 112,
     gap: 10,
   },
   personCard: {

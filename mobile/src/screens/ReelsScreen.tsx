@@ -120,7 +120,7 @@ const ReelItemCard: React.FC<ReelItemCardProps> = ({
       </Pressable>
 
       {/* Side vertical Instagram/TikTok action rail */}
-      <View style={[styles.actionRail, { bottom: 26 }]}>
+      <View style={[styles.actionRail, { bottom: Math.max(insets.bottom, 12) + 82 }]}>
         <Pressable onPress={() => onToggleLike(reel)} style={styles.railBtn}>
           <HeartIcon size={28} color="#FFFFFF" active={reel.likedByMe} />
           <Text style={styles.railCount}>{reel.likesCount}</Text>
@@ -150,7 +150,7 @@ const ReelItemCard: React.FC<ReelItemCardProps> = ({
       </View>
 
       {/* Bottom author & caption */}
-      <View style={styles.bottomInfo}>
+      <View style={[styles.bottomInfo, { bottom: Math.max(insets.bottom, 12) + 78 }]}>
         <View style={styles.creatorRow}>
           {reel.authorAvatar ? (
             <Image source={{ uri: reel.authorAvatar }} style={styles.creatorAvatar} contentFit="cover" />

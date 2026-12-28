@@ -22,6 +22,7 @@ import * as Haptics from 'expo-haptics';
 import { BrandLogo } from '../components/BrandLogo';
 import {
   BookmarkIcon,
+  CameraIcon,
   CloseIcon,
   CommentIcon,
   GiftIcon,
@@ -32,6 +33,7 @@ import {
   SendIcon,
   ShareIcon,
   StarIcon,
+  VaultIcon,
   VerifiedBadge,
 } from '../components/Icons';
 import { StoryViewerModal } from '../components/StoryViewerModal';
@@ -258,7 +260,7 @@ export const FeedScreen: React.FC = () => {
         ]}
       >
         <Pressable
-          onPress={() => navigation.navigate('Create', { initialMode: 'story' })}
+          onPress={() => navigation.navigate('CameraStudio', { initialTarget: 'story' })}
           style={styles.storyItem}
         >
           <View
@@ -549,6 +551,20 @@ export const FeedScreen: React.FC = () => {
         <BrandLogo iconSize={28} showWordmark />
         <View style={styles.topActions}>
           <Pressable
+            onPress={() => navigation.navigate('Vault')}
+            style={styles.topIconBtn}
+            hitSlop={8}
+          >
+            <VaultIcon size={22} color={colors.textPrimary} />
+          </Pressable>
+          <Pressable
+            onPress={() => navigation.navigate('CameraStudio', { initialTarget: 'story' })}
+            style={styles.topIconBtn}
+            hitSlop={8}
+          >
+            <CameraIcon size={23} color={colors.textPrimary} />
+          </Pressable>
+          <Pressable
             onPress={() => navigation.navigate('Wallet')}
             style={[styles.starsPill, { backgroundColor: colors.bgElevated }]}
           >
@@ -617,6 +633,7 @@ export const FeedScreen: React.FC = () => {
             </View>
           }
           style={{ backgroundColor: colors.bgPage }}
+          contentContainerStyle={{ paddingBottom: 110 }}
           showsVerticalScrollIndicator={false}
         />
       )}
@@ -626,6 +643,7 @@ export const FeedScreen: React.FC = () => {
         initialIndex={activeStoryIndex}
         onClose={() => setActiveStoryIndex(null)}
         onSeen={markStorySeen}
+        onStoryUpdated={() => void loadData(mood, true)}
       />
 
       {/* Comments Sheet Modal */}

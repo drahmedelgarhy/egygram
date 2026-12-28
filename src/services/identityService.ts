@@ -53,6 +53,7 @@ export async function fetchCloudWorkspace(userId: string): Promise<CloudWorkspac
   const profile = await fetchProfileWithRetry(userId);
   if (!profile || profile.is_deleted) return null;
 
+  const profileExtra = profile as typeof profile & { category?: string | null };
   const personalIdentity: Identity = {
     id: profile.id,
     kind: 'personal',
@@ -61,7 +62,8 @@ export async function fetchCloudWorkspace(userId: string): Promise<CloudWorkspac
     avatar: profile.avatar_url || MEDIA.avatarAhmed,
     coverUrl: profile.cover_url || undefined,
     verified: profile.verified,
-    headline: profile.headline || undefined,
+    category: profileExtra.category || undefined,
+    headline: profile.headline || profileExtra.category || undefined,
     location: profile.location || undefined,
     bio: profile.bio || 'عضو على منصة Egygram',
     socialLinks: asSocialLinks(profile.social_links),
