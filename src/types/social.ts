@@ -272,7 +272,7 @@ export interface ChatThread {
   ownerId?: string;
   canPost?: boolean;
   isMember?: boolean;
-  // v7 Telegram + Instagram Hybrid Channel/Group Settings
+  // Hybrid Channel/Group Settings
   handle?: string;
   isPublic?: boolean;
   inviteCode?: string;

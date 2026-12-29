@@ -222,7 +222,7 @@ export const MessagesScreen: React.FC = () => {
         ))}
       </ScrollView>
 
-      {/* Telegram-style Folders */}
+      {/* Smart Inbox Folders */}
       <View style={styles.foldersRow}>
         {(
           [

@@ -53,7 +53,6 @@ const SOCIAL_META: { key: keyof SocialLinks; label: string }[] = [
   { key: 'youtube', label: 'YouTube' },
   { key: 'tiktok', label: 'TikTok' },
   { key: 'linkedin', label: 'LinkedIn' },
-  { key: 'telegram', label: 'Telegram' },
   { key: 'whatsapp', label: 'WhatsApp' },
 ];
 

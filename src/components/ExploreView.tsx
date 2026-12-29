@@ -53,7 +53,7 @@ interface ExploreViewProps {
 
 type ExploreFilter = 'الكل' | 'أشخاص' | 'صفحات' | 'مجموعات وقنوات' | 'منشورات وريلز' | 'هاشتاجات';
 
-const RECENT_SEARCHES = ['القاهرة', 'استوديو مدار', 'قهوة', 'تليجرام'];
+const RECENT_SEARCHES = ['القاهرة', 'استوديو مدار', 'قهوة', 'إيجي غرام'];
 
 export const ExploreView: React.FC<ExploreViewProps> = ({
   query,
@@ -160,7 +160,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
           <SearchIcon size={18} />
           <input
             type="text"
-            placeholder="ابحث عن أشخاص (@handle)، صفحات، قنوات وجروبات تليجرام، ريلز، أو هاشتاج..."
+            placeholder="ابحث عن أشخاص (@handle)، صفحات، قنوات ومجتمعات، ريلز، أو هاشتاج..."
             value={query}
             onChange={(e) => onQueryChange(e.target.value)}
           />

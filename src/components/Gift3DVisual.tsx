@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React, { useId, useState } from 'react';
 import { getGiftThemeMeta } from '../data/giftArtworks';
 
 export const Star3D: React.FC<{ size?: number; className?: string }> = ({
@@ -45,28 +45,64 @@ export const Gift3DArtwork: React.FC<{
   giftName?: string;
   size?: number;
   animated?: boolean;
+  interactiveTilt?: boolean;
   className?: string;
-}> = ({ giftId, giftName, size = 76, className = '' }) => {
+}> = ({ giftId, giftName, size = 84, animated = false, interactiveTilt = false, className = '' }) => {
   const meta = getGiftThemeMeta(giftId || giftName);
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0, sx: 50, sy: 50, hovering: false });
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLSpanElement>) => {
+    if (!interactiveTilt) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width;
+    const y = (e.clientY - rect.top) / rect.height;
+    setTilt({
+      rx: (0.5 - y) * 20,
+      ry: (x - 0.5) * 24,
+      sx: Math.round(x * 100),
+      sy: Math.round(y * 100),
+      hovering: true,
+    });
+  };
+
+  const handleMouseLeave = () => {
+    if (!interactiveTilt) return;
+    setTilt({ rx: 0, ry: 0, sx: 50, sy: 50, hovering: false });
+  };
 
   return (
     <span
-      className={`gift-3d-frame ${className}`}
-      style={{ width: size, height: size }}
+      className={`gift-3d-frame gift-3d-obsidian ${animated ? 'is-animated' : ''} ${className}`}
+      onMouseMove={handleMouseMove}
+      onMouseLeave={handleMouseLeave}
+      style={{
+        width: size,
+        height: size,
+        ['--gift-glow' as string]: meta.accentColor,
+        transform: interactiveTilt
+          ? `perspective(720px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) scale(${tilt.hovering ? 1.07 : 1})`
+          : undefined,
+      }}
     >
-      <picture style={{ display: 'contents' }}>
-        <source srcSet={meta.webp} type="image/webp" />
-        <img
-          src={meta.image}
-          alt={giftName || giftId || 'هدية متحركة'}
-          width={size}
-          height={size}
-          loading="lazy"
-          decoding="async"
-          fetchPriority="low"
-          className="gift-3d-img"
-        />
-      </picture>
+      <img
+        src={meta.image}
+        alt={giftName || giftId || 'هدية ثلاثية الأبعاد'}
+        width={size}
+        height={size}
+        loading="lazy"
+        decoding="async"
+        fetchPriority="low"
+        className="gift-3d-img"
+      />
+      <span
+        className="gift-3d-specular"
+        style={{
+          background: tilt.hovering
+            ? `radial-gradient(circle at ${tilt.sx}% ${tilt.sy}%, rgba(255,255,255,0.28) 0%, transparent 58%)`
+            : undefined,
+        }}
+        aria-hidden="true"
+      />
     </span>
   );
 };

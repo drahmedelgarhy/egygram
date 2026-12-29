@@ -1,108 +1,202 @@
+export type GiftCategory = 'classic' | 'royal' | 'supercars' | 'mythic';
+export type GiftMotionStyle = 'levitate' | 'drive-in' | 'soar-in' | 'descend-crown' | 'prism-pulse';
+
 export interface GiftThemeMeta {
-  webp: string;
+  id: string;
   image: string;
   burstTag: string;
+  category: GiftCategory;
+  motion: GiftMotionStyle;
+  accentColor: string;
+  particleColors: string[];
+  subtitle: string;
 }
 
-export const ANIMATED_V6_GIFT_IDS = new Set([
-  'gift-sparkling-heart',
-  'gift-fire-flame',
-  'gift-hot-coffee',
-  'gift-heart-ribbon',
-  'gift-teddy-bear',
-  'gift-party-popper',
-  'gift-birthday-cake',
-  'gift-heart-fire',
-  'gift-crystal-ball',
-  'gift-unicorn',
-  'gift-space-rocket',
-  'gift-glowing-star',
-  'gift-racing-car',
-  'gift-luxury-yacht',
-  'gift-galaxy-planet',
+/**
+ * Egygram v14 Ultra-Luxury 3D CGI Gift Vault (16 Photorealistic Studio Renders)
+ * Exported under both LUXURY_V14_GIFT_IDS and ANIMATED_V6_GIFT_IDS for clean backwards compatibility.
+ */
+export const LUXURY_V14_GIFT_IDS = new Set([
+  'gift-velvet-rose',
+  'gift-royal-coffee',
+  'gift-ruby-heart',
+  'gift-emerald-perfume',
+  'gift-diamond-ring',
   'gift-golden-lion',
+  'gift-royal-falcon',
+  'gift-royal-crown',
+  'gift-luxury-watch',
+  'gift-ferrari-gt',
+  'gift-lamborghini-svj',
+  'gift-mythic-phoenix',
+  'gift-private-jet',
+  'gift-cyber-pyramid',
+  'gift-bugatti-hyper',
+  'gift-imperial-palace',
 ]);
 
+export const ANIMATED_V6_GIFT_IDS = LUXURY_V14_GIFT_IDS;
+
 const GIFT_ARTWORK_MAP: Record<string, GiftThemeMeta> = {
-  'gift-sparkling-heart': {
-    webp: './gifts/gift-sparkling-heart.webp',
-    image: './gifts/gift-sparkling-heart.png',
-    burstTag: 'هدية تليجرام متحركة',
+  'gift-velvet-rose': {
+    id: 'gift-velvet-rose',
+    image: './gifts/gift-velvet-rose.jpg',
+    burstTag: 'إهداء راقٍ',
+    category: 'classic',
+    motion: 'levitate',
+    accentColor: '#E11D48',
+    particleColors: ['#F43F5E', '#FBBF24', '#FFFFFF'],
+    subtitle: 'وردة مخملية مطعّمة بالذهب عيار 24',
   },
-  'gift-fire-flame': {
-    webp: './gifts/gift-fire-flame.webp',
-    image: './gifts/gift-fire-flame.png',
-    burstTag: 'تفاعل مشتعل',
+  'gift-royal-coffee': {
+    id: 'gift-royal-coffee',
+    image: './gifts/gift-royal-coffee.jpg',
+    burstTag: 'ضيافة فاخرة',
+    category: 'classic',
+    motion: 'levitate',
+    accentColor: '#D4AF37',
+    particleColors: ['#F59E0B', '#FDE68A', '#FFFFFF'],
+    subtitle: 'إسبريسو أوبسيديان بحواف ذهبية خالصة',
   },
-  'gift-hot-coffee': {
-    webp: './gifts/gift-hot-coffee.webp',
-    image: './gifts/gift-hot-coffee.png',
-    burstTag: 'دعوة دافئة',
+  'gift-ruby-heart': {
+    id: 'gift-ruby-heart',
+    image: './gifts/gift-ruby-heart.jpg',
+    burstTag: 'جوهرة نادرة',
+    category: 'classic',
+    motion: 'prism-pulse',
+    accentColor: '#DC2626',
+    particleColors: ['#EF4444', '#FBBF24', '#FFE4E6'],
+    subtitle: 'قلب ياقوت قرمزي داخل هالة ذهبية مرصّعة',
   },
-  'gift-heart-ribbon': {
-    webp: './gifts/gift-heart-ribbon.webp',
-    image: './gifts/gift-heart-ribbon.png',
-    burstTag: 'هدية خاصة',
+  'gift-emerald-perfume': {
+    id: 'gift-emerald-perfume',
+    image: './gifts/gift-emerald-perfume.jpg',
+    burstTag: 'إصدار خاص',
+    category: 'classic',
+    motion: 'levitate',
+    accentColor: '#C89B3C',
+    particleColors: ['#F59E0B', '#FDE68A', '#E2E8F0'],
+    subtitle: 'قارورة كريستال أوبسيديان بإكسير ذهبي',
   },
-  'gift-teddy-bear': {
-    webp: './gifts/gift-teddy-bear.webp',
-    image: './gifts/gift-teddy-bear.png',
-    burstTag: 'تحفة تليجرام',
-  },
-  'gift-party-popper': {
-    webp: './gifts/gift-party-popper.webp',
-    image: './gifts/gift-party-popper.png',
-    burstTag: 'أجواء احتفال',
-  },
-  'gift-birthday-cake': {
-    webp: './gifts/gift-birthday-cake.webp',
-    image: './gifts/gift-birthday-cake.png',
-    burstTag: 'مناسبة سعيدة',
-  },
-  'gift-heart-fire': {
-    webp: './gifts/gift-heart-fire.webp',
-    image: './gifts/gift-heart-fire.png',
-    burstTag: 'إصدار محدود',
-  },
-  'gift-crystal-ball': {
-    webp: './gifts/gift-crystal-ball.webp',
-    image: './gifts/gift-crystal-ball.png',
-    burstTag: 'إصدار محدود',
-  },
-  'gift-unicorn': {
-    webp: './gifts/gift-unicorn.webp',
-    image: './gifts/gift-unicorn.png',
-    burstTag: 'تحفة نادرة',
-  },
-  'gift-space-rocket': {
-    webp: './gifts/gift-space-rocket.webp',
-    image: './gifts/gift-space-rocket.png',
-    burstTag: 'انطلاقة تيك توك',
-  },
-  'gift-glowing-star': {
-    webp: './gifts/gift-glowing-star.webp',
-    image: './gifts/gift-glowing-star.png',
-    burstTag: 'بريق النجوم',
-  },
-  'gift-racing-car': {
-    webp: './gifts/gift-racing-car.webp',
-    image: './gifts/gift-racing-car.png',
-    burstTag: 'دعم VIP',
-  },
-  'gift-luxury-yacht': {
-    webp: './gifts/gift-luxury-yacht.webp',
-    image: './gifts/gift-luxury-yacht.png',
-    burstTag: 'إهداء النخبة',
-  },
-  'gift-galaxy-planet': {
-    webp: './gifts/gift-galaxy-planet.webp',
-    image: './gifts/gift-galaxy-planet.png',
-    burstTag: 'مجموعة المجرة',
+  'gift-diamond-ring': {
+    id: 'gift-diamond-ring',
+    image: './gifts/gift-diamond-ring.jpg',
+    burstTag: 'فخامة خالدة',
+    category: 'classic',
+    motion: 'prism-pulse',
+    accentColor: '#E2E8F0',
+    particleColors: ['#FFFFFF', '#BAE6FD', '#FDE68A'],
+    subtitle: 'سوليتير بلاتينيوم وألماس نقي عالي النقاء',
   },
   'gift-golden-lion': {
-    webp: './gifts/gift-golden-lion.webp',
-    image: './gifts/gift-golden-lion.png',
-    burstTag: 'الهدية الأسطورية',
+    id: 'gift-golden-lion',
+    image: './gifts/gift-golden-lion.jpg',
+    burstTag: 'هيبة ملكية',
+    category: 'royal',
+    motion: 'descend-crown',
+    accentColor: '#D97706',
+    particleColors: ['#F59E0B', '#FDE68A', '#FFFFFF'],
+    subtitle: 'تمثال الأسد الملكي المنحوت من الذهب الخالص',
+  },
+  'gift-royal-falcon': {
+    id: 'gift-royal-falcon',
+    image: './gifts/gift-royal-falcon.jpg',
+    burstTag: 'رمز الأصالة',
+    category: 'royal',
+    motion: 'soar-in',
+    accentColor: '#E5A00D',
+    particleColors: ['#FBBF24', '#F59E0B', '#FFFFFF'],
+    subtitle: 'الصقر المصري الذهبي بأجنحة مفرودة',
+  },
+  'gift-royal-crown': {
+    id: 'gift-royal-crown',
+    image: './gifts/gift-royal-crown.jpg',
+    burstTag: 'تتويج ملكي',
+    category: 'royal',
+    motion: 'descend-crown',
+    accentColor: '#F59E0B',
+    particleColors: ['#FDE047', '#F59E0B', '#EF4444', '#FFFFFF'],
+    subtitle: 'تاج إمبراطوري من الذهب والألماس والياقوت',
+  },
+  'gift-luxury-watch': {
+    id: 'gift-luxury-watch',
+    image: './gifts/gift-luxury-watch.jpg',
+    burstTag: 'دقة سويسرية',
+    category: 'royal',
+    motion: 'prism-pulse',
+    accentColor: '#C89B3C',
+    particleColors: ['#F59E0B', '#E2E8F0', '#FFFFFF'],
+    subtitle: 'توربيون ميكانيكي مكشوف بالذهب الوردي والكربون',
+  },
+  'gift-ferrari-gt': {
+    id: 'gift-ferrari-gt',
+    image: './gifts/gift-ferrari-gt.jpg',
+    burstTag: 'سيارة خارقة',
+    category: 'supercars',
+    motion: 'drive-in',
+    accentColor: '#DC2626',
+    particleColors: ['#EF4444', '#F97316', '#FFFFFF', '#FDE047'],
+    subtitle: 'فيراري V12 إيطالية بلون روسو كورسا الأيقوني',
+  },
+  'gift-lamborghini-svj': {
+    id: 'gift-lamborghini-svj',
+    image: './gifts/gift-lamborghini-svj.jpg',
+    burstTag: 'دخول ناري VIP',
+    category: 'supercars',
+    motion: 'drive-in',
+    accentColor: '#F59E0B',
+    particleColors: ['#FBBF24', '#F59E0B', '#FFFFFF', '#F97316'],
+    subtitle: 'لامبورجيني ذهب مطفي وألياف كربون مكشوفة',
+  },
+  'gift-mythic-phoenix': {
+    id: 'gift-mythic-phoenix',
+    image: './gifts/gift-mythic-phoenix.jpg',
+    burstTag: 'تحليق أسطوري',
+    category: 'mythic',
+    motion: 'soar-in',
+    accentColor: '#F97316',
+    particleColors: ['#F97316', '#FBBF24', '#EF4444', '#FFFBEB'],
+    subtitle: 'عنقاء الذهب واللهب تنهض بأجنحة متوهجة',
+  },
+  'gift-private-jet': {
+    id: 'gift-private-jet',
+    image: './gifts/gift-private-jet.jpg',
+    burstTag: 'نخبة العالم',
+    category: 'mythic',
+    motion: 'soar-in',
+    accentColor: '#CBD5E1',
+    particleColors: ['#FFFFFF', '#94A3B8', '#38BDF8', '#FDE68A'],
+    subtitle: 'طائرة خاصة عابرة للقارات من التيتانيوم والأوبسيديان',
+  },
+  'gift-cyber-pyramid': {
+    id: 'gift-cyber-pyramid',
+    image: './gifts/gift-cyber-pyramid.jpg',
+    burstTag: 'تحفة المستقبل',
+    category: 'mythic',
+    motion: 'prism-pulse',
+    accentColor: '#38BDF8',
+    particleColors: ['#38BDF8', '#FBBF24', '#FFFFFF', '#7DD3FC'],
+    subtitle: 'هرم الجيزة الكريستالي العائم بحلقات ضوئية مستقبلية',
+  },
+  'gift-bugatti-hyper': {
+    id: 'gift-bugatti-hyper',
+    image: './gifts/gift-bugatti-hyper.jpg',
+    burstTag: 'أسطورة السرعة',
+    category: 'supercars',
+    motion: 'drive-in',
+    accentColor: '#D4AF37',
+    particleColors: ['#FDE68A', '#D4AF37', '#FFFFFF', '#38BDF8'],
+    subtitle: 'بوجاتي هايبيركار W16 من الكربون والذهب الشامبانيا',
+  },
+  'gift-imperial-palace': {
+    id: 'gift-imperial-palace',
+    image: './gifts/gift-imperial-palace.jpg',
+    burstTag: 'القمة الإمبراطورية',
+    category: 'mythic',
+    motion: 'descend-crown',
+    accentColor: '#FBBF24',
+    particleColors: ['#FDE047', '#F59E0B', '#FFFFFF', '#FEF08A'],
+    subtitle: 'قصر المستقبل العائم بالرخام الأبيض وقباب الذهب',
   },
 };
 
@@ -112,25 +206,22 @@ export function getGiftThemeMeta(giftIdOrName?: string): GiftThemeMeta {
   }
 
   const key = (giftIdOrName || '').toLowerCase();
+  if (key.includes('قصر') || key.includes('palace')) return GIFT_ARTWORK_MAP['gift-imperial-palace'];
+  if (key.includes('بوجاتي') || key.includes('bugatti')) return GIFT_ARTWORK_MAP['gift-bugatti-hyper'];
+  if (key.includes('هرم') || key.includes('pyramid') || key.includes('prism')) return GIFT_ARTWORK_MAP['gift-cyber-pyramid'];
+  if (key.includes('طائرة') || key.includes('jet') || key.includes('صاروخ') || key.includes('rocket')) return GIFT_ARTWORK_MAP['gift-private-jet'];
+  if (key.includes('عنقاء') || key.includes('phoenix')) return GIFT_ARTWORK_MAP['gift-mythic-phoenix'];
+  if (key.includes('لامبورجيني') || key.includes('lamborghini') || key.includes('hyper-car')) return GIFT_ARTWORK_MAP['gift-lamborghini-svj'];
+  if (key.includes('فيراري') || key.includes('ferrari') || key.includes('سباق') || key.includes('car')) return GIFT_ARTWORK_MAP['gift-ferrari-gt'];
+  if (key.includes('ساعة') || key.includes('توربيون') || key.includes('watch')) return GIFT_ARTWORK_MAP['gift-luxury-watch'];
+  if (key.includes('تاج') || key.includes('crown')) return GIFT_ARTWORK_MAP['gift-royal-crown'];
+  if (key.includes('صقر') || key.includes('falcon')) return GIFT_ARTWORK_MAP['gift-royal-falcon'];
   if (key.includes('أسد') || key.includes('lion')) return GIFT_ARTWORK_MAP['gift-golden-lion'];
-  if (key.includes('مجرة') || key.includes('كوكب') || key.includes('galaxy') || key.includes('planet')) {
-    return GIFT_ARTWORK_MAP['gift-galaxy-planet'];
-  }
-  if (key.includes('يخت') || key.includes('yacht')) return GIFT_ARTWORK_MAP['gift-luxury-yacht'];
-  if (key.includes('سيارة') || key.includes('سباق') || key.includes('car')) return GIFT_ARTWORK_MAP['gift-racing-car'];
-  if (key.includes('نجم') || key.includes('تاج') || key.includes('crown') || key.includes('star')) {
-    return GIFT_ARTWORK_MAP['gift-glowing-star'];
-  }
-  if (key.includes('صاروخ') || key.includes('rocket')) return GIFT_ARTWORK_MAP['gift-space-rocket'];
-  if (key.includes('وحيد') || key.includes('unicorn')) return GIFT_ARTWORK_MAP['gift-unicorn'];
-  if (key.includes('كرة') || key.includes('ماسة') || key.includes('crystal')) return GIFT_ARTWORK_MAP['gift-crystal-ball'];
-  if (key.includes('لهب') || key.includes('fire')) return GIFT_ARTWORK_MAP['gift-heart-fire'];
-  if (key.includes('كعك') || key.includes('كيك') || key.includes('cake')) return GIFT_ARTWORK_MAP['gift-birthday-cake'];
-  if (key.includes('احتفال') || key.includes('party')) return GIFT_ARTWORK_MAP['gift-party-popper'];
-  if (key.includes('دبدوب') || key.includes('bear')) return GIFT_ARTWORK_MAP['gift-teddy-bear'];
-  if (key.includes('قهوة') || key.includes('coffee')) return GIFT_ARTWORK_MAP['gift-hot-coffee'];
-  if (key.includes('شريط') || key.includes('ribbon')) return GIFT_ARTWORK_MAP['gift-heart-ribbon'];
-  if (key.includes('قلب') || key.includes('heart')) return GIFT_ARTWORK_MAP['gift-sparkling-heart'];
+  if (key.includes('ألماس') || key.includes('خاتم') || key.includes('ماسة') || key.includes('diamond') || key.includes('crystal')) return GIFT_ARTWORK_MAP['gift-diamond-ring'];
+  if (key.includes('عطر') || key.includes('perfume')) return GIFT_ARTWORK_MAP['gift-emerald-perfume'];
+  if (key.includes('ياقوت') || key.includes('قلب') || key.includes('heart') || key.includes('fire')) return GIFT_ARTWORK_MAP['gift-ruby-heart'];
+  if (key.includes('قهوة') || key.includes('إسبريسو') || key.includes('coffee') || key.includes('latte')) return GIFT_ARTWORK_MAP['gift-royal-coffee'];
+  if (key.includes('ورد') || key.includes('rose')) return GIFT_ARTWORK_MAP['gift-velvet-rose'];
 
-  return GIFT_ARTWORK_MAP['gift-teddy-bear'];
+  return GIFT_ARTWORK_MAP['gift-royal-crown'];
 }

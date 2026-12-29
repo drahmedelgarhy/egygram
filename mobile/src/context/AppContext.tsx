@@ -386,7 +386,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const remaining = await removeSavedAccountFromVault(leavingId);
       setSavedAccounts(remaining);
 
-      // If another saved account exists in Keychain, switch directly to it (Instagram/Telegram UX!)
+      // If another saved account exists in Keychain, switch directly to it seamlessly
       for (const candidate of remaining) {
         const tok = await getSavedAccountTokens(candidate.userId);
         if (!tok) continue;

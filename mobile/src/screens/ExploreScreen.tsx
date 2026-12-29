@@ -268,31 +268,36 @@ export const ExploreScreen: React.FC<{
                     { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle },
                   ]}
                 >
-                  {item.avatarUrl ? (
-                    <Image source={{ uri: item.avatarUrl }} style={styles.avatar} contentFit="cover" />
-                  ) : (
-                    <View style={[styles.avatar, { backgroundColor: colors.bgElevated, alignItems: 'center', justifyContent: 'center' }]}>
-                      <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>
-                        {item.name.slice(0, 1)}
+                  <Pressable
+                    onPress={() => navigation.navigate('PublicProfile', { userId: item.id })}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}
+                  >
+                    {item.avatarUrl ? (
+                      <Image source={{ uri: item.avatarUrl }} style={styles.avatar} contentFit="cover" />
+                    ) : (
+                      <View style={[styles.avatar, { backgroundColor: colors.bgElevated, alignItems: 'center', justifyContent: 'center' }]}>
+                        <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>
+                          {item.name.slice(0, 1)}
+                        </Text>
+                      </View>
+                    )}
+                    <View style={{ flex: 1 }}>
+                      <View style={styles.nameRow}>
+                        <Text style={[styles.personName, { color: colors.textPrimary }]} numberOfLines={1}>
+                          {item.name}
+                        </Text>
+                        {item.verified ? <VerifiedBadge size={14} /> : null}
+                      </View>
+                      <Text style={[styles.handleText, { color: colors.textMuted }]}>
+                        @{item.handle} · {item.followersCount} متابع
                       </Text>
+                      {item.bio ? (
+                        <Text style={[styles.bioText, { color: colors.textSecondary }]} numberOfLines={1}>
+                          {item.bio}
+                        </Text>
+                      ) : null}
                     </View>
-                  )}
-                  <View style={{ flex: 1 }}>
-                    <View style={styles.nameRow}>
-                      <Text style={[styles.personName, { color: colors.textPrimary }]} numberOfLines={1}>
-                        {item.name}
-                      </Text>
-                      {item.verified ? <VerifiedBadge size={14} /> : null}
-                    </View>
-                    <Text style={[styles.handleText, { color: colors.textMuted }]}>
-                      @{item.handle} · {item.followersCount} متابع
-                    </Text>
-                    {item.bio ? (
-                      <Text style={[styles.bioText, { color: colors.textSecondary }]} numberOfLines={1}>
-                        {item.bio}
-                      </Text>
-                    ) : null}
-                  </View>
+                  </Pressable>
                   <View style={styles.personActions}>
                     <Pressable
                       onPress={() => void openDirectChat(item.handle, item.name)}

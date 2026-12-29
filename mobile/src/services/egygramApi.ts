@@ -1335,3 +1335,497 @@ export async function deleteVaultMemoryNative(memoryId: string, storagePath: str
     supabase.storage.from('vault').remove([storagePath]),
   ]);
 }
+
+// ============================================================================
+// Egygram v14 Launch APIs: Notifications, Public Profiles, Reel Comments & UGC Safety
+// ============================================================================
+
+export interface MobileNotificationItem {
+  id: string;
+  actorId: string | null;
+  actorName: string;
+  actorHandle: string;
+  actorAvatar: string | null;
+  actorVerified: boolean;
+  kind:
+    | 'follow'
+    | 'like_post'
+    | 'comment_post'
+    | 'repost_post'
+    | 'like_reel'
+    | 'comment_reel'
+    | 'like_story'
+    | 'gift'
+    | 'system';
+  entityType: 'profile' | 'post' | 'reel' | 'story' | 'gift' | 'system';
+  entityId: string | null;
+  title: string;
+  body: string;
+  isRead: boolean;
+  createdAtIso: string;
+  timeAgo: string;
+  followingActor: boolean;
+}
+
+export async function fetchUnreadNotificationsCountNative(userId: string): Promise<number> {
+  const { count } = await supabase
+    .from('notifications')
+    .select('id', { count: 'exact', head: true })
+    .eq('recipient_id', userId)
+    .eq('is_read', false);
+  return count || 0;
+}
+
+export async function fetchNotificationsNative(userId: string): Promise<MobileNotificationItem[]> {
+  const { data: rows } = await supabase
+    .from('notifications')
+    .select('*')
+    .eq('recipient_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(60);
+
+  if (!rows || rows.length === 0) return [];
+
+  const actorIds = Array.from(
+    new Set(rows.map((r) => r.actor_id).filter((id): id is string => Boolean(id)))
+  );
+
+  const [{ data: actors }, { data: myFollows }] = await Promise.all([
+    actorIds.length > 0
+      ? supabase.from('profiles').select('id, full_name, handle, avatar_url, verified').in('id', actorIds)
+      : Promise.resolve({ data: [] as { id: string; full_name: string; handle: string; avatar_url: string | null; verified: boolean }[] }),
+    supabase.from('follows').select('target_id').eq('follower_id', userId).eq('target_type', 'profile'),
+  ]);
+
+  const actorMap = new Map((actors || []).map((a) => [a.id, a]));
+  const followSet = new Set((myFollows || []).map((f) => f.target_id));
+
+  return rows.map((r) => {
+    const actor = r.actor_id ? actorMap.get(r.actor_id) : undefined;
+    return {
+      id: r.id,
+      actorId: r.actor_id || null,
+      actorName: actor?.full_name || 'إيجي غرام',
+      actorHandle: actor?.handle || 'egygram',
+      actorAvatar: actor?.avatar_url || null,
+      actorVerified: Boolean(actor?.verified),
+      kind: r.kind as MobileNotificationItem['kind'],
+      entityType: r.entity_type as MobileNotificationItem['entityType'],
+      entityId: r.entity_id || null,
+      title: r.title,
+      body: r.body || '',
+      isRead: Boolean(r.is_read),
+      createdAtIso: r.created_at,
+      timeAgo: formatTimeAgo(r.created_at),
+      followingActor: Boolean(r.actor_id && followSet.has(r.actor_id)),
+    };
+  });
+}
+
+export async function markAllNotificationsReadNative(userId: string): Promise<void> {
+  await supabase
+    .from('notifications')
+    .update({ is_read: true })
+    .eq('recipient_id', userId)
+    .eq('is_read', false);
+}
+
+export async function markNotificationReadNative(id: string): Promise<void> {
+  await supabase.from('notifications').update({ is_read: true }).eq('id', id);
+}
+
+export async function toggleFollowProfileNative(
+  followerId: string,
+  targetUserId: string,
+  nextFollow: boolean
+): Promise<void> {
+  if (nextFollow) {
+    await supabase.from('follows').upsert(
+      { follower_id: followerId, target_type: 'profile', target_id: targetUserId },
+      { onConflict: 'follower_id,target_type,target_id' }
+    );
+  } else {
+    await supabase
+      .from('follows')
+      .delete()
+      .eq('follower_id', followerId)
+      .eq('target_type', 'profile')
+      .eq('target_id', targetUserId);
+  }
+}
+
+export interface MobilePublicProfile {
+  id: string;
+  fullName: string;
+  handle: string;
+  avatarUrl: string | null;
+  coverUrl: string | null;
+  verified: boolean;
+  bio: string;
+  category: string;
+  location: string;
+  externalLinks: ProfileLinkItem[];
+  followersCount: number;
+  followingCount: number;
+  postsCount: number;
+  isFollowing: boolean;
+  isBlocked: boolean;
+  posts: MobilePost[];
+  reels: MobileReel[];
+  gifts: { id: string; giftId: string; giftName: string; editionLabel: string; starsCost: number }[];
+}
+
+export async function fetchPublicProfileNative(
+  targetUserId: string,
+  viewerUserId: string
+): Promise<MobilePublicProfile | null> {
+  const { data: prof } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('id', targetUserId)
+    .maybeSingle();
+
+  if (!prof) return null;
+
+  const [followRes, blockRes, postsRes, reelsRes, giftsRes] = await Promise.all([
+    supabase
+      .from('follows')
+      .select('target_id')
+      .eq('follower_id', viewerUserId)
+      .eq('target_type', 'profile')
+      .eq('target_id', targetUserId)
+      .maybeSingle(),
+    supabase
+      .from('user_blocks')
+      .select('blocked_id')
+      .eq('blocker_id', viewerUserId)
+      .eq('blocked_id', targetUserId)
+      .maybeSingle(),
+    supabase
+      .from('posts')
+      .select('*')
+      .eq('author_user_id', targetUserId)
+      .eq('is_removed', false)
+      .order('created_at', { ascending: false })
+      .limit(36),
+    supabase
+      .from('reels')
+      .select('*')
+      .eq('author_user_id', targetUserId)
+      .order('created_at', { ascending: false })
+      .limit(24),
+    supabase
+      .from('owned_gifts')
+      .select('id, gift_id, gift_name, edition_label, stars_cost')
+      .eq('owner_user_id', targetUserId)
+      .order('created_at', { ascending: false })
+      .limit(24),
+  ]);
+
+  const rawLinks = Array.isArray(prof.external_links) ? (prof.external_links as ProfileLinkItem[]) : [];
+
+  const posts: MobilePost[] = (postsRes.data || []).map((p) => ({
+    id: p.id,
+    authorId: p.author_id,
+    authorUserId: p.author_user_id,
+    authorName: prof.full_name,
+    authorHandle: prof.handle,
+    authorAvatar: prof.avatar_url || null,
+    authorVerified: Boolean(prof.verified),
+    isPage: p.author_type === 'page',
+    kind: (p.kind as MobilePost['kind']) || 'text',
+    body: p.body || '',
+    mediaUrls: Array.isArray(p.media_urls) ? p.media_urls.filter(Boolean) : [],
+    location: p.location || undefined,
+    timeAgo: formatTimeAgo(p.created_at),
+    likesCount: p.likes_count || 0,
+    likedByMe: false,
+    savedByMe: false,
+    repostsCount: p.reposts_count || 0,
+    repostedByMe: false,
+    giftsReceivedStars: p.gifts_stars_total || 0,
+    commentsCount: p.comments_count || 0,
+    comments: [],
+  }));
+
+  const reels: MobileReel[] = (reelsRes.data || []).map((r) => ({
+    id: r.id,
+    authorId: r.author_user_id,
+    authorName: prof.full_name,
+    authorHandle: prof.handle,
+    authorAvatar: prof.avatar_url || null,
+    verified: Boolean(prof.verified),
+    title: r.title || '',
+    caption: r.caption || '',
+    posterUrl: r.poster_url || '',
+    videoUrl: r.video_url || null,
+    likesCount: r.likes_count || 0,
+    likedByMe: false,
+    commentsCount: r.comments_count || 0,
+    sharesCount: r.shares_count || 0,
+    viewsCount: r.views_count || 0,
+    starsEarned: r.stars_earned || 0,
+  }));
+
+  return {
+    id: prof.id,
+    fullName: prof.full_name,
+    handle: prof.handle,
+    avatarUrl: prof.avatar_url || null,
+    coverUrl: prof.cover_url || null,
+    verified: Boolean(prof.verified),
+    bio: prof.bio || '',
+    category: prof.category || '',
+    location: prof.location || '',
+    externalLinks: rawLinks,
+    followersCount: prof.followers_count || 0,
+    followingCount: prof.following_count || 0,
+    postsCount: prof.posts_count || posts.length,
+    isFollowing: Boolean(followRes.data),
+    isBlocked: Boolean(blockRes.data),
+    posts,
+    reels,
+    gifts: (giftsRes.data || []).map((g) => ({
+      id: g.id,
+      giftId: g.gift_id,
+      giftName: g.gift_name,
+      editionLabel: g.edition_label,
+      starsCost: g.stars_cost,
+    })),
+  };
+}
+
+export async function fetchSinglePostNative(
+  postId: string,
+  viewerUserId: string
+): Promise<MobilePost | null> {
+  const { data: row } = await supabase
+    .from('posts')
+    .select('*')
+    .eq('id', postId)
+    .maybeSingle();
+
+  if (!row) return null;
+
+  const [profRes, likeRes, saveRes, repostRes, commentsRes] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select('id, full_name, handle, avatar_url, verified')
+      .eq('id', row.author_user_id)
+      .maybeSingle(),
+    supabase
+      .from('post_likes')
+      .select('post_id')
+      .eq('post_id', postId)
+      .eq('user_id', viewerUserId)
+      .maybeSingle(),
+    supabase
+      .from('post_saves')
+      .select('post_id')
+      .eq('post_id', postId)
+      .eq('user_id', viewerUserId)
+      .maybeSingle(),
+    supabase
+      .from('post_reposts')
+      .select('post_id')
+      .eq('post_id', postId)
+      .eq('user_id', viewerUserId)
+      .maybeSingle(),
+    supabase
+      .from('comments')
+      .select('id, author_id, body, created_at')
+      .eq('post_id', postId)
+      .order('created_at', { ascending: true })
+      .limit(80),
+  ]);
+
+  const cAuthorIds = Array.from(new Set((commentsRes.data || []).map((c) => c.author_id)));
+  const cMap = new Map<string, string>();
+  if (cAuthorIds.length > 0) {
+    const { data: cProfs } = await supabase
+      .from('profiles')
+      .select('id, full_name')
+      .in('id', cAuthorIds);
+    for (const cp of cProfs || []) cMap.set(cp.id, cp.full_name);
+  }
+
+  return {
+    id: row.id,
+    authorId: row.author_id,
+    authorUserId: row.author_user_id,
+    authorName: profRes.data?.full_name || 'عضو إيجي غرام',
+    authorHandle: profRes.data?.handle || 'egygram',
+    authorAvatar: profRes.data?.avatar_url || null,
+    authorVerified: Boolean(profRes.data?.verified),
+    isPage: row.author_type === 'page',
+    kind: (row.kind as MobilePost['kind']) || 'text',
+    body: row.body || '',
+    mediaUrls: Array.isArray(row.media_urls) ? row.media_urls.filter(Boolean) : [],
+    location: row.location || undefined,
+    timeAgo: formatTimeAgo(row.created_at),
+    likesCount: row.likes_count || 0,
+    likedByMe: Boolean(likeRes.data),
+    savedByMe: Boolean(saveRes.data),
+    repostsCount: row.reposts_count || 0,
+    repostedByMe: Boolean(repostRes.data),
+    giftsReceivedStars: row.gifts_stars_total || 0,
+    commentsCount: row.comments_count || (commentsRes.data?.length ?? 0),
+    comments: (commentsRes.data || []).map((c) => ({
+      id: c.id,
+      authorName: cMap.get(c.author_id) || 'عضو',
+      body: c.body,
+      timeAgo: formatTimeAgo(c.created_at),
+    })),
+  };
+}
+
+export async function fetchReelCommentsNative(reelId: string): Promise<MobileComment[]> {
+  const { data: rows } = await supabase
+    .from('reel_comments')
+    .select('id, author_id, body, created_at')
+    .eq('reel_id', reelId)
+    .order('created_at', { ascending: true })
+    .limit(80);
+
+  if (!rows || rows.length === 0) return [];
+
+  const authorIds = Array.from(new Set(rows.map((r) => r.author_id)));
+  const { data: profs } = await supabase
+    .from('profiles')
+    .select('id, full_name')
+    .in('id', authorIds);
+  const nameMap = new Map((profs || []).map((p) => [p.id, p.full_name]));
+
+  return rows.map((r) => ({
+    id: r.id,
+    authorName: nameMap.get(r.author_id) || 'عضو',
+    body: r.body,
+    timeAgo: formatTimeAgo(r.created_at),
+  }));
+}
+
+export async function addReelCommentNative(
+  reelId: string,
+  userId: string,
+  body: string
+): Promise<{ id?: string; error?: string }> {
+  const clean = body.trim();
+  if (!clean) return { error: 'اكتب تعليقاً أولاً.' };
+  const { data, error } = await supabase
+    .from('reel_comments')
+    .insert({ reel_id: reelId, author_id: userId, body: clean })
+    .select('id')
+    .single();
+  if (error) return { error: error.message };
+  return { id: data.id };
+}
+
+export type SafetyReportReason = 'spam' | 'scam' | 'harassment' | 'copyright' | 'other';
+
+export async function submitContentReportNative(params: {
+  reporterId: string;
+  targetType: 'post' | 'reel' | 'comment' | 'profile';
+  targetId: string;
+  targetLabel: string;
+  reason: SafetyReportReason;
+  details?: string;
+}): Promise<{ error?: string }> {
+  const { error } = await supabase.from('content_reports').insert({
+    reporter_id: params.reporterId,
+    target_type: params.targetType,
+    target_id: params.targetId,
+    target_label: params.targetLabel.slice(0, 120),
+    reason: params.reason,
+    details: (params.details || '').trim().slice(0, 500),
+  });
+  return error ? { error: error.message } : {};
+}
+
+export async function blockUserNative(blockerId: string, blockedId: string): Promise<{ error?: string }> {
+  if (blockerId === blockedId) return { error: 'لا يمكنك حظر نفسك.' };
+  const { error } = await supabase
+    .from('user_blocks')
+    .upsert({ blocker_id: blockerId, blocked_id: blockedId }, { onConflict: 'blocker_id,blocked_id' });
+  if (error) return { error: error.message };
+  await supabase
+    .from('follows')
+    .delete()
+    .eq('follower_id', blockerId)
+    .eq('target_type', 'profile')
+    .eq('target_id', blockedId);
+  return {};
+}
+
+export async function deletePostNative(postId: string): Promise<{ error?: string }> {
+  const { error } = await supabase.from('posts').delete().eq('id', postId);
+  return error ? { error: error.message } : {};
+}
+
+export async function deleteReelNative(reelId: string): Promise<{ error?: string }> {
+  const { error } = await supabase.from('reels').delete().eq('id', reelId);
+  return error ? { error: error.message } : {};
+}
+
+export async function fetchBlockedUserIdsNative(userId: string): Promise<Set<string>> {
+  const { data } = await supabase
+    .from('user_blocks')
+    .select('blocked_id')
+    .eq('blocker_id', userId);
+  return new Set((data || []).map((r) => r.blocked_id));
+}
+
+export async function startOrOpenDirectChatNative(
+  myUserId: string,
+  targetUserId: string,
+  targetName: string,
+  targetAvatar?: string | null
+): Promise<{ threadId?: string; error?: string }> {
+  const { data: myThreads } = await supabase
+    .from('thread_members')
+    .select('thread_id')
+    .eq('user_id', myUserId);
+
+  const myIds = (myThreads || []).map((m) => m.thread_id);
+  if (myIds.length > 0) {
+    const { data: shared } = await supabase
+      .from('thread_members')
+      .select('thread_id')
+      .eq('user_id', targetUserId)
+      .in('thread_id', myIds);
+
+    const sharedIds = (shared || []).map((s) => s.thread_id);
+    if (sharedIds.length > 0) {
+      const { data: directThread } = await supabase
+        .from('threads')
+        .select('id')
+        .eq('kind', 'direct')
+        .in('id', sharedIds)
+        .limit(1)
+        .maybeSingle();
+
+      if (directThread?.id) return { threadId: directThread.id };
+    }
+  }
+
+  const { data: created, error } = await supabase
+    .from('threads')
+    .insert({
+      kind: 'direct',
+      title: targetName,
+      description: 'محادثة مباشرة',
+      owner_id: myUserId,
+      avatar_url: targetAvatar || null,
+      is_public: false,
+    })
+    .select('id')
+    .single();
+
+  if (error || !created) return { error: error?.message || 'تعذر إنشاء المحادثة.' };
+
+  await supabase.from('thread_members').insert([
+    { thread_id: created.id, user_id: myUserId, role: 'owner' },
+    { thread_id: created.id, user_id: targetUserId, role: 'member' },
+  ]);
+
+  return { threadId: created.id };
+}

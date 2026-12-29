@@ -101,7 +101,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
   const [pageCategory, setPageCategory] = useState('علامة تجارية وأعمال');
   const [pageBio, setPageBio] = useState('');
 
-  // Community state (v7 Telegram + Instagram hybrid)
+  // Community state (Hybrid Channel & Group)
   const [commKind, setCommKind] = useState<'group' | 'channel'>('channel');
   const [commTitle, setCommTitle] = useState('');
   const [commDesc, setCommDesc] = useState('');

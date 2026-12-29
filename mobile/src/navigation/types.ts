@@ -8,6 +8,9 @@ export type RootTabParamList = {
 
 export type RootStackParamList = {
   MainTabs: undefined;
+  Notifications: undefined;
+  PublicProfile: { userId: string };
+  PostDetail: { postId: string };
   Explore: { initialTab?: 'people' | 'nearby' | 'hashtags' } | undefined;
   Messages: undefined;
   Create:

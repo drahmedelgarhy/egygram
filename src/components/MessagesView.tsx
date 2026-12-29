@@ -474,7 +474,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
               اختر محادثة من القائمة، أو أنشئ مجموعة بمواضيع منظمة أو قناة بث برابط مباشر.
             </p>
             <span className="eg-empty-en" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-              Select a thread or create your first Telegram-grade Group or Channel.
+              Select a thread or create your first Egygram Group or Channel.
             </span>
             <button
               type="button"
@@ -607,7 +607,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
               </div>
             </div>
 
-            {/* Telegram-Style Group Topics Bar + Slow Mode Pill */}
+            {/* Organized Group Topics Bar + Slow Mode Pill */}
             {activeThread.kind === 'group' && (
               <div className="topics-strip">
                 {['#الكل', ...(activeThread.topics || ['#عام'])].map((tp) => (

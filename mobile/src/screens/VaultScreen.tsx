@@ -23,6 +23,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as Haptics from 'expo-haptics';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import {
+  ChevronBackIcon,
   CloseIcon,
   FaceIdIcon,
   LockIcon,
@@ -310,13 +311,32 @@ export const VaultScreen: React.FC<{
           { backgroundColor: colors.bgSurface, borderBottomColor: colors.borderSubtle },
         ]}
       >
-        <View>
-          <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>
-            الذكريات و«أنا فقط»
-          </Text>
-          <Text style={[styles.headerSub, { color: colors.textMuted }]}>
-            Memories & Only Me Vault
-          </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+          {navigation.canGoBack() ? (
+            <Pressable
+              onPress={() => navigation.goBack()}
+              hitSlop={10}
+              accessibilityLabel="العودة"
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 18,
+                backgroundColor: colors.bgElevated,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <ChevronBackIcon size={20} color={colors.textPrimary} />
+            </Pressable>
+          ) : null}
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.headerTitle, { color: colors.textPrimary }]} numberOfLines={1}>
+              الذكريات و«أنا فقط»
+            </Text>
+            <Text style={[styles.headerSub, { color: colors.textMuted }]} numberOfLines={1}>
+              Memories & Only Me Vault
+            </Text>
+          </View>
         </View>
         <Pressable
           onPress={() => navigation.navigate('CameraStudio', { initialTarget: 'vault' })}

@@ -76,7 +76,6 @@ const SOCIAL_FIELDS: { key: keyof SocialLinks; label: string; placeholder: strin
   { key: 'youtube', label: 'YouTube', placeholder: 'https://youtube.com/@channel' },
   { key: 'tiktok', label: 'TikTok', placeholder: 'https://tiktok.com/@username' },
   { key: 'linkedin', label: 'LinkedIn', placeholder: 'https://linkedin.com/in/username' },
-  { key: 'telegram', label: 'Telegram', placeholder: 'https://t.me/channel' },
   { key: 'whatsapp', label: 'WhatsApp', placeholder: 'https://wa.me/201000000000' },
 ];
 

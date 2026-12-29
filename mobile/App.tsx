@@ -47,9 +47,12 @@ import { ExploreScreen } from './src/screens/ExploreScreen';
 import { FeedScreen } from './src/screens/FeedScreen';
 import { MessagesScreen } from './src/screens/MessagesScreen';
 import { NativeLegalScreen } from './src/screens/NativeLegalScreen';
+import { NotificationsScreen } from './src/screens/NotificationsScreen';
+import { PostDetailScreen } from './src/screens/PostDetailScreen';
 import { PrivacyCenterScreen } from './src/screens/PrivacyCenterScreen';
 import { ProDashboardScreen } from './src/screens/ProDashboardScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
+import { PublicProfileScreen } from './src/screens/PublicProfileScreen';
 import { ReelsScreen } from './src/screens/ReelsScreen';
 import { SavedArchiveScreen } from './src/screens/SavedArchiveScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
@@ -318,6 +321,21 @@ const RootNavigator: React.FC = () => {
               name="MainTabs"
               component={MainTabs}
               options={{ headerShown: false }}
+            />
+            <Stack.Screen
+              name="Notifications"
+              component={NotificationsScreen}
+              options={{ title: 'الإشعارات والتفاعلات' }}
+            />
+            <Stack.Screen
+              name="PublicProfile"
+              component={PublicProfileScreen}
+              options={{ title: 'الملف الشخصي' }}
+            />
+            <Stack.Screen
+              name="PostDetail"
+              component={PostDetailScreen}
+              options={{ title: 'المنشور' }}
             />
             <Stack.Screen
               name="Explore"

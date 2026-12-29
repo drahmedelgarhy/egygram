@@ -91,6 +91,11 @@ import {
   verifyRecoveryOtpAndUpdatePassword,
 } from './services/authService';
 import {
+  fetchCloudNotifications,
+  markAllCloudNotificationsRead,
+  markCloudNotificationRead,
+} from './services/notificationsService';
+import {
   addCloudThreadTopic,
   createCloudCommunity,
   fetchCloudThreads,
@@ -500,6 +505,11 @@ export function App() {
                 : idn
             )
           );
+        }
+      });
+      void fetchCloudNotifications(userId).then((cloudNotifs) => {
+        if (cloudNotifs.length > 0 || !isDemoMode) {
+          setNotifications(cloudNotifs);
         }
       });
       setIsAuthenticated(true);
@@ -3238,6 +3248,9 @@ export function App() {
   // Notifications Handlers
   const handleMarkAllRead = () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    if (isCloudSession && cloudUserId) {
+      void markAllCloudNotificationsRead(cloudUserId);
+    }
     showToast('تم تحديد جميع الإشعارات كمقروءة');
   };
 
@@ -3245,6 +3258,9 @@ export function App() {
     setNotifications((prev) =>
       prev.map((n) => (n.id === notif.id ? { ...n, read: true } : n))
     );
+    if (isCloudSession) {
+      void markCloudNotificationRead(notif.id);
+    }
     setActiveTab(notif.targetTab);
   };
 

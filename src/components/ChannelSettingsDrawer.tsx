@@ -331,7 +331,7 @@ export const ChannelSettingsDrawer: React.FC<ChannelSettingsDrawerProps> = ({
                   {
                     key: 'allowComments' as const,
                     title: thread.kind === 'channel' ? 'الردود المترابطة أسفل المنشورات' : 'السماح بالردود داخل المواضيع',
-                    desc: 'ميزة هجينة تجمع نظافة إنستغرام بتنظيم تليجرام دون تشويش البث.',
+                    desc: 'ميزة هجينة تجمع نقاء العرض وتنظيم النقاشات المترابطة دون تشويش البث.',
                     val: thread.allowComments ?? true,
                   },
                   {
@@ -357,7 +357,7 @@ export const ChannelSettingsDrawer: React.FC<ChannelSettingsDrawerProps> = ({
                         {
                           key: 'starReactionsEnabled' as const,
                           title: 'تفعيل دعم النجوم السريع على المنشورات (★)',
-                          desc: 'يتيح للمشتركين دعم كل منشور مباشرة بالنجوم مثل تليجرام.',
+                          desc: 'يتيح للمشتركين دعم كل منشور مباشرة بالنجوم والهدايا الفاخرة.',
                           val: thread.starReactionsEnabled ?? true,
                         },
                       ]

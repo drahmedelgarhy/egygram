@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Dimensions,
   FlatList,
   Modal,
@@ -14,7 +15,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -28,6 +29,7 @@ import {
   HeartIcon,
   LocationPinIcon,
   MegaphoneIcon,
+  MoreDotsIcon,
   RepostIcon,
   SearchIcon,
   SendIcon,
@@ -39,9 +41,17 @@ import { StoryViewerModal } from '../components/StoryViewerModal';
 import { useApp } from '../context/AppContext';
 import { supabase } from '../lib/supabase';
 import {
+  blockUserNative,
+  deletePostNative,
+  fetchBlockedUserIdsNative,
+  fetchDiscoverPeople,
   fetchRankedPosts,
   fetchStories,
   fetchThreads,
+  fetchUnreadNotificationsCountNative,
+  submitContentReportNative,
+  toggleFollowProfileNative,
+  type MobileDiscoverPerson,
   type MobilePost,
   type MobileStory,
   type MobileThread,
@@ -77,7 +87,9 @@ export const FeedScreen: React.FC = () => {
   const [posts, setPosts] = useState<MobilePost[]>([]);
   const [stories, setStories] = useState<MobileStory[]>([]);
   const [channels, setChannels] = useState<MobileThread[]>([]);
+  const [suggestedPeople, setSuggestedPeople] = useState<MobileDiscoverPerson[]>([]);
   const [unreadThreadsCount, setUnreadThreadsCount] = useState(0);
+  const [unreadNotifsCount, setUnreadNotifsCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -106,19 +118,26 @@ export const FeedScreen: React.FC = () => {
               ? 'text'
               : 'all';
 
-        const [pList, sList, tList] = await Promise.all([
+        const [pList, sList, tList, discoverList, blockedSet, unreadNotifs] = await Promise.all([
           selectedFolder === 'channels' || selectedFolder === 'nearby'
             ? Promise.resolve<MobilePost[]>([])
             : fetchRankedPosts(userId, apiMood),
           fetchStories(userId),
           fetchThreads(userId),
+          fetchDiscoverPeople(userId),
+          fetchBlockedUserIdsNative(userId),
+          fetchUnreadNotificationsCountNative(userId),
         ]);
 
-        setPosts(pList);
-        setStories(sList);
+        setPosts(pList.filter((p) => !blockedSet.has(p.authorUserId)));
+        setStories(sList.filter((s) => !blockedSet.has(s.authorUserId)));
+        setSuggestedPeople(
+          discoverList.filter((u) => !blockedSet.has(u.id)).slice(0, 12)
+        );
         const chs = tList.filter((t) => t.kind === 'channel');
         setChannels(chs);
         setUnreadThreadsCount(Math.min(9, tList.length));
+        setUnreadNotifsCount(unreadNotifs);
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -130,6 +149,90 @@ export const FeedScreen: React.FC = () => {
   useEffect(() => {
     void loadData(folder, false);
   }, [folder, loadData]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!userId) return;
+      void fetchUnreadNotificationsCountNative(userId).then(setUnreadNotifsCount);
+    }, [userId])
+  );
+
+  const toggleSuggestedFollow = async (person: MobileDiscoverPerson) => {
+    if (!userId) return;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const next = !person.following;
+    setSuggestedPeople((prev) =>
+      prev.map((u) => (u.id === person.id ? { ...u, following: next } : u))
+    );
+    await toggleFollowProfileNative(userId, person.id, next);
+  };
+
+  const openPostSafetyMenu = (post: MobilePost) => {
+    if (!userId) return;
+    if (post.authorUserId === userId) {
+      Alert.alert('خيارات منشورك', 'إدارة المنشور', [
+        {
+          text: 'حذف المنشور نهائياً',
+          style: 'destructive',
+          onPress: async () => {
+            const res = await deletePostNative(post.id);
+            if (res.error) showToast(res.error);
+            else {
+              setPosts((prev) => prev.filter((p) => p.id !== post.id));
+              showToast('تم حذف المنشور');
+            }
+          },
+        },
+        { text: 'إلغاء', style: 'cancel' },
+      ]);
+      return;
+    }
+
+    Alert.alert('خيارات المحتوى والأمان', 'أمان مجتمع إيجي غرام', [
+      {
+        text: 'إبلاغ عن محتوى مخالف',
+        onPress: async () => {
+          const res = await submitContentReportNative({
+            reporterId: userId,
+            targetType: 'post',
+            targetId: post.id,
+            targetLabel: post.body.slice(0, 60) || post.authorName,
+            reason: 'spam',
+            details: 'بلاغ مباشر من الخلاصة الرئيسية',
+          });
+          showToast(res.error || 'تم استلام البلاغ وسيُراجع من فريق الأمان.');
+        },
+      },
+      {
+        text: `حظر @${post.authorHandle}`,
+        style: 'destructive',
+        onPress: () => {
+          Alert.alert(
+            `حظر ${post.authorName}؟`,
+            'لن ترى منشورات هذا المستخدم مرة أخرى ويمكنك إدارة الحظر من الإعدادات.',
+            [
+              { text: 'إلغاء', style: 'cancel' },
+              {
+                text: 'تأكيد الحظر',
+                style: 'destructive',
+                onPress: async () => {
+                  const res = await blockUserNative(userId, post.authorUserId);
+                  if (res.error) showToast(res.error);
+                  else {
+                    setPosts((prev) => prev.filter((p) => p.authorUserId !== post.authorUserId));
+                    setStories((prev) => prev.filter((s) => s.authorUserId !== post.authorUserId));
+                    setSuggestedPeople((prev) => prev.filter((u) => u.id !== post.authorUserId));
+                    showToast(`تم حظر @${post.authorHandle}`);
+                  }
+                },
+              },
+            ]
+          );
+        },
+      },
+      { text: 'إلغاء', style: 'cancel' },
+    ]);
+  };
 
   const saveQuickNote = async () => {
     if (!userId || savingNote) return;
@@ -296,7 +399,7 @@ export const FeedScreen: React.FC = () => {
 
   const renderFeedTop = () => (
     <View style={{ backgroundColor: colors.bgSurface }}>
-      {/* 1) Telegram-Inspired Quick Folder Filter Pills Strip */}
+      {/* 1) Quick Folder Filter Pills Strip */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -334,7 +437,7 @@ export const FeedScreen: React.FC = () => {
         })}
       </ScrollView>
 
-      {/* 2) Instagram × Telegram Stories & Live Note Strip */}
+      {/* 2) Stories & Live Note Strip */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -454,7 +557,88 @@ export const FeedScreen: React.FC = () => {
         </View>
       ) : null}
 
-      {/* Inline Telegram Hybrid Channels List when 'قنوات' folder is active */}
+      {/* Suggested Creators Horizontal Carousel (مقترحون للمتابعة) */}
+      {folder === 'all' && suggestedPeople.length > 0 ? (
+        <View
+          style={[
+            styles.suggestedSection,
+            { backgroundColor: colors.bgSurface, borderBottomColor: colors.borderSubtle },
+          ]}
+        >
+          <View style={styles.suggestedHead}>
+            <Text style={[styles.suggestedTitle, { color: colors.textPrimary }]}>
+              مقترحون للمتابعة
+            </Text>
+            <Pressable onPress={() => navigation.navigate('Explore', { initialTab: 'people' })}>
+              <Text style={[styles.suggestedSeeAll, { color: colors.accentBlue }]}>عرض الكل</Text>
+            </Pressable>
+          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.suggestedRow}
+          >
+            {suggestedPeople.map((person) => (
+              <View
+                key={person.id}
+                style={[
+                  styles.suggestedCard,
+                  { backgroundColor: colors.bgPage, borderColor: colors.borderSubtle },
+                ]}
+              >
+                <Pressable
+                  onPress={() => navigation.navigate('PublicProfile', { userId: person.id })}
+                  style={{ alignItems: 'center', width: '100%' }}
+                >
+                  {person.avatarUrl ? (
+                    <Image source={{ uri: person.avatarUrl }} style={styles.suggestedAvatar} contentFit="cover" />
+                  ) : (
+                    <View
+                      style={[
+                        styles.suggestedAvatar,
+                        { backgroundColor: colors.bgElevated, alignItems: 'center', justifyContent: 'center' },
+                      ]}
+                    >
+                      <Text style={{ color: colors.textPrimary, fontWeight: '800', fontSize: 18 }}>
+                        {person.name.slice(0, 1).toUpperCase()}
+                      </Text>
+                    </View>
+                  )}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 7 }}>
+                    <Text style={[styles.suggestedName, { color: colors.textPrimary }]} numberOfLines={1}>
+                      {person.name}
+                    </Text>
+                    {person.verified ? <VerifiedBadge size={12} /> : null}
+                  </View>
+                  <Text style={[styles.suggestedHandle, { color: colors.textMuted }]} numberOfLines={1}>
+                    @{person.handle}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => void toggleSuggestedFollow(person)}
+                  style={[
+                    styles.suggestedFollowBtn,
+                    {
+                      backgroundColor: person.following ? colors.bgElevated : colors.textPrimary,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.suggestedFollowText,
+                      { color: person.following ? colors.textPrimary : colors.bgSurface },
+                    ]}
+                  >
+                    {person.following ? 'متابَع ✓' : 'متابعة'}
+                  </Text>
+                </Pressable>
+              </View>
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
+
+      {/* Inline Hybrid Channels List when 'قنوات' folder is active */}
       {folder === 'channels' ? (
         <View style={{ paddingBottom: 12 }}>
           {channels.length === 0 ? (
@@ -549,15 +733,17 @@ export const FeedScreen: React.FC = () => {
           ]}
         >
           <View style={styles.threadRail}>
-            {item.authorAvatar ? (
-              <Image source={{ uri: item.authorAvatar }} style={styles.postAvatar} contentFit="cover" />
-            ) : (
-              <View style={[styles.postAvatar, { backgroundColor: colors.bgElevated, alignItems: 'center', justifyContent: 'center' }]}>
-                <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>
-                  {item.authorName.slice(0, 1)}
-                </Text>
-              </View>
-            )}
+            <Pressable onPress={() => navigation.navigate('PublicProfile', { userId: item.authorUserId })}>
+              {item.authorAvatar ? (
+                <Image source={{ uri: item.authorAvatar }} style={styles.postAvatar} contentFit="cover" />
+              ) : (
+                <View style={[styles.postAvatar, { backgroundColor: colors.bgElevated, alignItems: 'center', justifyContent: 'center' }]}>
+                  <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>
+                    {item.authorName.slice(0, 1)}
+                  </Text>
+                </View>
+              )}
+            </Pressable>
             <View style={[styles.threadLine, { backgroundColor: colors.borderHairline }]} />
             <View style={[styles.threadMiniDot, { backgroundColor: colors.bgElevated, borderColor: colors.borderHairline }]}>
               <Text style={{ color: colors.textSecondary, fontSize: 10, fontWeight: '700' }}>
@@ -568,7 +754,10 @@ export const FeedScreen: React.FC = () => {
 
           <View style={styles.threadMain}>
             <View style={styles.threadHeadRow}>
-              <View style={styles.authorNameRow}>
+              <Pressable
+                onPress={() => navigation.navigate('PublicProfile', { userId: item.authorUserId })}
+                style={styles.authorNameRow}
+              >
                 <Text style={[styles.authorName, { color: colors.textPrimary }]} numberOfLines={1}>
                   @{item.authorHandle}
                 </Text>
@@ -576,8 +765,13 @@ export const FeedScreen: React.FC = () => {
                 <View style={[styles.softBadge, { backgroundColor: colors.bgElevated }]}>
                   <Text style={[styles.softBadgeText, { color: colors.textSecondary }]}>نقاش</Text>
                 </View>
+              </Pressable>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Text style={[styles.postMeta, { color: colors.textMuted }]}>{item.timeAgo}</Text>
+                <Pressable onPress={() => openPostSafetyMenu(item)} hitSlop={8}>
+                  <MoreDotsIcon size={17} color={colors.textMuted} />
+                </Pressable>
               </View>
-              <Text style={[styles.postMeta, { color: colors.textMuted }]}>{item.timeAgo}</Text>
             </View>
 
             <Text style={[styles.threadBody, { color: colors.textPrimary }]}>{item.body}</Text>
@@ -638,7 +832,10 @@ export const FeedScreen: React.FC = () => {
         ]}
       >
         <View style={styles.postHeader}>
-          <View style={styles.authorLeft}>
+          <Pressable
+            onPress={() => navigation.navigate('PublicProfile', { userId: item.authorUserId })}
+            style={styles.authorLeft}
+          >
             {item.authorAvatar ? (
               <Image source={{ uri: item.authorAvatar }} style={styles.postAvatar} contentFit="cover" />
             ) : (
@@ -665,15 +862,24 @@ export const FeedScreen: React.FC = () => {
                 {item.timeAgo}
               </Text>
             </View>
-          </View>
-
-          <Pressable
-            onPress={() => openPromoteModal(item.body.slice(0, 40) || item.authorName, 'post')}
-            style={[styles.promoteChip, { backgroundColor: colors.bgElevated }]}
-          >
-            <MegaphoneIcon size={13} color={colors.textPrimary} />
-            <Text style={[styles.promoteChipText, { color: colors.textPrimary }]}>ترويج</Text>
           </Pressable>
+
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Pressable
+              onPress={() => openPromoteModal(item.body.slice(0, 40) || item.authorName, 'post')}
+              style={[styles.promoteChip, { backgroundColor: colors.bgElevated }]}
+            >
+              <MegaphoneIcon size={13} color={colors.textPrimary} />
+              <Text style={[styles.promoteChipText, { color: colors.textPrimary }]}>ترويج</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => openPostSafetyMenu(item)}
+              hitSlop={8}
+              accessibilityLabel="خيارات المنشور والإبلاغ"
+            >
+              <MoreDotsIcon size={19} color={colors.textSecondary} />
+            </Pressable>
+          </View>
         </View>
 
         {/* Edge-to-Edge 4:5 Media */}
@@ -829,12 +1035,19 @@ export const FeedScreen: React.FC = () => {
             <SearchIcon size={22} color={colors.textPrimary} />
           </Pressable>
           <Pressable
-            onPress={() => navigation.navigate('SavedArchive', { initialTab: 'activity' })}
+            onPress={() => navigation.navigate('Notifications')}
             style={styles.topIconBtn}
             hitSlop={8}
+            accessibilityLabel="الإشعارات والتفاعلات"
           >
             <BellIcon size={22} color={colors.textPrimary} />
-            <View style={styles.redDot} />
+            {unreadNotifsCount > 0 ? (
+              <View style={styles.msgCountBadge}>
+                <Text style={styles.msgCountText}>
+                  {unreadNotifsCount > 9 ? '9+' : unreadNotifsCount}
+                </Text>
+              </View>
+            ) : null}
           </Pressable>
           <Pressable
             onPress={() => navigation.navigate('Messages')}
@@ -1296,4 +1509,37 @@ const styles = StyleSheet.create({
   },
   commentInput: { flex: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, fontSize: 14 },
   commentSendBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  suggestedSection: {
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  suggestedHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    marginBottom: 10,
+  },
+  suggestedTitle: { fontSize: 14, fontWeight: '800' },
+  suggestedSeeAll: { fontSize: 12.5, fontWeight: '700' },
+  suggestedRow: { paddingHorizontal: 12, gap: 10 },
+  suggestedCard: {
+    width: 132,
+    borderRadius: 16,
+    borderWidth: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+  },
+  suggestedAvatar: { width: 54, height: 54, borderRadius: 27 },
+  suggestedName: { fontSize: 12.5, fontWeight: '700', maxWidth: 96 },
+  suggestedHandle: { fontSize: 11, marginTop: 1, maxWidth: 110 },
+  suggestedFollowBtn: {
+    marginTop: 9,
+    width: '100%',
+    paddingVertical: 6.5,
+    borderRadius: 999,
+    alignItems: 'center',
+  },
+  suggestedFollowText: { fontSize: 11.5, fontWeight: '700' },
 });

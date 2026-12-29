@@ -498,3 +498,35 @@ export const GridLinesIcon: React.FC<IconProps> = ({ size = 18, color = '#FFFFFF
     <Path d="M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17" stroke={color} strokeWidth={1.5} />
   </Svg>
 );
+
+export const MoreDotsIcon: React.FC<IconProps> = ({ size = 20, color = '#050505' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Circle cx="5" cy="12" r="1.8" fill={color} />
+    <Circle cx="12" cy="12" r="1.8" fill={color} />
+    <Circle cx="19" cy="12" r="1.8" fill={color} />
+  </Svg>
+);
+
+export const FlagIcon: React.FC<IconProps> = ({ size = 19, color = '#050505' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M5 3v18M5 4.5h11.5l-2.2 4.5 2.2 4.5H5"
+      stroke={color}
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
+
+export const TrashIcon: React.FC<IconProps> = ({ size = 19, color = '#ED4956' }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M4 6.5h16M9.5 6.5V4.5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M6.5 6.5l1 13a1.5 1.5 0 0 0 1.5 1.5h6a1.5 1.5 0 0 0 1.5-1.5l1-13"
+      stroke={color}
+      strokeWidth={1.85}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+);

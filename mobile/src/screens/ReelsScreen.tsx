@@ -1,13 +1,18 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Dimensions,
   FlatList,
+  KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
+  ScrollView,
   Share,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
@@ -21,17 +26,30 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import {
   CameraIcon,
+  CloseIcon,
   CommentIcon,
   HeartIcon,
+  MoreDotsIcon,
   MusicNoteIcon,
   RepostIcon,
+  SendIcon,
   StarIcon,
   VerifiedBadge,
   VolumeIcon,
 } from '../components/Icons';
 import { useApp } from '../context/AppContext';
 import { supabase } from '../lib/supabase';
-import { fetchReels, type MobileReel } from '../services/egygramApi';
+import {
+  addReelCommentNative,
+  blockUserNative,
+  deleteReelNative,
+  fetchBlockedUserIdsNative,
+  fetchReelCommentsNative,
+  fetchReels,
+  submitContentReportNative,
+  type MobileComment,
+  type MobileReel,
+} from '../services/egygramApi';
 import type { RootStackParamList } from '../navigation/types';
 
 const { height: WINDOW_H } = Dimensions.get('window');
@@ -49,7 +67,9 @@ interface ReelItemCardProps {
   onToggleFollow: (authorId: string) => void;
   onOpenGift: (reel: MobileReel) => void;
   onOpenPromote: (reel: MobileReel) => void;
-  onToast: (msg: string) => void;
+  onOpenComments: (reel: MobileReel) => void;
+  onOpenAuthor: (authorId: string) => void;
+  onOpenSafety: (reel: MobileReel) => void;
 }
 
 const ReelItemCard: React.FC<ReelItemCardProps> = ({
@@ -63,7 +83,9 @@ const ReelItemCard: React.FC<ReelItemCardProps> = ({
   onToggleFollow,
   onOpenGift,
   onOpenPromote,
-  onToast,
+  onOpenComments,
+  onOpenAuthor,
+  onOpenSafety,
 }) => {
   const insets = useSafeAreaInsets();
   const [paused, setPaused] = useState(false);
@@ -163,7 +185,7 @@ const ReelItemCard: React.FC<ReelItemCardProps> = ({
         </Pressable>
 
         <Pressable
-          onPress={() => onToast(`التعليقات على هذا الريلز (${reel.commentsCount})`)}
+          onPress={() => onOpenComments(reel)}
           style={styles.railBtn}
         >
           <CommentIcon size={23} color="#FFFFFF" />
@@ -183,6 +205,10 @@ const ReelItemCard: React.FC<ReelItemCardProps> = ({
           </Text>
         </Pressable>
 
+        <Pressable onPress={() => onOpenSafety(reel)} style={styles.railBtn} hitSlop={8}>
+          <MoreDotsIcon size={20} color="#FFFFFF" />
+        </Pressable>
+
         {/* Creator Audio Disc */}
         <View style={styles.audioDisc}>
           {reel.authorAvatar ? (
@@ -196,17 +222,22 @@ const ReelItemCard: React.FC<ReelItemCardProps> = ({
       {/* Bottom Creator Info Overlay + Audio Pill + Promote Pill */}
       <View style={[styles.bottomInfo, { bottom: dockClearance }]}>
         <View style={styles.creatorRow}>
-          {reel.authorAvatar ? (
-            <Image source={{ uri: reel.authorAvatar }} style={styles.creatorAvatar} contentFit="cover" />
-          ) : (
-            <View style={[styles.creatorAvatar, styles.creatorFallback]}>
-              <Text style={styles.creatorInitial}>{reel.authorName.slice(0, 1)}</Text>
-            </View>
-          )}
-          <Text style={styles.creatorHandle} numberOfLines={1}>
-            @{reel.authorHandle}
-          </Text>
-          {reel.verified ? <VerifiedBadge size={14} /> : null}
+          <Pressable
+            onPress={() => onOpenAuthor(reel.authorId)}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+          >
+            {reel.authorAvatar ? (
+              <Image source={{ uri: reel.authorAvatar }} style={styles.creatorAvatar} contentFit="cover" />
+            ) : (
+              <View style={[styles.creatorAvatar, styles.creatorFallback]}>
+                <Text style={styles.creatorInitial}>{reel.authorName.slice(0, 1)}</Text>
+              </View>
+            )}
+            <Text style={styles.creatorHandle} numberOfLines={1}>
+              @{reel.authorHandle}
+            </Text>
+            {reel.verified ? <VerifiedBadge size={14} /> : null}
+          </Pressable>
           <Pressable
             onPress={() => onToggleFollow(reel.authorId)}
             style={[
@@ -254,7 +285,7 @@ export const ReelsScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const insets = useSafeAreaInsets();
   const isFocused = useIsFocused();
-  const { userId, openGiftModal, openPromoteModal, showToast } = useApp();
+  const { colors, userId, activeIdentity, openGiftModal, openPromoteModal, showToast } = useApp();
 
   const [scope, setScope] = useState<ReelsScope>('for_you');
   const [reels, setReels] = useState<MobileReel[]>([]);
@@ -264,24 +295,124 @@ export const ReelsScreen: React.FC = () => {
   const [muted, setMuted] = useState(false);
   const [containerHeight, setContainerHeight] = useState(WINDOW_H);
 
+  // Real Reels Comments Sheet state
+  const [commentsReel, setCommentsReel] = useState<MobileReel | null>(null);
+  const [reelComments, setReelComments] = useState<MobileComment[]>([]);
+  const [loadingComments, setLoadingComments] = useState(false);
+  const [commentDraft, setCommentDraft] = useState('');
+  const [postingComment, setPostingComment] = useState(false);
+
   const loadReels = useCallback(async () => {
     if (!userId) return;
     setLoading(true);
     try {
-      const [list, followsRes] = await Promise.all([
+      const [list, followsRes, blockedSet] = await Promise.all([
         fetchReels(userId),
         supabase
           .from('follows')
           .select('target_id')
           .eq('follower_id', userId)
           .eq('target_type', 'profile'),
+        fetchBlockedUserIdsNative(userId),
       ]);
-      setReels(list);
+      setReels(list.filter((r) => !blockedSet.has(r.authorId)));
       setFollowingSet(new Set((followsRes.data || []).map((f) => f.target_id)));
     } finally {
       setLoading(false);
     }
   }, [userId]);
+
+  const openReelComments = async (reel: MobileReel) => {
+    setCommentsReel(reel);
+    setReelComments([]);
+    setLoadingComments(true);
+    try {
+      const rows = await fetchReelCommentsNative(reel.id);
+      setReelComments(rows);
+    } finally {
+      setLoadingComments(false);
+    }
+  };
+
+  const submitReelComment = async () => {
+    if (!commentsReel || !userId || !commentDraft.trim() || postingComment) return;
+    setPostingComment(true);
+    try {
+      const res = await addReelCommentNative(commentsReel.id, userId, commentDraft);
+      if (res.error) {
+        showToast(res.error);
+        return;
+      }
+      const nextComment: MobileComment = {
+        id: res.id || `tmp-${Date.now()}`,
+        authorName: activeIdentity?.name || 'أنت',
+        body: commentDraft.trim(),
+        timeAgo: 'الآن',
+      };
+      setReelComments((prev) => [...prev, nextComment]);
+      setReels((prev) =>
+        prev.map((r) =>
+          r.id === commentsReel.id ? { ...r, commentsCount: r.commentsCount + 1 } : r
+        )
+      );
+      setCommentsReel((prev) => (prev ? { ...prev, commentsCount: prev.commentsCount + 1 } : null));
+      setCommentDraft('');
+    } finally {
+      setPostingComment(false);
+    }
+  };
+
+  const openReelSafetyMenu = (reel: MobileReel) => {
+    if (!userId) return;
+    if (reel.authorId === userId) {
+      Alert.alert('خيارات الريلز الخاص بك', 'إدارة المقطع', [
+        {
+          text: 'حذف الريلز نهائياً',
+          style: 'destructive',
+          onPress: async () => {
+            const res = await deleteReelNative(reel.id);
+            if (res.error) showToast(res.error);
+            else {
+              setReels((prev) => prev.filter((r) => r.id !== reel.id));
+              showToast('تم حذف الريلز');
+            }
+          },
+        },
+        { text: 'إلغاء', style: 'cancel' },
+      ]);
+      return;
+    }
+
+    Alert.alert('خيارات الأمان والمحتوى', 'أمان مجتمع إيجي غرام', [
+      {
+        text: 'إبلاغ عن هذا الريلز',
+        onPress: async () => {
+          const res = await submitContentReportNative({
+            reporterId: userId,
+            targetType: 'reel',
+            targetId: reel.id,
+            targetLabel: reel.title || reel.authorName,
+            reason: 'spam',
+            details: 'بلاغ مباشر من مشغل الريلز',
+          });
+          showToast(res.error || 'تم استلام البلاغ وسيُراجع من فريق الأمان.');
+        },
+      },
+      {
+        text: `حظر @${reel.authorHandle}`,
+        style: 'destructive',
+        onPress: async () => {
+          const res = await blockUserNative(userId, reel.authorId);
+          if (res.error) showToast(res.error);
+          else {
+            setReels((prev) => prev.filter((r) => r.authorId !== reel.authorId));
+            showToast(`تم حظر @${reel.authorHandle}`);
+          }
+        },
+      },
+      { text: 'إلغاء', style: 'cancel' },
+    ]);
+  };
 
   useEffect(() => {
     void loadReels();
@@ -432,11 +563,88 @@ export const ReelsScreen: React.FC = () => {
                 })
               }
               onOpenPromote={(r) => openPromoteModal(r.title || r.authorName, 'reel')}
-              onToast={showToast}
+              onOpenComments={(r) => void openReelComments(r)}
+              onOpenAuthor={(aid) => navigation.navigate('PublicProfile', { userId: aid })}
+              onOpenSafety={openReelSafetyMenu}
             />
           )}
         />
       )}
+
+      {/* Real Live Reels Comments Drawer */}
+      <Modal
+        visible={Boolean(commentsReel)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setCommentsReel(null)}
+      >
+        <KeyboardAvoidingView
+          style={styles.commentsBackdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <Pressable style={{ flex: 1 }} onPress={() => setCommentsReel(null)} />
+          <View style={[styles.commentsSheet, { backgroundColor: colors.bgSurface }]}>
+            <View style={styles.commentsHeader}>
+              <Text style={[styles.commentsTitle, { color: colors.textPrimary }]}>
+                التعليقات ({commentsReel?.commentsCount || reelComments.length})
+              </Text>
+              <Pressable onPress={() => setCommentsReel(null)} hitSlop={10}>
+                <CloseIcon size={20} color={colors.textPrimary} />
+              </Pressable>
+            </View>
+
+            {loadingComments ? (
+              <ActivityIndicator style={{ paddingVertical: 28 }} color={colors.textPrimary} />
+            ) : (
+              <ScrollView style={{ maxHeight: 300 }}>
+                {reelComments.length === 0 ? (
+                  <Text style={[styles.noCommentsText, { color: colors.textMuted }]}>
+                    لا توجد تعليقات بعد — اكتب أول تعليق!
+                  </Text>
+                ) : (
+                  reelComments.map((c) => (
+                    <View
+                      key={c.id}
+                      style={[styles.commentItem, { borderBottomColor: colors.borderSubtle }]}
+                    >
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                        <Text style={[styles.commentAuthor, { color: colors.textPrimary }]}>
+                          {c.authorName}
+                        </Text>
+                        <Text style={{ fontSize: 11, color: colors.textMuted }}>{c.timeAgo}</Text>
+                      </View>
+                      <Text style={[styles.commentBody, { color: colors.textPrimary }]}>{c.body}</Text>
+                    </View>
+                  ))
+                )}
+              </ScrollView>
+            )}
+
+            <View style={[styles.commentComposer, { borderTopColor: colors.borderSubtle }]}>
+              <TextInput
+                value={commentDraft}
+                onChangeText={setCommentDraft}
+                placeholder="أضف تعليقاً على الريل..."
+                placeholderTextColor={colors.textMuted}
+                style={[
+                  styles.commentInput,
+                  { backgroundColor: colors.bgElevated, color: colors.textPrimary },
+                ]}
+              />
+              <Pressable
+                onPress={() => void submitReelComment()}
+                disabled={postingComment || !commentDraft.trim()}
+                style={[
+                  styles.commentSendBtn,
+                  { backgroundColor: colors.textPrimary, opacity: commentDraft.trim() ? 1 : 0.45 },
+                ]}
+              >
+                <SendIcon size={16} color={colors.bgSurface} />
+              </Pressable>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 };
@@ -589,4 +797,40 @@ const styles = StyleSheet.create({
   emptySub: { color: 'rgba(255,255,255,0.72)', fontSize: 13.5, textAlign: 'center', marginTop: 8, lineHeight: 20 },
   emptyBtn: { marginTop: 20, backgroundColor: '#FFFFFF', paddingHorizontal: 24, paddingVertical: 12, borderRadius: 999 },
   emptyBtnText: { color: '#000000', fontWeight: '800', fontSize: 14 },
+  commentsBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
+  commentsSheet: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 18,
+    paddingBottom: 30,
+    gap: 10,
+  },
+  commentsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  commentsTitle: { fontSize: 16, fontWeight: '800' },
+  noCommentsText: { textAlign: 'center', paddingVertical: 28, fontSize: 13.5 },
+  commentItem: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, gap: 4 },
+  commentAuthor: { fontSize: 13, fontWeight: '700' },
+  commentBody: { fontSize: 13.5, lineHeight: 19 },
+  commentComposer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  commentInput: {
+    flex: 1,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 14,
+    textAlign: 'right',
+  },
+  commentSendBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

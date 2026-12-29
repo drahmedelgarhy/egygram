@@ -603,6 +603,7 @@ export const ProfileScreen: React.FC = () => {
                 return (
                   <Pressable
                     key={p.id}
+                    onPress={() => navigation.navigate('PostDetail', { postId: p.id })}
                     onLongPress={() => void togglePin(p.id)}
                     style={[
                       styles.gridCell,
@@ -713,7 +714,17 @@ export const ProfileScreen: React.FC = () => {
                     { backgroundColor: colors.bgPage, borderColor: colors.borderSubtle },
                   ]}
                 >
-                  <Image source={catalogItem.source} style={{ width: 64, height: 64 }} contentFit="contain" autoplay />
+                  <View
+                    style={{
+                      width: 72,
+                      height: 72,
+                      borderRadius: 14,
+                      backgroundColor: '#000000',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <Image source={catalogItem.source} style={StyleSheet.absoluteFill} contentFit="cover" />
+                  </View>
                   <Text style={[styles.giftCardName, { color: colors.textPrimary }]} numberOfLines={1}>
                     {g.giftName}
                   </Text>

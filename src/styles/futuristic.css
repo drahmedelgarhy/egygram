@@ -1,0 +1,496 @@
+/* ==========================================================================
+   Egygram v14 Futuristic Spatial Liquid-Glass Layer
+   Strictly preserves Locked Monochrome Light (#FAFAFA/#FFFFFF) & True OLED
+   Dark (#000000/#121212) from AGENTS.md — ZERO AI purple gradients.
+   ========================================================================== */
+
+/* 1. Spatial Liquid-Glass Surfaces & Specular Hairlines */
+.desktop-sidebar,
+.mobile-top-header,
+.mobile-bottom-nav,
+.modal-card,
+.mood-tuner,
+.stories-card,
+.post-card,
+.metric-card,
+.profile-hero-card {
+  transition:
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.22s ease,
+    box-shadow 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.22s ease;
+}
+
+.desktop-sidebar {
+  backdrop-filter: saturate(180%) blur(28px);
+  -webkit-backdrop-filter: saturate(180%) blur(28px);
+  background: rgba(255, 255, 255, 0.84);
+}
+
+[data-theme="dark"] .desktop-sidebar {
+  background: rgba(10, 10, 10, 0.82);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.06);
+}
+
+.mobile-top-header,
+.mobile-bottom-nav {
+  backdrop-filter: saturate(190%) blur(26px);
+  -webkit-backdrop-filter: saturate(190%) blur(26px);
+  background: rgba(255, 255, 255, 0.82);
+}
+
+[data-theme="dark"] .mobile-top-header,
+[data-theme="dark"] .mobile-bottom-nav {
+  background: rgba(8, 8, 8, 0.78);
+}
+
+.post-card,
+.stories-card,
+.metric-card,
+.profile-hero-card {
+  border-radius: 20px;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.75) inset,
+    0 8px 26px rgba(0, 0, 0, 0.035);
+}
+
+[data-theme="dark"] .post-card,
+[data-theme="dark"] .stories-card,
+[data-theme="dark"] .metric-card,
+[data-theme="dark"] .profile-hero-card {
+  background: rgba(18, 18, 18, 0.92);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.065) inset,
+    0 16px 40px rgba(0, 0, 0, 0.55);
+}
+
+.post-card:hover {
+  border-color: var(--border-strong);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.8) inset,
+    0 14px 36px rgba(0, 0, 0, 0.065);
+}
+
+[data-theme="dark"] .post-card:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.1) inset,
+    0 18px 46px rgba(0, 0, 0, 0.7);
+}
+
+/* Futuristic Pill Mood Bar */
+.mood-tuner {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: saturate(180%) blur(22px);
+  -webkit-backdrop-filter: saturate(180%) blur(22px);
+  border-radius: 999px;
+  padding: 5px;
+  border: 1px solid var(--border-hairline);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.04);
+}
+
+[data-theme="dark"] .mood-tuner {
+  background: rgba(18, 18, 18, 0.78);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.mood-chip {
+  border-radius: 999px;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mood-chip:active {
+  transform: scale(0.95);
+}
+
+.mood-chip.is-active {
+  background: var(--text-primary);
+  color: var(--text-inverse);
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+}
+
+/* Spatial Nav & Primary Button Kinetic Micro-Interactions */
+.nav-item {
+  border-radius: 14px;
+  transition:
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.18s ease;
+}
+
+.nav-item:hover {
+  transform: translateX(-2px);
+}
+
+.btn-primary {
+  border-radius: 999px;
+  transition:
+    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s ease,
+    opacity 0.18s ease;
+}
+
+.btn-primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.16);
+}
+
+.btn-primary:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* ==========================================================================
+   2. Ultra-Luxury 3D CGI Gift Vault & Spatial Showcase
+   ========================================================================== */
+.gift-vault-modal {
+  border-radius: 26px !important;
+  overflow: hidden;
+  backdrop-filter: saturate(180%) blur(32px);
+  -webkit-backdrop-filter: saturate(180%) blur(32px);
+}
+
+.gift-vault-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.gift-vault-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.gift-vault-tab {
+  flex-shrink: 0;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  transition: all 0.18s ease;
+}
+
+.gift-vault-tab.is-active {
+  background: var(--text-primary);
+  color: var(--text-inverse);
+  border-color: var(--text-primary);
+  font-weight: 700;
+}
+
+.gift-3d-obsidian {
+  border-radius: 18px;
+  background: #000000;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.12),
+    0 12px 30px rgba(0, 0, 0, 0.38),
+    0 0 28px -8px var(--gift-glow, #F5B82E);
+  transform-style: preserve-3d;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+}
+
+.gift-3d-obsidian .gift-3d-img {
+  border-radius: 16px;
+  object-fit: cover;
+}
+
+.gift-3d-obsidian.is-animated {
+  animation: eg-gift-float 3.8s ease-in-out infinite;
+}
+
+.gift-3d-specular {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(
+    125deg,
+    transparent 28%,
+    rgba(255, 255, 255, 0.14) 48%,
+    transparent 64%
+  );
+  background-size: 220% 220%;
+  animation: eg-specular-sweep 4.2s ease-in-out infinite;
+}
+
+.gift-3d-card {
+  border-radius: 18px !important;
+  padding: 10px 10px 11px !important;
+  cursor: pointer;
+}
+
+.gift-3d-card.is-selected {
+  border-color: var(--gift-glow, var(--accent-gold)) !important;
+  box-shadow: 0 0 0 1.5px var(--gift-glow, var(--accent-gold)), 0 12px 26px rgba(0, 0, 0, 0.14);
+}
+
+.gift-tier-pill {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  background: var(--bg-elevated);
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gift-3d-card-top {
+  justify-content: space-between !important;
+  gap: 4px;
+}
+
+.gift-vault-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+}
+
+/* ==========================================================================
+   3. Full-Screen Cinematic 3D Gift Choreographies
+   ========================================================================== */
+.gift-burst-backdrop {
+  background: radial-gradient(circle at center, rgba(16, 16, 18, 0.82) 0%, rgba(0, 0, 0, 0.92) 100%) !important;
+  backdrop-filter: blur(22px) !important;
+  -webkit-backdrop-filter: blur(22px) !important;
+}
+
+.gift-burst-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.gift-burst-stage {
+  z-index: 2;
+  max-width: 390px !important;
+  padding: 34px 26px 26px !important;
+  border-radius: 30px !important;
+  background: rgba(12, 12, 14, 0.88) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow:
+    0 32px 90px rgba(0, 0, 0, 0.78),
+    0 0 80px -22px var(--gift-glow, #F5B82E) !important;
+  overflow: hidden;
+}
+
+.gift-burst-desc {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.68);
+  line-height: 1.45;
+  max-width: 280px;
+}
+
+.gift-shockwave-ring {
+  position: absolute;
+  top: 38%;
+  left: 50%;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  border: 2px solid var(--gift-glow, #F5B82E);
+  transform: translate(-50%, -50%) scale(0.4);
+  opacity: 0;
+  pointer-events: none;
+  animation: eg-shockwave-ring 1.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.gift-shockwave-ring.ring-2 {
+  animation-delay: 0.28s;
+}
+
+.gift-royal-lightbeam {
+  position: absolute;
+  top: -30px;
+  left: 50%;
+  width: 180px;
+  height: 290px;
+  transform: translateX(-50%);
+  background: linear-gradient(
+    180deg,
+    rgba(253, 224, 71, 0.34) 0%,
+    rgba(245, 158, 11, 0.12) 55%,
+    transparent 100%
+  );
+  filter: blur(18px);
+  pointer-events: none;
+  animation: eg-beam-fade 2.4s ease-out forwards;
+}
+
+/* Motion 1: Supercars (Ferrari / Lamborghini / Bugatti) — High-Speed Drift Drive-In */
+.gift-motion-drive-in .gift-burst-hero {
+  animation: eg-gift-drive-in 0.85s cubic-bezier(0.18, 0.9, 0.22, 1.08) forwards;
+}
+
+/* Motion 2: Mythic Phoenix / Private Jet / Golden Falcon — Banking Aerial Soar-In */
+.gift-motion-soar-in .gift-burst-hero {
+  animation: eg-gift-soar-in 0.92s cubic-bezier(0.18, 0.88, 0.24, 1.04) forwards;
+}
+
+/* Motion 3: Royal Crown / Palace / Golden Lion — Majestic Vertical Descent */
+.gift-motion-descend-crown .gift-burst-hero {
+  animation: eg-gift-descend 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Motion 4: Giza Cyber Pyramid / Diamond / Tourbillon — 3D Hologram Prism Spin */
+.gift-motion-prism-pulse .gift-burst-hero {
+  animation: eg-gift-prism-pulse 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Motion 5: Luxury Starter Jewels — Elastic 3D Levitate Pop */
+.gift-motion-levitate .gift-burst-hero {
+  animation: eg-gift-levitate 0.72s cubic-bezier(0.22, 1.15, 0.36, 1) forwards;
+}
+
+@keyframes eg-gift-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes eg-specular-sweep {
+  0% {
+    background-position: 180% 180%;
+  }
+  50% {
+    background-position: -30% -30%;
+  }
+  100% {
+    background-position: 180% 180%;
+  }
+}
+
+@keyframes eg-shockwave-ring {
+  0% {
+    opacity: 0.85;
+    transform: translate(-50%, -50%) scale(0.45);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.85);
+  }
+}
+
+@keyframes eg-beam-fade {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) scaleX(0.5);
+  }
+  30% {
+    opacity: 1;
+    transform: translateX(-50%) scaleX(1.1);
+  }
+  100% {
+    opacity: 0.45;
+    transform: translateX(-50%) scaleX(1);
+  }
+}
+
+@keyframes eg-gift-drive-in {
+  0% {
+    opacity: 0;
+    transform: translateX(180px) scale(0.52) skewX(-14deg);
+    filter: blur(6px) brightness(1.4);
+  }
+  58% {
+    opacity: 1;
+    transform: translateX(-14px) scale(1.08) skewX(4deg);
+    filter: blur(0) brightness(1.12);
+  }
+  80% {
+    transform: translateX(5px) scale(0.99) skewX(-1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1) skewX(0);
+    filter: brightness(1);
+  }
+}
+
+@keyframes eg-gift-soar-in {
+  0% {
+    opacity: 0;
+    transform: translate(-150px, 120px) scale(0.4) rotate(-18deg);
+    filter: brightness(1.5);
+  }
+  60% {
+    opacity: 1;
+    transform: translate(12px, -14px) scale(1.1) rotate(5deg);
+    filter: brightness(1.12);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1) rotate(0deg);
+    filter: brightness(1);
+  }
+}
+
+@keyframes eg-gift-descend {
+  0% {
+    opacity: 0;
+    transform: translateY(-130px) scale(0.62);
+    filter: brightness(1.5);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(8px) scale(1.06);
+    filter: brightness(1.1);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes eg-gift-prism-pulse {
+  0% {
+    opacity: 0;
+    transform: perspective(900px) rotateY(-80deg) scale(0.55);
+    filter: brightness(1.45);
+  }
+  65% {
+    opacity: 1;
+    transform: perspective(900px) rotateY(14deg) scale(1.08);
+    filter: brightness(1.1);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(900px) rotateY(0deg) scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes eg-gift-levitate {
+  0% {
+    opacity: 0;
+    transform: translateY(44px) scale(0.52);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-8px) scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
