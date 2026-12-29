@@ -178,14 +178,28 @@ jobs:
           </plist>
           EOF
 
-          xcodebuild -exportArchive \
-            -archivePath "$RUNNER_TEMP/Egygram.xcarchive" \
-            -exportPath "$RUNNER_TEMP/ipa_export" \
-            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$ASC_KEY_PATH" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          EXPORT_OK=0
+          for attempt in 1 2 3 4; do
+            echo "=== Cloud-Sign Export Attempt $attempt/4 ==="
+            rm -rf "$RUNNER_TEMP/ipa_export"
+            if xcodebuild -exportArchive \
+              -archivePath "$RUNNER_TEMP/Egygram.xcarchive" \
+              -exportPath "$RUNNER_TEMP/ipa_export" \
+              -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+              -allowProvisioningUpdates \
+              -authenticationKeyPath "$ASC_KEY_PATH" \
+              -authenticationKeyID "$ASC_KEY_ID" \
+              -authenticationKeyIssuerID "$ASC_ISSUER_ID"; then
+              EXPORT_OK=1
+              break
+            fi
+            echo "Export attempt $attempt failed (likely Apple transient timeout), retrying in 20s..."
+            sleep 20
+          done
+          if [ "$EXPORT_OK" -ne 1 ]; then
+            echo "ERROR: xcodebuild -exportArchive failed after 4 attempts"
+            exit 70
+          fi
 
           IPA_PATH=$(ls "$RUNNER_TEMP/ipa_export"/*.ipa | head -n 1)
           echo "Exported signed IPA: $IPA_PATH"
@@ -199,12 +213,25 @@ jobs:
           grep -q "com.apple.developer.applesignin" "$RUNNER_TEMP/final_entitlements.plist"
           echo "VERIFIED: com.apple.developer.applesignin is present in signed IPA!"
 
-          # Upload verified IPA directly to Apple TestFlight
-          xcrun altool --upload-app \
-            -f "$IPA_PATH" \
-            --type ios \
-            --apiKey "$ASC_KEY_ID" \
-            --apiIssuer "$ASC_ISSUER_ID"
+          # Upload verified IPA directly to Apple TestFlight with retry on transient network hiccups
+          UPLOAD_OK=0
+          for attempt in 1 2 3; do
+            echo "=== Apple TestFlight Upload Attempt $attempt/3 ==="
+            if xcrun altool --upload-app \
+              -f "$IPA_PATH" \
+              --type ios \
+              --apiKey "$ASC_KEY_ID" \
+              --apiIssuer "$ASC_ISSUER_ID"; then
+              UPLOAD_OK=1
+              break
+            fi
+            echo "Upload attempt $attempt failed, retrying in 20s..."
+            sleep 20
+          done
+          if [ "$UPLOAD_OK" -ne 1 ]; then
+            echo "ERROR: altool upload failed after 3 attempts"
+            exit 1
+          fi
 
       - name: Clean up temporary API key
         if: always()
