@@ -135,9 +135,16 @@ export const MegaphoneIcon: React.FC<IconProps> = ({ size = 20, color = '#050505
   </Svg>
 );
 
-export const StarIcon: React.FC<IconProps> = ({ size = 16, color = '#F5B82E' }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
-    <Path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5-4.8-4.6 6.6-.9L12 2.5Z" />
+/**
+ * Facebook Stars-inspired circular Star emblem (Unified with Web Star3D)
+ */
+export const StarIcon: React.FC<IconProps> = ({ size = 16 }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Circle cx="12" cy="12" r="11" fill="#1877F2" />
+    <Path
+      d="M12 5.4l1.92 3.88 4.28.62-3.1 3.02.73 4.26L12 15.16l-3.83 2.02.73-4.26-3.1-3.02 4.28-.62L12 5.4Z"
+      fill="#FFFFFF"
+    />
   </Svg>
 );
 

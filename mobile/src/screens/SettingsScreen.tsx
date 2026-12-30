@@ -161,7 +161,7 @@ export const SettingsScreen: React.FC = () => {
           <RowItem
             icon={<PlusSquareIcon size={19} color={colors.textPrimary} />}
             label="إنشاء صفحة أعمال رسمية"
-            onPress={() => navigation.navigate('Create', { initialMode: 'page' })}
+            onPress={() => navigation.navigate('CreatePage')}
             last
           />
         </View>

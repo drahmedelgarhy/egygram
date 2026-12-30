@@ -3745,7 +3745,7 @@ export function App() {
               onClick={() => setCreateModalState({ open: true, mode: 'post' })}
             >
               <PlusSquareIcon size={22} />
-              <span className="sidebar-label">إنشاء منشور / ريلز</span>
+              <span className="sidebar-label">إنشاء</span>
             </button>
 
             <button
@@ -4060,6 +4060,8 @@ export function App() {
                     void handleLoadMorePosts();
                   }}
                   onOpenCreatePost={() => setCreateModalState({ open: true, mode: 'post' })}
+                  onOpenCreateStory={() => setCreateModalState({ open: true, mode: 'story' })}
+                  myAvatar={activeIdentity.avatar}
                 />
 
                 {/* Desktop Left Context Rail */}

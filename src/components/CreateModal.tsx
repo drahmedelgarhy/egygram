@@ -4,6 +4,7 @@ import type { Identity } from '../types/social';
 import { CloseIcon, LinkIcon, LockIcon, PollIcon, UploadIcon } from './Icons';
 
 export type CreateMode = 'post' | 'reel' | 'story' | 'page' | 'community';
+type ContentSubMode = 'post' | 'reel' | 'story';
 
 export interface CreateCommunityPayload {
   kind: 'group' | 'channel';
@@ -38,6 +39,17 @@ interface CreateModalProps {
   onUploadMedia?: (bucket: 'posts' | 'stories' | 'reels', file: File) => Promise<string | null>;
 }
 
+const PAGE_CATEGORIES = [
+  'علامة تجارية وأعمال',
+  'صانع محتوى وفنان',
+  'متجر ومنتجات',
+  'تقنية وبرمجة',
+  'تعليم وتدريب',
+  'إعلام وأخبار',
+  'مطاعم ومقاهي',
+  'صفحة عامة',
+];
+
 const COMMUNITY_CATEGORIES = [
   'تقنية وأعمال',
   'تصميم وإبداع',
@@ -46,13 +58,6 @@ const COMMUNITY_CATEGORIES = [
   'تعليم وتطوير',
   'رياضة وترفيه',
   'عام',
-];
-
-const PHOTO_PRESETS = [
-  { label: 'بدون صورة (منشور نصي فقط)', url: '' },
-  { label: 'صورة غروب النيل', url: MEDIA.postNile },
-  { label: 'صورة مكتب التصميم', url: MEDIA.postDesk },
-  { label: 'صورة القهوة المختصة', url: MEDIA.postCoffee },
 ];
 
 export const CreateModal: React.FC<CreateModalProps> = ({
@@ -68,10 +73,19 @@ export const CreateModal: React.FC<CreateModalProps> = ({
   onCreateCommunity,
   onUploadMedia,
 }) => {
-  const [mode, setMode] = useState<CreateMode>(initialMode);
+  // Strictly separate the 3 independent creation domains:
+  // 1) Content Studio (Instagram flow: Post / Reel / Story ONLY)
+  // 2) Professional Page Studio (Facebook/Instagram Pages ONLY)
+  // 3) Messaging Community Studio (Channels & Groups ONLY)
+  const isPageDialog = initialMode === 'page';
+  const isCommunityDialog = initialMode === 'community';
+
+  const [contentMode, setContentMode] = useState<ContentSubMode>(
+    initialMode === 'reel' || initialMode === 'story' ? initialMode : 'post'
+  );
   const [isUploading, setIsUploading] = useState(false);
 
-  // Post state (with Multi-Photo Carousel + Optional Interactive Poll)
+  // Post state (Instagram-clean drag/upload carousel + optional Poll)
   const [lastInitialText, setLastInitialText] = useState(initialText);
   const [postText, setPostText] = useState(initialText);
   const [postImages, setPostImages] = useState<string[]>([]);
@@ -82,33 +96,33 @@ export const CreateModal: React.FC<CreateModalProps> = ({
   if (initialText && initialText !== lastInitialText) {
     setLastInitialText(initialText);
     setPostText(initialText);
-    setMode('post');
+    setContentMode('post');
   }
 
   // Reel state
   const [reelTitle, setReelTitle] = useState('');
   const [reelCaption, setReelCaption] = useState('');
-  const [reelImage, setReelImage] = useState(MEDIA.reelCoast);
+  const [reelImage, setReelImage] = useState('');
   const [reelVideoUrl, setReelVideoUrl] = useState<string | undefined>(undefined);
 
   // Story state
   const [storyCaption, setStoryCaption] = useState('');
-  const [storyMedia, setStoryMedia] = useState(MEDIA.postNile);
+  const [storyMedia, setStoryMedia] = useState('');
 
-  // Page state
+  // Page state (Dedicated Page Wizard)
   const [pageName, setPageName] = useState('');
   const [pageHandle, setPageHandle] = useState('');
-  const [pageCategory, setPageCategory] = useState('علامة تجارية وأعمال');
+  const [pageCategory, setPageCategory] = useState(PAGE_CATEGORIES[0]);
   const [pageBio, setPageBio] = useState('');
 
-  // Community state (Hybrid Channel & Group)
+  // Community state (Dedicated Messaging Group / Channel Wizard)
   const [commKind, setCommKind] = useState<'group' | 'channel'>('channel');
   const [commTitle, setCommTitle] = useState('');
   const [commDesc, setCommDesc] = useState('');
-  const [commAvatar, setCommAvatar] = useState(MEDIA.postNile);
+  const [commAvatar, setCommAvatar] = useState(activeIdentity.avatar || MEDIA.postNile);
   const [commIsPublic, setCommIsPublic] = useState(true);
   const [commHandle, setCommHandle] = useState('');
-  const [commCategory, setCommCategory] = useState('تقنية وأعمال');
+  const [commCategory, setCommCategory] = useState(COMMUNITY_CATEGORIES[0]);
   const [commApproval, setCommApproval] = useState(false);
   const [commComments, setCommComments] = useState(true);
   const [commProtection, setCommProtection] = useState(false);
@@ -133,9 +147,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
       setIsUploading(true);
       const url = await onUploadMedia(bucket, file);
       setIsUploading(false);
-      if (url) {
-        onDone(url);
-      }
+      if (url) onDone(url);
       return;
     }
     readImageFile(file, onDone);
@@ -169,7 +181,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
 
   const submitPost = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!postText.trim()) return;
+    if (!postText.trim() && postImages.length === 0) return;
     const cleanPollOpts = pollOptions.map((o) => o.trim()).filter(Boolean);
     const poll =
       pollEnabled && pollQuestion.trim() && cleanPollOpts.length >= 2
@@ -177,7 +189,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
         : undefined;
 
     onPublishPost({
-      text: postText.trim(),
+      text: postText.trim() || ' ',
       image: postImages[0] || undefined,
       images: postImages.length > 0 ? postImages : undefined,
       poll,
@@ -192,26 +204,29 @@ export const CreateModal: React.FC<CreateModalProps> = ({
 
   const submitReel = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!reelTitle.trim()) return;
+    if (!reelTitle.trim() && !reelVideoUrl && !reelImage) return;
     onPublishReel({
-      title: reelTitle.trim(),
-      caption: reelCaption.trim() || 'فيديو ريلز جديد على منصة Egygram',
-      image: reelImage,
+      title: reelTitle.trim() || 'ريلز جديد',
+      caption: reelCaption.trim(),
+      image: reelImage || activeIdentity.avatar || MEDIA.reelCoast,
       videoUrl: reelVideoUrl,
     });
     setReelTitle('');
     setReelCaption('');
+    setReelImage('');
     setReelVideoUrl(undefined);
     onClose();
   };
 
   const submitStory = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!storyMedia) return;
     onPublishStory({
-      caption: storyCaption.trim() || `قصة جديدة من ${activeIdentity.name}`,
+      caption: storyCaption.trim(),
       media: storyMedia,
     });
     setStoryCaption('');
+    setStoryMedia('');
     onClose();
   };
 
@@ -273,429 +288,525 @@ export const CreateModal: React.FC<CreateModalProps> = ({
     onClose();
   };
 
+  const dialogTitle = isPageDialog
+    ? 'إنشاء صفحة جديدة'
+    : isCommunityDialog
+      ? commKind === 'channel'
+        ? 'إنشاء قناة بث جديدة'
+        : 'إنشاء مجموعة جديدة'
+      : contentMode === 'reel'
+        ? 'إنشاء ريلز جديد'
+        : contentMode === 'story'
+          ? 'إضافة قصة (24 ساعة)'
+          : 'إنشاء منشور جديد';
+
   return (
-    <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label="إنشاء محتوى جديد">
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+    <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label={dialogTitle}>
+      <div className="modal-card" style={{ maxWidth: 540 }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <strong style={{ fontSize: 16 }}>استوديو النشر والإنشاء — Egygram</strong>
+          <strong style={{ fontSize: 16 }}>{dialogTitle}</strong>
           <button className="icon-btn" onClick={onClose} aria-label="إغلاق">
             <CloseIcon size={20} />
           </button>
         </div>
 
         <div className="modal-body">
-          <div style={{ display: 'flex', gap: 6, marginBottom: 16, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className={`mood-chip ${mode === 'post' ? 'is-active' : ''}`}
-              onClick={() => setMode('post')}
-            >
-              منشور أو صورة
-            </button>
-            <button
-              type="button"
-              className={`mood-chip ${mode === 'reel' ? 'is-active' : ''}`}
-              onClick={() => setMode('reel')}
-            >
-              فيديو ريلز
-            </button>
-            <button
-              type="button"
-              className={`mood-chip ${mode === 'story' ? 'is-active' : ''}`}
-              onClick={() => setMode('story')}
-            >
-              قصة (24 ساعة)
-            </button>
-            <button
-              type="button"
-              className={`mood-chip ${mode === 'page' ? 'is-active' : ''}`}
-              onClick={() => setMode('page')}
-            >
-              إنشاء صفحة
-            </button>
-            <button
-              type="button"
-              className={`mood-chip ${mode === 'community' ? 'is-active' : ''}`}
-              onClick={() => setMode('community')}
-            >
-              جروب أو قناة
-            </button>
-          </div>
-
-          {mode === 'post' && (
-            <form onSubmit={submitPost}>
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 10 }}>
-                النشر بصفتك: <strong style={{ color: 'var(--text-primary)' }}>{activeIdentity.name}</strong>
-              </div>
-              <div className="form-field">
-                <label>نص المنشور (يظهر بخط فيسبوك 15px)</label>
-                <textarea
-                  rows={4}
-                  className="form-textarea"
-                  placeholder="بماذا تفكر اليوم؟ اكتب منشوراً أو قصة..."
-                  value={postText}
-                  onChange={(e) => setPostText(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="form-field">
-                <label>ألبوم الصور المتعدد (Carousel حتى 6 صور)</label>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                  <label className="btn-secondary" style={{ cursor: 'pointer', fontSize: 12 }}>
-                    <UploadIcon size={15} />
-                    <span>{isUploading ? 'جاري الضغط والرفع...' : 'رفع صور من جهازك'}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      hidden
-                      disabled={isUploading}
-                      onChange={(e) => {
-                        const files = Array.from(e.target.files || []).slice(
-                          0,
-                          Math.max(1, 6 - postImages.length)
-                        );
-                        for (const f of files) {
-                          void handleUploadOrLocal('posts', f, (url) =>
-                            setPostImages((prev) =>
-                              prev.length < 6 ? [...prev, url] : prev
-                            )
-                          );
-                        }
-                      }}
-                    />
-                  </label>
-                  <select
-                    className="form-input"
-                    style={{ flex: 1, minWidth: 160 }}
-                    value=""
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      if (!val) {
-                        setPostImages([]);
-                      } else if (postImages.length < 6) {
-                        setPostImages((prev) => [...prev, val]);
-                      }
+          {/* 1) CONTENT CREATION STUDIO (Instagram Flow — Strictly Post / Reel / Story ONLY) */}
+          {!isPageDialog && !isCommunityDialog && (
+            <>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(3, 1fr)',
+                  gap: 6,
+                  marginBottom: 16,
+                  padding: 4,
+                  borderRadius: 12,
+                  background: 'var(--bg-elevated)',
+                }}
+              >
+                {(
+                  [
+                    { id: 'post', label: 'منشور' },
+                    { id: 'reel', label: 'ريلز' },
+                    { id: 'story', label: 'قصة (24 ساعة)' },
+                  ] as const
+                ).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setContentMode(t.id)}
+                    style={{
+                      padding: '8px 10px',
+                      borderRadius: 9,
+                      fontSize: 13,
+                      fontWeight: contentMode === t.id ? 700 : 500,
+                      background: contentMode === t.id ? 'var(--bg-surface)' : 'transparent',
+                      color: contentMode === t.id ? 'var(--text-primary)' : 'var(--text-secondary)',
+                      boxShadow: contentMode === t.id ? 'var(--shadow-xs)' : 'none',
+                      transition: 'all 0.15s ease',
                     }}
                   >
-                    <option value="">+ إضافة صورة جاهزة للألبوم...</option>
-                    {PHOTO_PRESETS.filter((p) => p.url).map((opt) => (
-                      <option key={opt.label} value={opt.url}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                {postImages.length > 0 && (
-                  <div className="create-carousel-preview">
-                    {postImages.map((imgUrl, idx) => (
-                      <div key={`${imgUrl}-${idx}`} className="create-carousel-thumb">
-                        <img src={imgUrl} alt={`صورة ${idx + 1}`} />
-                        <button
-                          type="button"
-                          aria-label="حذف الصورة"
-                          onClick={() =>
-                            setPostImages((prev) => prev.filter((_, i) => i !== idx))
-                          }
-                        >
-                          ×
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                    {t.label}
+                  </button>
+                ))}
               </div>
 
-              <div className="form-field">
-                <button
-                  type="button"
-                  className={`mood-chip ${pollEnabled ? 'is-active' : ''}`}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                  onClick={() => setPollEnabled((v) => !v)}
-                >
-                  <PollIcon size={14} />
-                  <span>{pollEnabled ? 'إلغاء التصويت التفاعلي' : '+ إضافة تصويت تفاعلي (Poll)'}</span>
-                </button>
+              {contentMode === 'post' && (
+                <form onSubmit={submitPost}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 12 }}>
+                    <img
+                      src={activeIdentity.avatar}
+                      alt={activeIdentity.name}
+                      className="avatar-circle"
+                      width={34}
+                      height={34}
+                      style={{ width: 34, height: 34 }}
+                    />
+                    <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
+                      {activeIdentity.name}
+                      <span
+                        dir="ltr"
+                        style={{
+                          unicodeBidi: 'isolate',
+                          fontWeight: 500,
+                          color: 'var(--text-secondary)',
+                          marginInlineStart: 6,
+                          fontSize: 12,
+                        }}
+                      >
+                        @{activeIdentity.handle}
+                      </span>
+                    </div>
+                  </div>
 
-                {pollEnabled && (
-                  <div className="create-poll-box">
+                  {/* Clean Instagram-Style Drag / Upload Media Dropzone */}
+                  <div className="form-field">
+                    <label
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 8,
+                        padding: postImages.length > 0 ? '14px' : '28px 16px',
+                        borderRadius: 14,
+                        border: '1.5px dashed var(--border-strong)',
+                        background: 'var(--bg-page)',
+                        cursor: 'pointer',
+                        textAlign: 'center',
+                      }}
+                    >
+                      <UploadIcon size={22} />
+                      <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary)' }}>
+                        {isUploading
+                          ? 'جاري معالجة ورفع الصور...'
+                          : postImages.length > 0
+                            ? `إضافة صور أخرى (${postImages.length}/6)`
+                            : 'اختر صوراً من جهازك (حتى 6 صور)'}
+                      </span>
+                      <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                        يدعم JPG · PNG · WebP بدقة عالية
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        hidden
+                        disabled={isUploading}
+                        onChange={(e) => {
+                          const files = Array.from(e.target.files || []).slice(
+                            0,
+                            Math.max(1, 6 - postImages.length)
+                          );
+                          for (const f of files) {
+                            void handleUploadOrLocal('posts', f, (url) =>
+                              setPostImages((prev) => (prev.length < 6 ? [...prev, url] : prev))
+                            );
+                          }
+                        }}
+                      />
+                    </label>
+
+                    {postImages.length > 0 && (
+                      <div className="create-carousel-preview" style={{ marginTop: 10 }}>
+                        {postImages.map((imgUrl, idx) => (
+                          <div key={`${imgUrl}-${idx}`} className="create-carousel-thumb">
+                            <img src={imgUrl} alt={`صورة ${idx + 1}`} />
+                            <button
+                              type="button"
+                              aria-label="حذف الصورة"
+                              onClick={() =>
+                                setPostImages((prev) => prev.filter((_, i) => i !== idx))
+                              }
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="form-field">
+                    <label>الوصف أو النص</label>
+                    <textarea
+                      rows={3}
+                      className="form-textarea"
+                      placeholder="اكتب تعليقاً أو شارك فكرة مع متابعيك..."
+                      value={postText}
+                      onChange={(e) => setPostText(e.target.value)}
+                      required={postImages.length === 0}
+                    />
+                  </div>
+
+                  <div className="form-field">
+                    <button
+                      type="button"
+                      className={`mood-chip ${pollEnabled ? 'is-active' : ''}`}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                      onClick={() => setPollEnabled((v) => !v)}
+                    >
+                      <PollIcon size={14} />
+                      <span>{pollEnabled ? 'إلغاء التصويت' : '+ إضافة استطلاع رأي'}</span>
+                    </button>
+
+                    {pollEnabled && (
+                      <div className="create-poll-box">
+                        <input
+                          type="text"
+                          className="form-input"
+                          placeholder="سؤال الاستطلاع..."
+                          value={pollQuestion}
+                          onChange={(e) => setPollQuestion(e.target.value)}
+                          required
+                        />
+                        {pollOptions.map((optVal, i) => (
+                          <input
+                            key={i}
+                            type="text"
+                            className="form-input"
+                            placeholder={`الخيار ${i + 1}`}
+                            value={optVal}
+                            onChange={(e) =>
+                              setPollOptions((prev) =>
+                                prev.map((old, idx) => (idx === i ? e.target.value : old))
+                              )
+                            }
+                            required={i < 2}
+                          />
+                        ))}
+                        {pollOptions.length < 4 && (
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            style={{ fontSize: 12, padding: '5px 10px', alignSelf: 'flex-start' }}
+                            onClick={() => setPollOptions((prev) => [...prev, ''])}
+                          >
+                            + خيار إضافي
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="btn-primary"
+                    style={{ width: '100%' }}
+                    disabled={isUploading || (!postText.trim() && postImages.length === 0)}
+                  >
+                    مشاركة المنشور
+                  </button>
+                </form>
+              )}
+
+              {contentMode === 'reel' && (
+                <form onSubmit={submitReel}>
+                  <div className="form-field">
+                    <label
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 8,
+                        padding: '28px 16px',
+                        borderRadius: 14,
+                        border: '1.5px dashed var(--border-strong)',
+                        background: 'var(--bg-page)',
+                        cursor: 'pointer',
+                        textAlign: 'center',
+                      }}
+                    >
+                      <UploadIcon size={22} />
+                      <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary)' }}>
+                        {isUploading
+                          ? 'جاري رفع الفيديو...'
+                          : reelVideoUrl
+                            ? 'تم إرفاق الفيديو بنجاح — اضغط للاستبدال'
+                            : 'اختر فيديو ريلز عمودي 9:16 من جهازك'}
+                      </span>
+                      <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                        يدعم MP4 · WebM · MOV
+                      </span>
+                      <input
+                        type="file"
+                        accept="video/*,image/*"
+                        hidden
+                        disabled={isUploading}
+                        onChange={handleReelMediaUpload}
+                      />
+                    </label>
+                    {reelVideoUrl && (
+                      <div style={{ fontSize: 12, color: 'var(--accent-green)', fontWeight: 600, marginTop: 6 }}>
+                        ملف الفيديو جاهز للنشر في الريلز ✓
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="form-field">
+                    <label>عنوان الريلز</label>
                     <input
                       type="text"
                       className="form-input"
-                      placeholder="سؤال التصويت..."
-                      value={pollQuestion}
-                      onChange={(e) => setPollQuestion(e.target.value)}
+                      placeholder="أضف عنواناً قصيراً..."
+                      value={reelTitle}
+                      onChange={(e) => setReelTitle(e.target.value)}
                       required
                     />
-                    {pollOptions.map((optVal, i) => (
-                      <input
-                        key={i}
-                        type="text"
-                        className="form-input"
-                        placeholder={`الخيار ${i + 1}`}
-                        value={optVal}
-                        onChange={(e) =>
-                          setPollOptions((prev) =>
-                            prev.map((old, idx) => (idx === i ? e.target.value : old))
-                          )
-                        }
-                        required={i < 2}
-                      />
-                    ))}
-                    {pollOptions.length < 4 && (
-                      <button
-                        type="button"
-                        className="btn-secondary"
-                        style={{ fontSize: 12, padding: '5px 10px', alignSelf: 'flex-start' }}
-                        onClick={() => setPollOptions((prev) => [...prev, ''])}
-                      >
-                        + خيار إضافي
-                      </button>
-                    )}
                   </div>
-                )}
-              </div>
-              <button type="submit" className="btn-primary" style={{ width: '100%' }} disabled={isUploading}>
-                نشر الآن في الفيد
-              </button>
-            </form>
-          )}
 
-          {mode === 'reel' && (
-            <form onSubmit={submitReel}>
-              <div className="form-field">
-                <label>عنوان الريلز</label>
-                <input
-                  type="text"
-                  className="form-input"
-                  placeholder="مثال: جولة تصوير سريعة في وسط البلد"
-                  value={reelTitle}
-                  onChange={(e) => setReelTitle(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="form-field">
-                <label>الوصف والتفاصيل</label>
-                <textarea
-                  rows={2}
-                  className="form-textarea"
-                  placeholder="أضف وصفاً قصيراً وهاشتاجات..."
-                  value={reelCaption}
-                  onChange={(e) => setReelCaption(e.target.value)}
-                />
-              </div>
-              <div className="form-field">
-                <label>ملف الفيديو أو الغلاف (MP4/WebM أو صورة)</label>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <label className="btn-secondary" style={{ cursor: 'pointer', fontSize: 12 }}>
-                    <UploadIcon size={15} />
-                    <span>{isUploading ? 'جاري الرفع للسحابة...' : 'رفع فيديو / صورة من جهازك'}</span>
-                    <input type="file" accept="video/*,image/*" hidden disabled={isUploading} onChange={handleReelMediaUpload} />
-                  </label>
-                  <select
-                    className="form-input"
-                    style={{ flex: 1, minWidth: 150 }}
-                    value={reelImage}
-                    onChange={(e) => {
-                      setReelVideoUrl(undefined);
-                      setReelImage(e.target.value);
-                    }}
-                  >
-                    <option value={MEDIA.reelCoast}>معاينة الساحل الشمالي</option>
-                    <option value={MEDIA.reelBarista}>معاينة فن اللاتيه</option>
-                    <option value={MEDIA.postNile}>معاينة غروب النيل</option>
-                  </select>
-                </div>
-                {reelVideoUrl && (
-                  <div style={{ fontSize: 12, color: 'var(--accent-green)', fontWeight: 600, marginTop: 4 }}>
-                    تم إرفاق ملف الفيديو بنجاح وجاهز للتشغيل في مشغّل الريلز ✓
-                  </div>
-                )}
-              </div>
-              <button type="submit" className="btn-primary" style={{ width: '100%' }} disabled={isUploading}>
-                نشر الريلز في الخلاصة العمودية
-              </button>
-            </form>
-          )}
-
-          {mode === 'story' && (
-            <form onSubmit={submitStory}>
-              <div className="form-field">
-                <label>النص المرافق للقصة (تظهر لمدة 24 ساعة)</label>
-                <input
-                  type="text"
-                  className="form-input"
-                  placeholder="ماذا يحدث الآن؟"
-                  value={storyCaption}
-                  onChange={(e) => setStoryCaption(e.target.value)}
-                />
-              </div>
-              <div className="form-field">
-                <label>صورة القصة</label>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <label className="btn-secondary" style={{ cursor: 'pointer', fontSize: 12 }}>
-                    <UploadIcon size={15} />
-                    <span>{isUploading ? 'جاري الرفع للسحابة...' : 'رفع صورة للقصة'}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      hidden
-                      disabled={isUploading}
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) void handleUploadOrLocal('stories', f, setStoryMedia);
-                      }}
+                  <div className="form-field">
+                    <label>الوصف والهاشتاجات</label>
+                    <textarea
+                      rows={2}
+                      className="form-textarea"
+                      placeholder="اكتب وصفاً قصيراً..."
+                      value={reelCaption}
+                      onChange={(e) => setReelCaption(e.target.value)}
                     />
-                  </label>
-                  <select
-                    className="form-input"
-                    style={{ flex: 1 }}
-                    value={storyMedia}
-                    onChange={(e) => setStoryMedia(e.target.value)}
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="btn-primary"
+                    style={{ width: '100%' }}
+                    disabled={isUploading || (!reelVideoUrl && !reelImage)}
                   >
-                    <option value={MEDIA.postNile}>غروب النيل</option>
-                    <option value={MEDIA.postDesk}>استوديو العمل</option>
-                    <option value={MEDIA.postCoffee}>قهوة الزمالك</option>
-                    <option value={MEDIA.reelCoast}>الساحل الشمالي</option>
-                  </select>
-                </div>
-                <img
-                  src={storyMedia}
-                  alt="معاينة القصة"
-                  style={{ marginTop: 8, borderRadius: 10, maxHeight: 160, objectFit: 'cover', width: '100%' }}
-                />
-              </div>
-              <button type="submit" className="btn-primary" style={{ width: '100%' }} disabled={isUploading}>
-                نشر القصة الآن
-              </button>
-            </form>
+                    نشر الريلز
+                  </button>
+                </form>
+              )}
+
+              {contentMode === 'story' && (
+                <form onSubmit={submitStory}>
+                  <div className="form-field">
+                    <label
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 8,
+                        padding: storyMedia ? '14px' : '32px 16px',
+                        borderRadius: 14,
+                        border: '1.5px dashed var(--border-strong)',
+                        background: 'var(--bg-page)',
+                        cursor: 'pointer',
+                        textAlign: 'center',
+                      }}
+                    >
+                      <UploadIcon size={22} />
+                      <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary)' }}>
+                        {isUploading
+                          ? 'جاري رفع القصة...'
+                          : storyMedia
+                            ? 'تغيير صورة القصة'
+                            : 'اختر صورة لقصتك (تظهر لمدة 24 ساعة)'}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        hidden
+                        disabled={isUploading}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) void handleUploadOrLocal('stories', f, setStoryMedia);
+                        }}
+                      />
+                    </label>
+                    {storyMedia ? (
+                      <img
+                        src={storyMedia}
+                        alt="معاينة القصة"
+                        style={{
+                          marginTop: 10,
+                          borderRadius: 12,
+                          maxHeight: 220,
+                          objectFit: 'cover',
+                          width: '100%',
+                        }}
+                      />
+                    ) : null}
+                  </div>
+
+                  <div className="form-field">
+                    <label>تعليق على القصة (اختياري)</label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      placeholder="أضف تعليقاً يظهر أسفل القصة..."
+                      value={storyCaption}
+                      onChange={(e) => setStoryCaption(e.target.value)}
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="btn-primary"
+                    style={{ width: '100%' }}
+                    disabled={isUploading || !storyMedia}
+                  >
+                    مشاركة في قصتك
+                  </button>
+                </form>
+              )}
+            </>
           )}
 
-          {mode === 'page' && (
+          {/* 2) DEDICATED PAGE CREATION WIZARD (Opened strictly from Profile / Pages / Settings) */}
+          {isPageDialog && (
             <form onSubmit={submitPage}>
+              <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 14, lineHeight: 1.5 }}>
+                أنشئ صفحة رسمية لنشاطك التجاري أو علامتك أو مشروعك، مع إمكانية إدارة الصلاحيات والفريق ومتجر الصفحة.
+              </div>
               <div className="form-field">
-                <label>اسم الصفحة الجديدة</label>
+                <label>اسم الصفحة</label>
                 <input
                   type="text"
                   className="form-input"
-                  placeholder="مثال: أكاديمية البرمجة أو متجر النيل"
+                  placeholder="مثال: استوديو النيل أو متجر القاهرة"
                   value={pageName}
                   onChange={(e) => setPageName(e.target.value)}
                   required
                 />
               </div>
               <div className="form-field">
-                <label>المعرّف (Handle)</label>
+                <label>معرّف الصفحة (@handle)</label>
                 <input
                   type="text"
                   className="form-input"
                   dir="ltr"
-                  placeholder="nile.academy"
+                  placeholder="nile.studio"
                   value={pageHandle}
                   onChange={(e) => setPageHandle(e.target.value)}
                 />
               </div>
               <div className="form-field">
-                <label>تصنيف الصفحة</label>
-                <input
-                  type="text"
+                <label>التصنيف</label>
+                <select
                   className="form-input"
                   value={pageCategory}
                   onChange={(e) => setPageCategory(e.target.value)}
-                />
+                >
+                  {PAGE_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div className="form-field">
-                <label>نبذة الصفحة</label>
+                <label>نبذة عن الصفحة</label>
                 <textarea
-                  rows={2}
+                  rows={3}
                   className="form-textarea"
-                  placeholder="نبذة مختصرة للزوار..."
+                  placeholder="عرّف الزوار بخدماتك أو محتوى صفحتك..."
                   value={pageBio}
                   onChange={(e) => setPageBio(e.target.value)}
                 />
               </div>
               <button type="submit" className="btn-primary" style={{ width: '100%' }}>
-                إنشاء الصفحة والتبديل إليها فوراً
+                إنشاء الصفحة والتبديل إليها
               </button>
             </form>
           )}
 
-          {mode === 'community' && (
+          {/* 3) DEDICATED COMMUNITY / CHANNEL STUDIO (Opened strictly from Messages) */}
+          {isCommunityDialog && (
             <form onSubmit={submitCommunity} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div className="form-field" style={{ marginBottom: 0 }}>
-                <label>نوع المجتمع</label>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button
-                    type="button"
-                    className={`mood-chip ${commKind === 'channel' ? 'is-active' : ''}`}
-                    onClick={() => setCommKind('channel')}
-                  >
-                    قناة بث (جمهور لا محدود)
-                  </button>
-                  <button
-                    type="button"
-                    className={`mood-chip ${commKind === 'group' ? 'is-active' : ''}`}
-                    onClick={() => setCommKind('group')}
-                  >
-                    مجموعة دردشة بمواضيع
-                  </button>
-                </div>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: 6,
+                  padding: 4,
+                  borderRadius: 12,
+                  background: 'var(--bg-elevated)',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setCommKind('channel')}
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: 9,
+                    fontSize: 13,
+                    fontWeight: commKind === 'channel' ? 700 : 500,
+                    background: commKind === 'channel' ? 'var(--bg-surface)' : 'transparent',
+                    color: commKind === 'channel' ? 'var(--text-primary)' : 'var(--text-secondary)',
+                  }}
+                >
+                  قناة بث
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCommKind('group')}
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: 9,
+                    fontSize: 13,
+                    fontWeight: commKind === 'group' ? 700 : 500,
+                    background: commKind === 'group' ? 'var(--bg-surface)' : 'transparent',
+                    color: commKind === 'group' ? 'var(--text-primary)' : 'var(--text-secondary)',
+                  }}
+                >
+                  مجموعة بمواضيع
+                </button>
               </div>
 
-              {/* Avatar Picker */}
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <img
                   src={commAvatar}
-                  alt="صورة القناة"
+                  alt="صورة المجتمع"
                   className="avatar-circle"
                   width={54}
                   height={54}
                   style={{ width: 54, height: 54, border: '1px solid var(--border-hairline)' }}
                 />
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1 }}>
-                  <label className="btn-secondary" style={{ cursor: 'pointer', fontSize: 12, width: 'fit-content' }}>
-                    <UploadIcon size={14} />
-                    <span>{isUploading ? 'جاري الرفع...' : 'رفع صورة القناة / المجموعة'}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      hidden
-                      disabled={isUploading}
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) void handleUploadOrLocal('posts', f, setCommAvatar);
-                      }}
-                    />
-                  </label>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {[MEDIA.postNile, MEDIA.postDesk, MEDIA.postCoffee, MEDIA.reelRedsea].map((preset, i) => (
-                      <button
-                        key={i}
-                        type="button"
-                        onClick={() => setCommAvatar(preset)}
-                        style={{
-                          padding: 0,
-                          borderRadius: '50%',
-                          border: commAvatar === preset ? '2px solid var(--accent-blue)' : '1px solid var(--border-hairline)',
-                          overflow: 'hidden',
-                          width: 24,
-                          height: 24,
-                        }}
-                        aria-label={`صورة جاهزة ${i + 1}`}
-                      >
-                        <img src={preset} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                <label className="btn-secondary" style={{ cursor: 'pointer', fontSize: 12 }}>
+                  <UploadIcon size={14} />
+                  <span>{isUploading ? 'جاري الرفع...' : 'رفع صورة من جهازك'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    disabled={isUploading}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void handleUploadOrLocal('posts', f, setCommAvatar);
+                    }}
+                  />
+                </label>
               </div>
 
               <div className="form-field" style={{ marginBottom: 0 }}>
-                <label>الاسم</label>
+                <label>{commKind === 'channel' ? 'اسم القناة' : 'اسم المجموعة'}</label>
                 <input
                   type="text"
                   className="form-input"
-                  placeholder={commKind === 'channel' ? 'مثال: قناة أخبار التقنية والأعمال' : 'مثال: مجتمع مصممي الواجهات'}
+                  placeholder={commKind === 'channel' ? 'مثال: أخبار التقنية والأعمال' : 'مثال: مجتمع مصممي الواجهات'}
                   value={commTitle}
                   onChange={(e) => setCommTitle(e.target.value)}
                   required
@@ -711,7 +822,9 @@ export const CreateModal: React.FC<CreateModalProps> = ({
                     onChange={(e) => setCommCategory(e.target.value)}
                   >
                     {COMMUNITY_CATEGORIES.map((c) => (
-                      <option key={c} value={c}>{c}</option>
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
                     ))}
                   </select>
                 </div>
@@ -740,10 +853,10 @@ export const CreateModal: React.FC<CreateModalProps> = ({
 
               {commIsPublic ? (
                 <div className="form-field" style={{ marginBottom: 0 }}>
-                  <label>الرابط المباشر الدائم للقناة (Public Link)</label>
+                  <label>الرابط المباشر الدائم</label>
                   <div className="community-link-input-wrap" dir="ltr">
                     <LinkIcon size={14} />
-                    <span>egygram/#/c/</span>
+                    <span>egygram.com/#/c/</span>
                     <input
                       type="text"
                       placeholder="cairo_tech"
@@ -756,7 +869,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
                 <div className="community-private-note">
                   <LockIcon size={15} />
                   <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: 12.5, fontWeight: 600 }}>سيتم توليد رابط دعوة سري قابل للتجديد</div>
+                    <div style={{ fontSize: 12.5, fontWeight: 600 }}>سيتم توليد رابط دعوة خاص قابل للتجديد</div>
                     <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, fontSize: 12, cursor: 'pointer' }}>
                       <input
                         type="checkbox"
@@ -782,7 +895,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
 
               {commKind === 'group' && (
                 <div className="form-field" style={{ marginBottom: 0 }}>
-                  <label>مواضيع البداية (Topics مفصولة بفاصلة)</label>
+                  <label>مواضيع البداية (مفصولة بفاصلة)</label>
                   <input
                     type="text"
                     className="form-input"
@@ -800,7 +913,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
                     checked={commComments}
                     onChange={(e) => setCommComments(e.target.checked)}
                   />
-                  <span>{commKind === 'channel' ? 'السماح بالردود المترابطة أسفل المنشورات' : 'السماح بردود الأعضاء'}</span>
+                  <span>{commKind === 'channel' ? 'السماح بالردود أسفل المنشورات' : 'السماح بردود الأعضاء'}</span>
                 </label>
                 <label>
                   <input
@@ -813,7 +926,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
               </div>
 
               <button type="submit" className="btn-primary" style={{ width: '100%' }} disabled={isUploading}>
-                إطلاق {commKind === 'channel' ? 'القناة' : 'المجموعة'} وحجز الرابط
+                إنشاء {commKind === 'channel' ? 'القناة' : 'المجموعة'} الآن
               </button>
             </form>
           )}

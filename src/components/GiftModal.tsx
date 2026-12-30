@@ -112,7 +112,6 @@ export const GiftModal: React.FC<GiftModalProps> = ({
         <div className="modal-body" style={{ paddingTop: 12 }}>
           <div className="gifts-3d-modal-grid">
             {visibleGifts.map((gift) => {
-              const meta = getGiftThemeMeta(gift.id);
               const affordable = starsBalance >= gift.starsCost;
               const soldOut = gift.remaining !== undefined && gift.remaining <= 0;
               const isSelected = selectedGift?.id === gift.id;
@@ -121,22 +120,8 @@ export const GiftModal: React.FC<GiftModalProps> = ({
                 <div
                   key={gift.id}
                   className={`gift-3d-card ${isSelected ? 'is-selected' : ''}`}
-                  style={{ ['--gift-glow' as string]: meta.accentColor }}
                   onClick={() => setSelectedId(gift.id)}
                 >
-                  <div className="gift-3d-card-top">
-                    <span className="gift-tier-pill">{meta.burstTag}</span>
-                    {gift.totalEdition ? (
-                      <span
-                        className="gift-edition-badge tabular-nums"
-                        dir="ltr"
-                        style={{ unicodeBidi: 'isolate' }}
-                      >
-                        {gift.remaining ?? 0}/{gift.totalEdition}
-                      </span>
-                    ) : null}
-                  </div>
-
                   <div
                     className="gift-3d-artwork-stage"
                     onClick={(e) => {
@@ -144,14 +129,22 @@ export const GiftModal: React.FC<GiftModalProps> = ({
                       setSelectedId(gift.id);
                       onPreviewGift?.(gift);
                     }}
-                    title="اضغط لمعاينة العرض السينمائي ثلاثي الأبعاد"
+                    title="اضغط لمعاينة الحركة ثلاثية الأبعاد"
                     style={{ cursor: 'pointer' }}
                   >
+                    {gift.totalEdition ? (
+                      <span
+                        className="gift-edition-overlay tabular-nums"
+                        dir="ltr"
+                        style={{ unicodeBidi: 'isolate' }}
+                      >
+                        {gift.remaining ?? 0}/{gift.totalEdition}
+                      </span>
+                    ) : null}
                     <Gift3DArtwork
                       giftId={gift.id}
                       giftName={gift.name}
-                      size={104}
-                      animated
+                      fillCard
                       interactiveTilt
                     />
                   </div>
@@ -168,7 +161,7 @@ export const GiftModal: React.FC<GiftModalProps> = ({
                       onClose();
                     }}
                   >
-                    <Star3D size={14} />
+                    <Star3D size={15} />
                     <span className="tabular-nums" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
                       {soldOut ? 'نفدت' : gift.starsCost.toLocaleString('en-US')}
                     </span>

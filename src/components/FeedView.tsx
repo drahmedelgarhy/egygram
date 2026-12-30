@@ -51,6 +51,8 @@ interface FeedViewProps {
   isLoading?: boolean;
   onLoadMorePosts?: () => void;
   onOpenCreatePost?: () => void;
+  onOpenCreateStory?: () => void;
+  myAvatar?: string;
 }
 
 const SponsoredAdFooter: React.FC<{
@@ -295,6 +297,8 @@ export const FeedView: React.FC<FeedViewProps> = ({
   isLoading = false,
   onLoadMorePosts,
   onOpenCreatePost,
+  onOpenCreateStory,
+  myAvatar,
 }) => {
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [replyTarget, setReplyTarget] = useState<
@@ -361,8 +365,72 @@ export const FeedView: React.FC<FeedViewProps> = ({
             </div>
           ))}
         </div>
-      ) : stories.length > 0 ? (
-        <div className="stories-card" aria-label="القصص والبث المباشر">
+      ) : (stories.length > 0 || onOpenCreateStory) ? (
+        <div className="stories-card" aria-label="القصص">
+          {onOpenCreateStory ? (
+            <button
+              type="button"
+              className="story-item"
+              onClick={onOpenCreateStory}
+              title="إضافة قصة (24 ساعة)"
+            >
+              <div
+                className="story-ring-wrap is-seen"
+                style={{ position: 'relative' }}
+              >
+                <div className="story-ring-inner">
+                  {myAvatar ? (
+                    <img
+                      src={myAvatar}
+                      alt="قصتك"
+                      className="avatar-circle"
+                      width={56}
+                      height={56}
+                      style={{ width: 56, height: 56 }}
+                    />
+                  ) : (
+                    <span
+                      style={{
+                        width: 56,
+                        height: 56,
+                        borderRadius: '50%',
+                        background: 'var(--bg-elevated)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: 22,
+                        fontWeight: 700,
+                      }}
+                    >
+                      +
+                    </span>
+                  )}
+                </div>
+                <span
+                  style={{
+                    position: 'absolute',
+                    bottom: 0,
+                    insetInlineEnd: 0,
+                    width: 20,
+                    height: 20,
+                    borderRadius: '50%',
+                    background: 'var(--accent-blue)',
+                    color: '#FFFFFF',
+                    border: '2px solid var(--bg-surface)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: 13,
+                    fontWeight: 800,
+                    lineHeight: 1,
+                  }}
+                >
+                  +
+                </span>
+              </div>
+              <span className="story-name" style={{ fontWeight: 600 }}>قصتك</span>
+            </button>
+          ) : null}
           {stories.map((story) => (
             <button
               key={story.id}

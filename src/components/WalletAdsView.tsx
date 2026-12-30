@@ -149,13 +149,13 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
           >
             <span
               style={{
-                color: 'var(--accent-gold)',
+                color: 'var(--text-primary)',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 7,
               }}
             >
-              <Star3D size={26} />
+              <Star3D size={24} />
               <span>{starsBalance.toLocaleString('en-US')}</span>
             </span>
             <span style={{ fontSize: 16, color: 'var(--text-secondary)' }}>|</span>
@@ -257,27 +257,22 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
             const soldOut = gift.remaining !== undefined && gift.remaining <= 0;
             return (
               <div key={gift.id} className="gift-3d-card">
-                <div className="gift-3d-card-top">
-                  {gift.totalEdition ? (
-                    <span className="gift-edition-badge tabular-nums" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-                      {gift.remaining ?? 0}/{gift.totalEdition}
-                    </span>
-                  ) : (
-                    <span />
-                  )}
-                </div>
-
                 <div
                   className="gift-3d-artwork-stage"
                   onClick={() => onPreviewGift?.(gift)}
                   title="اضغط لمعاينة الحركة"
                   style={{ cursor: onPreviewGift ? 'pointer' : 'default' }}
                 >
+                  {gift.totalEdition ? (
+                    <span className="gift-edition-overlay tabular-nums" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                      {gift.remaining ?? 0}/{gift.totalEdition}
+                    </span>
+                  ) : null}
                   <Gift3DArtwork
                     giftId={gift.id}
                     giftName={gift.name}
-                    size={84}
-                    animated
+                    fillCard
+                    interactiveTilt
                   />
                 </div>
 
@@ -289,8 +284,8 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
                   disabled={soldOut}
                   onClick={() => onSendSelfShowcaseGift(gift.name, gift.starsCost, gift.id)}
                 >
-                  <Star3D size={14} />
-                  <span className="tabular-nums">
+                  <Star3D size={15} />
+                  <span className="tabular-nums" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
                     {soldOut ? 'نفدت' : gift.starsCost.toLocaleString('en-US')}
                   </span>
                 </button>
@@ -337,13 +332,14 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
             <div className="form-field" style={{ marginBottom: 0 }}>
               <label>المبلغ (USD)</label>
               <input
-                type="number"
-                min={10}
-                step="0.5"
+                type="text"
+                inputMode="decimal"
                 className="form-input tabular-nums"
                 dir="ltr"
+                lang="en"
+                style={{ textAlign: 'left' }}
                 value={payoutAmount}
-                onChange={(e) => setPayoutAmount(e.target.value)}
+                onChange={(e) => setPayoutAmount(e.target.value.replace(/[^0-9.]/g, ''))}
                 required
               />
             </div>

@@ -15,12 +15,13 @@ export type RootStackParamList = {
   Messages: undefined;
   Create:
     | {
-        initialMode?: 'post' | 'reel' | 'story' | 'page';
+        initialMode?: 'post' | 'reel' | 'story';
         presetMediaUri?: string;
         presetMime?: string;
         presetFilterId?: string;
       }
     | undefined;
+  CreatePage: undefined;
   CameraStudio: { initialTarget?: 'story' | 'vault' | 'reel' | 'post' } | undefined;
   Vault: { initialTab?: 'memories' | 'onlyme' } | undefined;
   EditProfile: undefined;

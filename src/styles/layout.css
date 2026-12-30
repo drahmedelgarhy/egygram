@@ -240,17 +240,18 @@
 
 .sidebar-badge-gold {
   margin-inline-start: auto;
-  background: var(--accent-gold-soft);
-  color: var(--accent-gold);
-  font-size: 11px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border-hairline);
+  font-size: 12px;
   font-weight: 700;
-  padding: 2px 8px;
+  padding: 2px 9px;
   border-radius: var(--radius-full);
   white-space: nowrap;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
 }
 
 .sidebar-footer {

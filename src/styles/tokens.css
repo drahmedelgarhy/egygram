@@ -56,9 +56,9 @@
   --accent-red: #ED4956;
   --accent-green: #1E9E54;
   --accent-green-soft: rgba(30, 158, 84, 0.1);
-  --accent-gold: #C98200;
-  --accent-gold-bright: #E5A00D;
-  --accent-gold-soft: rgba(229, 160, 13, 0.12);
+  --accent-gold: #1877F2;
+  --accent-gold-bright: #0095F6;
+  --accent-gold-soft: #F0F2F5;
 
   /* Brand Icon & Unread Story Ring Gradient ONLY */
   --brand-gradient: linear-gradient(45deg, #FCAF45 0%, #F77737 48%, #FF3040 100%);
@@ -110,9 +110,9 @@
   --accent-red: #FF3040;
   --accent-green: #2ECC71;
   --accent-green-soft: rgba(46, 204, 113, 0.14);
-  --accent-gold: #F5B82E;
-  --accent-gold-bright: #F5B82E;
-  --accent-gold-soft: rgba(245, 184, 46, 0.14);
+  --accent-gold: #38BDF8;
+  --accent-gold-bright: #0095F6;
+  --accent-gold-soft: #1E1E1E;
 
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.5);

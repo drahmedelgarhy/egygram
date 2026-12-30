@@ -93,7 +93,7 @@ export const ProDashboardScreen: React.FC<Props> = ({ navigation }) => {
             </View>
           </Pressable>
           <Pressable
-            onPress={() => navigation.navigate('Create', { initialMode: 'page' })}
+            onPress={() => navigation.navigate('CreatePage')}
             style={styles.toolRow}
           >
             <ChartIcon size={20} color={colors.textPrimary} />

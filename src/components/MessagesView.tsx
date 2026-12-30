@@ -110,6 +110,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
   const [mobilePane, setMobilePane] = useState<'list' | 'chat'>('list');
   const [selectedTopic, setSelectedTopic] = useState<string>('#الكل');
   const [draft, setDraft] = useState('');
+  const [newMenuOpen, setNewMenuOpen] = useState(false);
   const [showDmForm, setShowDmForm] = useState(false);
   const [dmHandle, setDmHandle] = useState('');
   const [noteComposerOpen, setNoteComposerOpen] = useState(false);
@@ -236,23 +237,95 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                 <span>القريبون</span>
               </button>
             )}
-            {isCloudSession && onStartDirectChat && (
+            <div style={{ position: 'relative' }}>
               <button
                 type="button"
                 className="btn-secondary"
-                style={{ fontSize: 12, padding: '5px 9px' }}
-                onClick={() => setShowDmForm((v) => !v)}
+                style={{ fontSize: 12, padding: '5px 11px', fontWeight: 700 }}
+                onClick={() => setNewMenuOpen((o) => !o)}
+                aria-expanded={newMenuOpen}
+                aria-haspopup="menu"
               >
-                + خاص
+                + جديد
               </button>
-            )}
-            <button
-              className="btn-secondary"
-              style={{ fontSize: 12, padding: '5px 10px' }}
-              onClick={onOpenCreateGroupOrChannel}
-            >
-              + جروب / قناة
-            </button>
+              {newMenuOpen && (
+                <div
+                  role="menu"
+                  style={{
+                    position: 'absolute',
+                    top: 'calc(100% + 6px)',
+                    insetInlineEnd: 0,
+                    minWidth: 205,
+                    background: 'var(--bg-surface)',
+                    border: '1px solid var(--border-hairline)',
+                    borderRadius: 14,
+                    boxShadow: 'var(--shadow-md)',
+                    padding: 6,
+                    zIndex: 40,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 3,
+                  }}
+                >
+                  {isCloudSession && onStartDirectChat ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setNewMenuOpen(false);
+                        setShowDmForm((v) => !v);
+                      }}
+                      style={{
+                        textAlign: 'start',
+                        padding: '8px 10px',
+                        borderRadius: 9,
+                        fontSize: 13,
+                        fontWeight: 600,
+                      }}
+                      className="nav-item"
+                    >
+                      محادثة خاصة جديدة
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setNewMenuOpen(false);
+                      onOpenCreateGroupOrChannel();
+                    }}
+                    style={{
+                      textAlign: 'start',
+                      padding: '8px 10px',
+                      borderRadius: 9,
+                      fontSize: 13,
+                      fontWeight: 600,
+                    }}
+                    className="nav-item"
+                  >
+                    قناة بث جديدة
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setNewMenuOpen(false);
+                      onOpenCreateGroupOrChannel();
+                    }}
+                    style={{
+                      textAlign: 'start',
+                      padding: '8px 10px',
+                      borderRadius: 9,
+                      fontSize: 13,
+                      fontWeight: 600,
+                    }}
+                    className="nav-item"
+                  >
+                    مجموعة جديدة (جروب)
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

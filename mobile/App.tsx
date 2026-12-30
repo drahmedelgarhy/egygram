@@ -41,6 +41,7 @@ import { AppProvider, useApp } from './src/context/AppContext';
 import { AuthScreen } from './src/screens/AuthScreen';
 import { CameraStudioScreen } from './src/screens/CameraStudioScreen';
 import { ChatRoomScreen } from './src/screens/ChatRoomScreen';
+import { CreatePageScreen } from './src/screens/CreatePageScreen';
 import { CreateScreen } from './src/screens/CreateScreen';
 import { EditProfileScreen } from './src/screens/EditProfileScreen';
 import { ExploreScreen } from './src/screens/ExploreScreen';
@@ -353,6 +354,11 @@ const RootNavigator: React.FC = () => {
               options={{ title: 'إنشاء محتوى جديد', presentation: 'modal' }}
             />
             <Stack.Screen
+              name="CreatePage"
+              component={CreatePageScreen}
+              options={{ title: 'إنشاء صفحة جديدة', presentation: 'modal' }}
+            />
+            <Stack.Screen
               name="CameraStudio"
               component={CameraStudioScreen}
               options={{ headerShown: false, presentation: 'fullScreenModal' }}
@@ -408,7 +414,7 @@ const RootNavigator: React.FC = () => {
           <AccountCenterModal
             onCreatePage={() => {
               if (navigationRef.isReady()) {
-                navigationRef.navigate('Create', { initialMode: 'page' });
+                navigationRef.navigate('CreatePage');
               }
             }}
           />

@@ -176,7 +176,7 @@ export const GiftModal: React.FC = () => {
                       styles.giftCard,
                       {
                         backgroundColor: colors.bgElevated,
-                        borderColor: isSelected ? item.accentColor : colors.borderSubtle,
+                        borderColor: isSelected ? colors.accentBlue : colors.borderSubtle,
                         borderWidth: isSelected ? 1.8 : 1,
                       },
                     ]}
@@ -361,8 +361,7 @@ const CinematicGiftBurstModal: React.FC<{
           style={[
             styles.burstCard,
             {
-              borderColor: `${gift.accentColor}66`,
-              shadowColor: gift.accentColor,
+              borderColor: 'rgba(255,255,255,0.16)',
             },
           ]}
         >

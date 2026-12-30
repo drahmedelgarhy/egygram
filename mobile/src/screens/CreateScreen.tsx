@@ -13,24 +13,31 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import * as Haptics from 'expo-haptics';
+import { CameraIcon, GalleryFrameIcon } from '../components/Icons';
 import { useApp } from '../context/AppContext';
 import { supabase } from '../lib/supabase';
 import { uploadMediaNative } from '../services/egygramApi';
 import type { RootStackParamList } from '../navigation/types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Create'>;
-type CreateMode = 'post' | 'reel' | 'story' | 'page';
+type ContentMode = 'post' | 'reel' | 'story';
 
+/**
+ * Instagram-Style Content Creation ONLY (Post / Reel / Story).
+ * Pages are created via CreatePageScreen from Account Center / Profile.
+ * Channels & Groups are created inside MessagesScreen.
+ */
 export const CreateScreen: React.FC<Props> = ({ route, navigation }) => {
-  const { colors, userId, activeIdentity, refreshWorkspace, showToast } = useApp();
-  const [mode, setMode] = useState<CreateMode>(route.params?.initialMode || 'post');
+  const { colors, userId, activeIdentity, showToast } = useApp();
+  const initialModeParam = route.params?.initialMode;
+  const [mode, setMode] = useState<ContentMode>(
+    initialModeParam === 'reel' || initialModeParam === 'story' ? initialModeParam : 'post'
+  );
   const [body, setBody] = useState('');
   const [title, setTitle] = useState('');
   const [location, setLocation] = useState('');
-  const [pageHandle, setPageHandle] = useState('');
-  const [pageCategory, setPageCategory] = useState('علامة تجارية');
-  const [mediaUri, setMediaUri] = useState<string | null>(null);
-  const [mediaMime, setMediaMime] = useState<string>('image/jpeg');
+  const [mediaUri, setMediaUri] = useState<string | null>(route.params?.presetMediaUri || null);
+  const [mediaMime, setMediaMime] = useState<string>(route.params?.presetMime || 'image/jpeg');
   const [submitting, setSubmitting] = useState(false);
 
   const pickMedia = async (fromCamera: boolean) => {
@@ -94,7 +101,7 @@ export const CreateScreen: React.FC<Props> = ({ route, navigation }) => {
           author_id: activeIdentity.id,
           author_user_id: userId,
           kind: mediaUrls.length > 0 ? 'photo' : 'text',
-          body: body.trim(),
+          body: body.trim() || ' ',
           media_urls: mediaUrls,
           location: location.trim() || null,
         });
@@ -155,26 +162,6 @@ export const CreateScreen: React.FC<Props> = ({ route, navigation }) => {
         }
         showToast('تم نشر الريلز بنجاح!');
         navigation.goBack();
-      } else if (mode === 'page') {
-        const cleanHandle = pageHandle.trim().toLowerCase().replace(/^@/, '');
-        if (!title.trim() || cleanHandle.length < 3) {
-          showToast('أدخل اسم الصفحة ومعرّفاً فريداً (3 أحرف على الأقل).');
-          return;
-        }
-        const { error } = await supabase.from('pages').insert({
-          owner_id: userId,
-          name: title.trim(),
-          handle: cleanHandle,
-          category: pageCategory.trim() || 'صفحة رسمية',
-          bio: body.trim(),
-        });
-        if (error) {
-          showToast(error.message);
-          return;
-        }
-        await refreshWorkspace();
-        showToast('تم إنشاء صفحتك الرسمية بنجاح!');
-        navigation.goBack();
       }
     } finally {
       setSubmitting(false);
@@ -184,18 +171,19 @@ export const CreateScreen: React.FC<Props> = ({ route, navigation }) => {
   return (
     <SafeAreaView edges={['bottom']} style={[styles.safe, { backgroundColor: colors.bgPage }]}>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        {/* Strictly 3 Content Modes (Instagram Flow) */}
         <View style={[styles.segment, { backgroundColor: colors.bgElevated }]}>
           {(
             [
               { id: 'post', label: 'منشور' },
               { id: 'reel', label: 'ريلز' },
-              { id: 'story', label: 'قصة 24س' },
-              { id: 'page', label: 'صفحة' },
+              { id: 'story', label: 'قصة (24 ساعة)' },
             ] as const
           ).map((m) => (
             <Pressable
               key={m.id}
               onPress={() => {
+                void Haptics.selectionAsync();
                 setMode(m.id);
                 setMediaUri(null);
               }}
@@ -213,111 +201,82 @@ export const CreateScreen: React.FC<Props> = ({ route, navigation }) => {
           ))}
         </View>
 
-        {mode === 'page' ? (
-          <View style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
-            <Text style={[styles.label, { color: colors.textSecondary }]}>اسم الصفحة</Text>
+        <View style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
+          <Text style={[styles.asText, { color: colors.textMuted }]}>
+            النشر باسم: {activeIdentity?.name} (@{activeIdentity?.handle})
+          </Text>
+
+          {/* Clean Instagram-Style Media Picker Box */}
+          {mediaUri ? (
+            <View style={styles.previewWrap}>
+              <Image source={{ uri: mediaUri }} style={styles.previewImg} contentFit="cover" />
+              <Pressable onPress={() => setMediaUri(null)} style={styles.removeMedia}>
+                <Text style={styles.removeMediaText}>إزالة</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <View style={[styles.dropBox, { borderColor: colors.borderHairline, backgroundColor: colors.bgPage }]}>
+              <Text style={[styles.dropTitle, { color: colors.textPrimary }]}>
+                {mode === 'reel'
+                  ? 'اختر فيديو ريلز عمودي 9:16'
+                  : mode === 'story'
+                    ? 'اختر صورة لقصتك (24 ساعة)'
+                    : 'أضف صورة من معرضك أو الكاميرا'}
+              </Text>
+              <View style={styles.mediaBtns}>
+                <Pressable
+                  onPress={() => void pickMedia(false)}
+                  style={[styles.mediaBtn, { backgroundColor: colors.bgElevated }]}
+                >
+                  <GalleryFrameIcon size={16} color={colors.textPrimary} />
+                  <Text style={[styles.mediaBtnText, { color: colors.textPrimary }]}>المعرض</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => void pickMedia(true)}
+                  style={[styles.mediaBtn, { backgroundColor: colors.bgElevated }]}
+                >
+                  <CameraIcon size={16} color={colors.textPrimary} />
+                  <Text style={[styles.mediaBtnText, { color: colors.textPrimary }]}>الكاميرا</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
+
+          {mode === 'reel' ? (
             <TextInput
               value={title}
               onChangeText={setTitle}
-              placeholder="مثال: استوديو القاهرة للإبداع"
+              placeholder="عنوان الريلز..."
               placeholderTextColor={colors.textMuted}
               style={[styles.input, { backgroundColor: colors.bgElevated, color: colors.textPrimary }]}
             />
-            <Text style={[styles.label, { color: colors.textSecondary }]}>معرّف الصفحة (@handle)</Text>
+          ) : null}
+
+          <TextInput
+            value={body}
+            onChangeText={setBody}
+            multiline
+            placeholder={
+              mode === 'story'
+                ? 'أضف تعليقاً على قصتك (اختياري)...'
+                : mode === 'reel'
+                  ? 'اكتب وصف الريلز والهاشتاجات...'
+                  : 'اكتب تعليقاً أو شارك فكرة مع متابعيك...'
+            }
+            placeholderTextColor={colors.textMuted}
+            style={[styles.textarea, { backgroundColor: colors.bgElevated, color: colors.textPrimary }]}
+          />
+
+          {mode === 'post' ? (
             <TextInput
-              value={pageHandle}
-              onChangeText={setPageHandle}
-              autoCapitalize="none"
-              placeholder="cairo.studio"
-              placeholderTextColor={colors.textMuted}
-              style={[styles.input, { backgroundColor: colors.bgElevated, color: colors.textPrimary, textAlign: 'left' }]}
-            />
-            <Text style={[styles.label, { color: colors.textSecondary }]}>التصنيف</Text>
-            <TextInput
-              value={pageCategory}
-              onChangeText={setPageCategory}
-              placeholder="علامة تجارية / إعلام / متجر"
+              value={location}
+              onChangeText={setLocation}
+              placeholder="الموقع (اختياري، مثل: القاهرة)"
               placeholderTextColor={colors.textMuted}
               style={[styles.input, { backgroundColor: colors.bgElevated, color: colors.textPrimary }]}
             />
-            <Text style={[styles.label, { color: colors.textSecondary }]}>نبذة الصفحة</Text>
-            <TextInput
-              value={body}
-              onChangeText={setBody}
-              multiline
-              placeholder="عرّف جمهورك بصفحتك..."
-              placeholderTextColor={colors.textMuted}
-              style={[styles.textarea, { backgroundColor: colors.bgElevated, color: colors.textPrimary }]}
-            />
-          </View>
-        ) : (
-          <View style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
-            <Text style={[styles.asText, { color: colors.textMuted }]}>
-              النشر باسم: {activeIdentity?.name} (@{activeIdentity?.handle})
-            </Text>
-
-            {mode === 'reel' ? (
-              <TextInput
-                value={title}
-                onChangeText={setTitle}
-                placeholder="عنوان الريلز..."
-                placeholderTextColor={colors.textMuted}
-                style={[styles.input, { backgroundColor: colors.bgElevated, color: colors.textPrimary }]}
-              />
-            ) : null}
-
-            <TextInput
-              value={body}
-              onChangeText={setBody}
-              multiline
-              placeholder={
-                mode === 'story'
-                  ? 'أضف تعليقاً على قصتك...'
-                  : mode === 'reel'
-                    ? 'اكتب وصف الريلز والهاشتاجات...'
-                    : 'شارك فكرة أو لحظة مع مجتمع إيجي غرام...'
-              }
-              placeholderTextColor={colors.textMuted}
-              style={[styles.textarea, { backgroundColor: colors.bgElevated, color: colors.textPrimary }]}
-            />
-
-            {mode === 'post' ? (
-              <TextInput
-                value={location}
-                onChangeText={setLocation}
-                placeholder="الموقع (اختياري، مثل: القاهرة)"
-                placeholderTextColor={colors.textMuted}
-                style={[styles.input, { backgroundColor: colors.bgElevated, color: colors.textPrimary }]}
-              />
-            ) : null}
-
-            <View style={styles.mediaBtns}>
-              <Pressable
-                onPress={() => void pickMedia(false)}
-                style={[styles.mediaBtn, { backgroundColor: colors.bgElevated }]}
-              >
-                <Text style={[styles.mediaBtnText, { color: colors.textPrimary }]}>
-                  {mode === 'reel' ? 'اختيار فيديو من المعرض' : 'اختيار صورة من المعرض'}
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => void pickMedia(true)}
-                style={[styles.mediaBtn, { backgroundColor: colors.bgElevated }]}
-              >
-                <Text style={[styles.mediaBtnText, { color: colors.textPrimary }]}>الكاميرا</Text>
-              </Pressable>
-            </View>
-
-            {mediaUri ? (
-              <View style={styles.previewWrap}>
-                <Image source={{ uri: mediaUri }} style={styles.previewImg} contentFit="cover" />
-                <Pressable onPress={() => setMediaUri(null)} style={styles.removeMedia}>
-                  <Text style={styles.removeMediaText}>إزالة</Text>
-                </Pressable>
-              </View>
-            ) : null}
-          </View>
-        )}
+          ) : null}
+        </View>
 
         <Pressable
           onPress={() => void publish()}
@@ -328,7 +287,7 @@ export const CreateScreen: React.FC<Props> = ({ route, navigation }) => {
             <ActivityIndicator color={colors.bgSurface} />
           ) : (
             <Text style={[styles.publishBtnText, { color: colors.bgSurface }]}>
-              {mode === 'page' ? 'إنشاء الصفحة' : 'نشر الآن'}
+              {mode === 'reel' ? 'نشر الريلز' : mode === 'story' ? 'مشاركة القصة' : 'مشاركة المنشور'}
             </Text>
           )}
         </Pressable>
@@ -339,10 +298,7 @@ export const CreateScreen: React.FC<Props> = ({ route, navigation }) => {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  scroll: {
-    padding: 16,
-    gap: 14,
-  },
+  scroll: { padding: 16, gap: 14 },
   segment: {
     flexDirection: 'row',
     borderRadius: 14,
@@ -354,82 +310,71 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     alignItems: 'center',
   },
-  segText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
+  segText: { fontSize: 13, fontWeight: '700' },
   card: {
     borderRadius: 18,
     borderWidth: StyleSheet.hairlineWidth,
     padding: 14,
-    gap: 10,
+    gap: 12,
   },
-  asText: {
-    fontSize: 12,
-    fontWeight: '600',
+  asText: { fontSize: 12, fontWeight: '600' },
+  dropBox: {
+    borderWidth: 1.4,
+    borderStyle: 'dashed',
+    borderRadius: 14,
+    padding: 18,
+    alignItems: 'center',
+    gap: 12,
   },
-  label: {
-    fontSize: 12.5,
-    fontWeight: '600',
-  },
+  dropTitle: { fontSize: 13.5, fontWeight: '700' },
   input: {
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 11,
-    fontSize: 14.5,
+    fontSize: 14,
+    textAlign: 'right',
   },
   textarea: {
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    fontSize: 15,
-    minHeight: 110,
+    fontSize: 14,
+    minHeight: 100,
+    textAlign: 'right',
     textAlignVertical: 'top',
   },
-  mediaBtns: {
-    flexDirection: 'row',
-    gap: 8,
-  },
+  mediaBtns: { flexDirection: 'row', gap: 10, width: '100%' },
   mediaBtn: {
     flex: 1,
-    borderRadius: 12,
-    paddingVertical: 12,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 11,
+    borderRadius: 12,
   },
-  mediaBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
+  mediaBtnText: { fontSize: 13, fontWeight: '700' },
   previewWrap: {
     position: 'relative',
     borderRadius: 14,
     overflow: 'hidden',
+    height: 240,
   },
-  previewImg: {
-    width: '100%',
-    height: 230,
-  },
+  previewImg: { width: '100%', height: '100%' },
   removeMedia: {
     position: 'absolute',
     top: 10,
     end: 10,
-    backgroundColor: 'rgba(0,0,0,0.68)',
+    backgroundColor: 'rgba(0,0,0,0.72)',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 999,
   },
-  removeMediaText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '700',
-  },
+  removeMediaText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
   publishBtn: {
-    borderRadius: 14,
+    borderRadius: 999,
     paddingVertical: 14,
     alignItems: 'center',
   },
-  publishBtnText: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
+  publishBtnText: { fontSize: 15, fontWeight: '800' },
 });
