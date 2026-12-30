@@ -1,6 +1,7 @@
 import type { GiftItem } from '../types/social';
 
 export type GiftCategory = 'classic' | 'romance' | 'royal' | 'supercars' | 'landmarks' | 'mythic';
+export type GiftFilterTab = 'featured' | 'all' | GiftCategory;
 export type GiftMotionStyle =
   | 'car-drift'
   | 'beast-roar'
@@ -8,6 +9,27 @@ export type GiftMotionStyle =
   | 'royal-descend'
   | 'cosmic-blast'
   | 'jewel-pop';
+
+export const GIFT_ASSET_VERSION = 'v19';
+
+export const FEATURED_SIGNATURE_GIFT_IDS = new Set([
+  'gift-mythic-phoenix',
+  'gift-royal-emerald',
+  'gift-imperial-palace',
+  'gift-golden-lion',
+  'gift-lamborghini-svj',
+  'gift-ferrari-gt',
+  'gift-pharaoh-chariot',
+  'gift-diamond-sphinx',
+  'gift-golden-scarab',
+  'gift-egygram-lantern',
+  'gift-cyber-pyramid',
+  'gift-egygram-galaxy',
+  'gift-arabian-horse',
+  'gift-golden-dragon',
+  'gift-space-rocket',
+  'gift-luxury-watch',
+]);
 
 export interface GiftThemeMeta {
   id: string;
@@ -26,13 +48,14 @@ export interface GiftThemeMeta {
   subtitle: string;
 }
 
-export const GIFT_CATEGORY_TABS: { id: 'all' | GiftCategory; label: string }[] = [
-  { id: 'all', label: 'الكل (66)' },
-  { id: 'supercars', label: 'سيارات (10)' },
+export const GIFT_CATEGORY_TABS: { id: GiftFilterTab; label: string }[] = [
+  { id: 'featured', label: 'حصرية إيجي غرام والأشهر' },
+  { id: 'all', label: 'الكل (71)' },
+  { id: 'supercars', label: 'سيارات وعربات (11)' },
   { id: 'mythic', label: 'أساطير وفضاء (10)' },
-  { id: 'royal', label: 'ملكي وتراثي (10)' },
+  { id: 'royal', label: 'ملكي وتراثي (13)' },
   { id: 'landmarks', label: 'معالم ويخوت (10)' },
-  { id: 'romance', label: 'مجوهرات (12)' },
+  { id: 'romance', label: 'مجوهرات وزمرد (13)' },
   { id: 'classic', label: 'سريعة (14)' },
 ];
 
@@ -80,21 +103,26 @@ const RAW_66_GIFTS: RawGiftSpec[] = [
   ['gift-gold-butterfly', 'فراشة ذهب', 160, 'limited', 'romance', 'aerial-soar', '#F59E0B', ['#FDE047', '#F59E0B', '#FFFFFF'], 'تحليق ذهبي', 'فراشة ذهب عيار 24 مرصّعة بالألماس', 900, 900],
   ['gift-luxury-watch', 'ساعة سويسرية', 200, 'limited', 'romance', 'cosmic-blast', '#C89B3C', ['#F59E0B', '#E2E8F0', '#FFFFFF'], 'دقة سويسرية', 'توربيون ميكانيكي مكشوف بالذهب الوردي', 600, 480],
   ['gift-princess-tiara', 'تاج أميرة', 220, 'limited', 'romance', 'royal-descend', '#CBD5E1', ['#FFFFFF', '#BAE6FD', '#FDE68A'], 'تتويج أنيق', 'تاج أميرة من البلاتينيوم والألماس النقي', 700, 700],
+  ['gift-royal-emerald', 'زمردة ملكية', 300, 'limited', 'romance', 'cosmic-blast', '#10B981', ['#10B981', '#34D399', '#FDE047', '#FFFFFF'], 'جوهرة الزمرد 3D', 'زمردة كولومبية ملكية بقطع مثمّن وإطار ذهب وألماس', 600, 600],
   ['gift-diamond-necklace', 'عقد ألماس', 350, 'limited', 'romance', 'cosmic-blast', '#10B981', ['#FFFFFF', '#34D399', '#BAE6FD'], 'مجوهرات راقية', 'عقد ألماس بلاتينيوم بزمردة نادرة', 500, 500],
 
-  // --- Egyptian Heritage & Royal Power (10) ---
+  // --- Egyptian Heritage & Egygram Signature Collectibles (13) ---
   ['gift-golden-lion', 'أسد ذهبي', 75, 'classic', 'royal', 'beast-roar', '#D97706', ['#F59E0B', '#FDE047', '#F97316', '#FFFFFF'], 'زئير ملكي 3D', 'الأسد الملكي الذهبي يدخل بزئير وموجات صدمة'],
-  ['gift-royal-falcon', 'صقر', 100, 'limited', 'royal', 'aerial-soar', '#E5A00D', ['#FBBF24', '#38BDF8', '#FFFFFF'], 'رمز الأصالة', 'الصقر المصري الذهبي يحلّق بأجنحة مفرودة', 1000, 920],
+  ['gift-royal-falcon', 'صقر', 100, 'limited', 'royal', 'aerial-soar', '#E5A00D', ['#FBBF24', '#38BDF8', '#FFFFFF'], 'رمز الأصالة', 'الصقر المصري الذهبي يرفرف بأجنحة مفرودة', 1000, 920],
+  ['gift-egygram-lantern', 'فانوس إيجي غرام', 120, 'limited', 'royal', 'jewel-pop', '#F59E0B', ['#FDE047', '#F59E0B', '#FFFFFF'], 'إشراقة إيجي غرام', 'فانوس كريستالي ملكي بشعلة ذهبية حية حصرية لإيجي غرام', 1000, 1000],
   ['gift-royal-crown', 'تاج ملكي', 150, 'limited', 'royal', 'royal-descend', '#F59E0B', ['#FDE047', '#F59E0B', '#EF4444', '#FFFFFF'], 'تتويج ملكي', 'تاج إمبراطوري من الذهب والألماس والياقوت', 800, 685],
   ['gift-pharaoh-ankh', 'مفتاح الحياة', 180, 'limited', 'royal', 'royal-descend', '#0EA5E9', ['#38BDF8', '#FBBF24', '#FFFFFF'], 'تراث مصري', 'مفتاح الحياة (عنخ) بالذهب واللازورد الملكي', 800, 800],
+  ['gift-golden-scarab', 'جعران الذهب', 250, 'limited', 'royal', 'aerial-soar', '#10B981', ['#34D399', '#F59E0B', '#EF4444'], 'تحفة إيجي غرام', 'جعران فرعوني مجنّح يرفرف بأجنحة الزمرد وقرص الياقوت', 750, 750],
   ['gift-pharaoh-sword', 'سيف فرعوني', 280, 'limited', 'royal', 'royal-descend', '#D4AF37', ['#FBBF24', '#EF4444', '#FFFFFF'], 'هيبة الفراعنة', 'سيف خوبيش فرعوني ذهبي بياقوتة ملكية', 500, 500],
   ['gift-nile-felucca', 'مركب نيلي', 450, 'limited', 'royal', 'aerial-soar', '#B45309', ['#F59E0B', '#38BDF8', '#FFFFFF'], 'نسيم النيل', 'مركب فلوكة نيلية فاخرة بشراع ذهبي', 400, 400],
   ['gift-tut-mask', 'قناع توت', 650, 'limited', 'royal', 'royal-descend', '#EAB308', ['#FDE047', '#0284C7', '#FFFFFF'], 'كنز الملوك', 'قناع توت عنخ آمون من الذهب الخالص واللازورد', 350, 350],
-  ['gift-arabian-horse', 'حصان عربي', 850, 'limited', 'royal', 'beast-roar', '#D4AF37', ['#FFFFFF', '#FBBF24', '#FDE68A'], 'أصالة وقوة', 'حصان عربي أصيل بسروج ذهبية يندفع بقوة', 300, 300],
+  ['gift-arabian-horse', 'حصان عربي', 850, 'limited', 'royal', 'beast-roar', '#D4AF37', ['#FFFFFF', '#FBBF24', '#FDE68A'], 'أصالة وقوة', 'حصان عربي أصيل بسروج ذهبية يندفع ويرفع قوائمه بحيوية', 300, 300],
   ['gift-royal-throne', 'عرش ملكي', 2200, 'premium', 'royal', 'royal-descend', '#DC2626', ['#FDE047', '#EF4444', '#F59E0B'], 'عرش الإمبراطور', 'عرش ملكي من الذهب الخالص والمخمل القرمزي', 120, 120],
+  ['gift-diamond-sphinx', 'أبو الهول الألماسي', 4200, 'premium', 'royal', 'royal-descend', '#38BDF8', ['#FFFFFF', '#38BDF8', '#FDE047'], 'أسطورة مصرية 3D', 'أبو الهول منحوت من الكريستال الألماسي والذهب بعيون متوهجة', 60, 60],
   ['gift-cyber-pyramid', 'هرم الجيزة', 5000, 'premium', 'royal', 'royal-descend', '#38BDF8', ['#38BDF8', '#FBBF24', '#FFFFFF', '#7DD3FC'], 'تحفة المستقبل', 'هرم الجيزة الكريستالي العائم بحلقات ضوئية', 50, 38],
 
-  // --- Supercars & Hypercars (10) — ALL trigger High-Speed Drift + Smoke + Turbo Explosions! ---
+  // --- Supercars & Pharaoh Chariot (11) ---
+  ['gift-pharaoh-chariot', 'عربة فرعونية نارية', 6800, 'premium', 'supercars', 'car-drift', '#F59E0B', ['#FDE047', '#F97316', '#EF4444', '#FFFFFF'], 'عاصفة الفراعنة', 'عربة فرعونية ذهبية مستقبلية تدخل بعجلات مشتعلة وانفجارات', 40, 40],
   ['gift-superbike', 'دراجة نارية', 400, 'limited', 'supercars', 'car-drift', '#DC2626', ['#EF4444', '#F97316', '#FFFFFF'], 'انطلاق ناري', 'دراجة سباق إيطالية تنطلق بشرار نيترو', 450, 450],
   ['gift-ferrari-gt', 'فيراري', 500, 'limited', 'supercars', 'car-drift', '#DC2626', ['#EF4444', '#F97316', '#FFFFFF', '#FDE047'], 'دريفت فيراري V12', 'فيراري إيطالية تدخل مسرعة بدخان ولهب عادم', 300, 242],
   ['gift-porsche-gt', 'بورش', 700, 'limited', 'supercars', 'car-drift', '#94A3B8', ['#E2E8F0', '#38BDF8', '#F97316'], 'سرعة فائقة', 'بورش 911 GT3 RS تدخل بتفحيط وانفجار نيترو', 300, 300],
@@ -142,7 +170,7 @@ export const MASTER_GIFT_CATALOG_66: GiftItem[] = RAW_66_GIFTS.map(
       tier,
       totalEdition,
       remaining,
-      image: `./gifts/${id}.webp`,
+      image: `./gifts/${id}.webp?v=${GIFT_ASSET_VERSION}`,
       burstTag,
       category,
       motion,
@@ -178,6 +206,11 @@ export function getGiftThemeMeta(giftIdOrName?: string): GiftThemeMeta {
     if (byName) return byName;
   }
 
+  if (key.includes('زمرد') || key.includes('emerald')) return GIFT_ARTWORK_MAP['gift-royal-emerald'];
+  if (key.includes('جعران') || key.includes('scarab')) return GIFT_ARTWORK_MAP['gift-golden-scarab'];
+  if (key.includes('فانوس') || key.includes('lantern')) return GIFT_ARTWORK_MAP['gift-egygram-lantern'];
+  if (key.includes('الهول') || key.includes('sphinx')) return GIFT_ARTWORK_MAP['gift-diamond-sphinx'];
+  if (key.includes('عربة') || key.includes('chariot')) return GIFT_ARTWORK_MAP['gift-pharaoh-chariot'];
   if (key.includes('مجرة') || key.includes('galaxy')) return GIFT_ARTWORK_MAP['gift-egygram-galaxy'];
   if (key.includes('ثقب') || key.includes('black-hole')) return GIFT_ARTWORK_MAP['gift-black-hole'];
   if (key.includes('تنين') || key.includes('dragon')) return GIFT_ARTWORK_MAP['gift-golden-dragon'];

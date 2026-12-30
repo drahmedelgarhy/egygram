@@ -1,4 +1,24 @@
 export type GiftCategory = 'classic' | 'romance' | 'royal' | 'supercars' | 'landmarks' | 'mythic';
+export type NativeGiftFilterTab = 'featured' | 'all' | GiftCategory;
+
+export const NATIVE_FEATURED_GIFT_IDS = new Set([
+  'gift-mythic-phoenix',
+  'gift-royal-emerald',
+  'gift-imperial-palace',
+  'gift-golden-lion',
+  'gift-lamborghini-svj',
+  'gift-ferrari-gt',
+  'gift-pharaoh-chariot',
+  'gift-diamond-sphinx',
+  'gift-golden-scarab',
+  'gift-egygram-lantern',
+  'gift-cyber-pyramid',
+  'gift-egygram-galaxy',
+  'gift-arabian-horse',
+  'gift-golden-dragon',
+  'gift-space-rocket',
+  'gift-luxury-watch',
+]);
 export type GiftMotionStyle =
   | 'car-drift'
   | 'beast-roar'
@@ -22,13 +42,14 @@ export interface NativeGiftItem {
   remaining?: number;
 }
 
-export const NATIVE_GIFT_CATEGORIES: { id: 'all' | GiftCategory; label: string }[] = [
-  { id: 'all', label: 'الكل (66)' },
-  { id: 'supercars', label: 'سيارات (10)' },
+export const NATIVE_GIFT_CATEGORIES: { id: NativeGiftFilterTab; label: string }[] = [
+  { id: 'featured', label: 'حصرية إيجي غرام والأشهر' },
+  { id: 'all', label: 'الكل (71)' },
+  { id: 'supercars', label: 'سيارات وعربات (11)' },
   { id: 'mythic', label: 'أساطير وفضاء (10)' },
-  { id: 'royal', label: 'ملكي وتراثي (10)' },
+  { id: 'royal', label: 'ملكي وتراثي (13)' },
   { id: 'landmarks', label: 'معالم ويخوت (10)' },
-  { id: 'romance', label: 'مجوهرات (12)' },
+  { id: 'romance', label: 'مجوهرات وزمرد (13)' },
   { id: 'classic', label: 'سريعة (14)' },
 ];
 
@@ -58,6 +79,7 @@ export const NATIVE_GIFT_CATALOG: NativeGiftItem[] = [
   { id: 'gift-luxury-giftbox', name: 'صندوق هدايا', subtitle: 'صندوق هدايا ملكي', starsCost: 80, tier: 'classic', category: 'romance', motion: 'jewel-pop', accentColor: '#D4AF37', burstTag: 'مفاجأة فاخرة', source: require('../../assets/gifts/gift-luxury-giftbox.webp') as number },
   { id: 'gift-ocean-pearl', name: 'لؤلؤة', subtitle: 'لؤلؤة نادرة في محارة ذهب', starsCost: 90, tier: 'classic', category: 'romance', motion: 'cosmic-blast', accentColor: '#F1F5F9', burstTag: 'درّة البحار', source: require('../../assets/gifts/gift-ocean-pearl.webp') as number },
   { id: 'gift-royal-falcon', name: 'صقر', subtitle: 'الصقر المصري الذهبي', starsCost: 100, tier: 'limited', category: 'royal', motion: 'aerial-soar', accentColor: '#E5A00D', burstTag: 'رمز الأصالة', totalEdition: 1000, remaining: 920, source: require('../../assets/gifts/gift-royal-falcon.webp') as number },
+  { id: 'gift-egygram-lantern', name: 'فانوس إيجي غرام', subtitle: 'فانوس كريستال بشعلة حية', starsCost: 120, tier: 'limited', category: 'royal', motion: 'jewel-pop', accentColor: '#F59E0B', burstTag: 'إشراقة إيجي غرام', totalEdition: 1000, remaining: 1000, source: require('../../assets/gifts/gift-egygram-lantern.webp') as number },
   { id: 'gift-crystal-heart', name: 'قلب كريستال', subtitle: 'قلب كريستال ألماسي', starsCost: 120, tier: 'classic', category: 'romance', motion: 'cosmic-blast', accentColor: '#38BDF8', burstTag: 'نقاء ألماسي', source: require('../../assets/gifts/gift-crystal-heart.webp') as number },
   { id: 'gift-heart-key', name: 'مفتاح القلب', subtitle: 'مفتاح ذهب وياقوت', starsCost: 140, tier: 'classic', category: 'romance', motion: 'jewel-pop', accentColor: '#D4AF37', burstTag: 'رمز الوفاء', source: require('../../assets/gifts/gift-heart-key.webp') as number },
   { id: 'gift-royal-crown', name: 'تاج ملكي', subtitle: 'تاج إمبراطوري 3D', starsCost: 150, tier: 'limited', category: 'royal', motion: 'royal-descend', accentColor: '#F59E0B', burstTag: 'تتويج ملكي', totalEdition: 800, remaining: 685, source: require('../../assets/gifts/gift-royal-crown.webp') as number },
@@ -65,7 +87,9 @@ export const NATIVE_GIFT_CATALOG: NativeGiftItem[] = [
   { id: 'gift-pharaoh-ankh', name: 'مفتاح الحياة', subtitle: 'عنخ فرعوني بالذهب', starsCost: 180, tier: 'limited', category: 'royal', motion: 'royal-descend', accentColor: '#0EA5E9', burstTag: 'تراث مصري', totalEdition: 800, remaining: 800, source: require('../../assets/gifts/gift-pharaoh-ankh.webp') as number },
   { id: 'gift-luxury-watch', name: 'ساعة سويسرية', subtitle: 'توربيون ذهب وردي', starsCost: 200, tier: 'limited', category: 'romance', motion: 'cosmic-blast', accentColor: '#C89B3C', burstTag: 'دقة سويسرية', totalEdition: 600, remaining: 480, source: require('../../assets/gifts/gift-luxury-watch.webp') as number },
   { id: 'gift-princess-tiara', name: 'تاج أميرة', subtitle: 'تاج بلاتينيوم وألماس', starsCost: 220, tier: 'limited', category: 'romance', motion: 'royal-descend', accentColor: '#CBD5E1', burstTag: 'تتويج أنيق', totalEdition: 700, remaining: 700, source: require('../../assets/gifts/gift-princess-tiara.webp') as number },
+  { id: 'gift-golden-scarab', name: 'جعران الذهب', subtitle: 'أجنحة زمرد ترفرف 3D', starsCost: 250, tier: 'limited', category: 'royal', motion: 'aerial-soar', accentColor: '#10B981', burstTag: 'تحفة إيجي غرام', totalEdition: 750, remaining: 750, source: require('../../assets/gifts/gift-golden-scarab.webp') as number },
   { id: 'gift-pharaoh-sword', name: 'سيف فرعوني', subtitle: 'سيف خوبيش ذهبي', starsCost: 280, tier: 'limited', category: 'royal', motion: 'royal-descend', accentColor: '#D4AF37', burstTag: 'هيبة الفراعنة', totalEdition: 500, remaining: 500, source: require('../../assets/gifts/gift-pharaoh-sword.webp') as number },
+  { id: 'gift-royal-emerald', name: 'زمردة ملكية', subtitle: 'زمردة كولومبية وألماس 3D', starsCost: 300, tier: 'limited', category: 'romance', motion: 'cosmic-blast', accentColor: '#10B981', burstTag: 'جوهرة الزمرد 3D', totalEdition: 600, remaining: 600, source: require('../../assets/gifts/gift-royal-emerald.webp') as number },
   { id: 'gift-diamond-necklace', name: 'عقد ألماس', subtitle: 'عقد بلاتينيوم وزمرد', starsCost: 350, tier: 'limited', category: 'romance', motion: 'cosmic-blast', accentColor: '#10B981', burstTag: 'مجوهرات راقية', totalEdition: 500, remaining: 500, source: require('../../assets/gifts/gift-diamond-necklace.webp') as number },
 
   // --- Supercars, Heritage & Beasts ---
@@ -89,12 +113,14 @@ export const NATIVE_GIFT_CATALOG: NativeGiftItem[] = [
   { id: 'gift-rolls-royce', name: 'رولز رويس', subtitle: 'موكب فخامة ملكي', starsCost: 3500, tier: 'premium', category: 'supercars', motion: 'car-drift', accentColor: '#D4AF37', burstTag: 'قمة الفخامة', totalEdition: 90, remaining: 90, source: require('../../assets/gifts/gift-rolls-royce.webp') as number },
   { id: 'gift-blazing-meteor', name: 'نيزك مشتعل', subtitle: 'اصطدام ناري وانفجار', starsCost: 3800, tier: 'premium', category: 'mythic', motion: 'aerial-soar', accentColor: '#F97316', burstTag: 'اصطدام ناري', totalEdition: 90, remaining: 90, source: require('../../assets/gifts/gift-blazing-meteor.webp') as number },
   { id: 'gift-eiffel-tower', name: 'برج إيفل', subtitle: 'ألعاب نارية ذهبية', starsCost: 4000, tier: 'premium', category: 'landmarks', motion: 'royal-descend', accentColor: '#F59E0B', burstTag: 'سحر باريس', totalEdition: 80, remaining: 80, source: require('../../assets/gifts/gift-eiffel-tower.webp') as number },
+  { id: 'gift-diamond-sphinx', name: 'أبو الهول الألماسي', subtitle: 'كريستال ألماسي وذهب 3D', starsCost: 4200, tier: 'premium', category: 'royal', motion: 'royal-descend', accentColor: '#38BDF8', burstTag: 'أسطورة مصرية 3D', totalEdition: 60, remaining: 60, source: require('../../assets/gifts/gift-diamond-sphinx.webp') as number },
   { id: 'gift-formula-one', name: 'فورمولا 1', subtitle: 'انطلاق برق وانفجار شرر', starsCost: 4500, tier: 'premium', category: 'supercars', motion: 'car-drift', accentColor: '#EF4444', burstTag: 'سرعة البرق', totalEdition: 75, remaining: 75, source: require('../../assets/gifts/gift-formula-one.webp') as number },
 
   // --- Ultra-VIP Legends (5,000★ – 50,000★) ---
   { id: 'gift-cyber-pyramid', name: 'هرم الجيزة', subtitle: 'هرم المستقبل الكريستالي', starsCost: 5000, tier: 'premium', category: 'royal', motion: 'royal-descend', accentColor: '#38BDF8', burstTag: 'تحفة المستقبل', totalEdition: 50, remaining: 38, source: require('../../assets/gifts/gift-cyber-pyramid.webp') as number },
   { id: 'gift-mega-yacht', name: 'يخت فاخر', subtitle: 'يخت المليارديرات 3D', starsCost: 6000, tier: 'premium', category: 'landmarks', motion: 'royal-descend', accentColor: '#0EA5E9', burstTag: 'يخت المليارديرات', totalEdition: 50, remaining: 50, source: require('../../assets/gifts/gift-mega-yacht.webp') as number },
   { id: 'gift-saturn-planet', name: 'كوكب زحل', subtitle: 'مدار كوني ذهبي', starsCost: 6500, tier: 'premium', category: 'mythic', motion: 'cosmic-blast', accentColor: '#D97706', burstTag: 'مدار كوني', totalEdition: 45, remaining: 45, source: require('../../assets/gifts/gift-saturn-planet.webp') as number },
+  { id: 'gift-pharaoh-chariot', name: 'عربة فرعونية نارية', subtitle: 'عجلات نارية وانفجارات 3D', starsCost: 6800, tier: 'premium', category: 'supercars', motion: 'car-drift', accentColor: '#F59E0B', burstTag: 'عاصفة الفراعنة', totalEdition: 40, remaining: 40, source: require('../../assets/gifts/gift-pharaoh-chariot.webp') as number },
   { id: 'gift-bugatti-hyper', name: 'بوجاتي', subtitle: 'بوجاتي W16 بعاصفة نيترو', starsCost: 7500, tier: 'premium', category: 'supercars', motion: 'car-drift', accentColor: '#D4AF37', burstTag: 'أسطورة السرعة', totalEdition: 25, remaining: 18, source: require('../../assets/gifts/gift-bugatti-hyper.webp') as number },
   { id: 'gift-burj-khalifa', name: 'برج خليفة', subtitle: 'قمة السحاب بألعاب نارية', starsCost: 8500, tier: 'premium', category: 'landmarks', motion: 'royal-descend', accentColor: '#38BDF8', burstTag: 'قمة السحاب', totalEdition: 35, remaining: 35, source: require('../../assets/gifts/gift-burj-khalifa.webp') as number },
   { id: 'gift-golden-dragon', name: 'تنين ذهبي', subtitle: 'تنين أسطوري بعاصفة نار', starsCost: 9000, tier: 'premium', category: 'mythic', motion: 'beast-roar', accentColor: '#F59E0B', burstTag: 'غضب التنين 3D', totalEdition: 30, remaining: 30, source: require('../../assets/gifts/gift-golden-dragon.webp') as number },

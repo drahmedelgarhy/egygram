@@ -35,6 +35,7 @@ interface ExploreViewProps {
   people: DiscoverPerson[];
   challenges?: WeeklyChallengeItem[];
   initialSubView?: 'search' | 'nearby';
+  onSubViewChange?: (sub: 'search' | 'nearby') => void;
   myAvatar?: string;
   myName?: string;
   nearbyState?: NearbyPrivacyState;
@@ -65,6 +66,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
   people,
   challenges = [],
   initialSubView = 'search',
+  onSubViewChange,
   myAvatar = '',
   myName = '',
   nearbyState,
@@ -120,23 +122,37 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
       {/* Clean Mode Switch: Explore Search vs People Nearby Radar */}
       {nearbyState && onUpdateNearbyState && (
         <div className="explore-subview-bar">
-          <button
-            type="button"
+          <a
+            href="/explore"
             className={`explore-subview-btn ${subView === 'search' ? 'is-active' : ''}`}
-            onClick={() => setSubView('search')}
+            style={{ textDecoration: 'none' }}
+            onClick={(e) => {
+              if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                e.preventDefault();
+                setSubView('search');
+                onSubViewChange?.('search');
+              }
+            }}
           >
             <SearchIcon size={15} active={subView === 'search'} />
             <span>استكشاف وبحث</span>
-          </button>
-          <button
-            type="button"
+          </a>
+          <a
+            href="/nearby"
             className={`explore-subview-btn ${subView === 'nearby' ? 'is-active' : ''}`}
-            onClick={() => setSubView('nearby')}
+            style={{ textDecoration: 'none' }}
+            onClick={(e) => {
+              if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                e.preventDefault();
+                setSubView('nearby');
+                onSubViewChange?.('nearby');
+              }
+            }}
           >
             <LocationPinIcon size={15} active={subView === 'nearby'} />
             <span>الأشخاص القريبون</span>
             {nearbyState.discoverable && <span className="nearby-live-dot" />}
-          </button>
+          </a>
         </div>
       )}
 

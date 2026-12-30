@@ -20,10 +20,11 @@ import * as Haptics from 'expo-haptics';
 import { useNavigation } from '@react-navigation/native';
 import { useApp } from '../context/AppContext';
 import {
+  NATIVE_FEATURED_GIFT_IDS,
   NATIVE_GIFT_CATALOG,
   NATIVE_GIFT_CATEGORIES,
   getNativeGiftById,
-  type GiftCategory,
+  type NativeGiftFilterTab,
   type NativeGiftItem,
 } from '../data/gifts';
 import {
@@ -77,7 +78,7 @@ export const LiveScreen: React.FC = () => {
   const [chatDraft, setChatDraft] = useState('');
   const [sendingChat, setSendingChat] = useState(false);
   const [trayOpen, setTrayOpen] = useState(false);
-  const [giftFilter, setGiftFilter] = useState<'all' | GiftCategory>('all');
+  const [giftFilter, setGiftFilter] = useState<NativeGiftFilterTab>('featured');
   const [lastCombo, setLastCombo] = useState<{ gift: NativeGiftItem; combo: number } | null>(null);
   const comboTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -86,12 +87,16 @@ export const LiveScreen: React.FC = () => {
   const spotlightGifts = useMemo(
     () =>
       [
+        'gift-mythic-phoenix',
+        'gift-royal-emerald',
+        'gift-imperial-palace',
         'gift-lamborghini-svj',
         'gift-ferrari-gt',
         'gift-golden-lion',
+        'gift-pharaoh-chariot',
+        'gift-arabian-horse',
         'gift-golden-dragon',
-        'gift-bugatti-hyper',
-        'gift-egygram-galaxy',
+        'gift-space-rocket',
       ]
         .map((id) => NATIVE_GIFT_CATALOG.find((g) => g.id === id))
         .filter((g): g is NativeGiftItem => Boolean(g)),
@@ -99,6 +104,9 @@ export const LiveScreen: React.FC = () => {
   );
 
   const filteredGifts = useMemo(() => {
+    if (giftFilter === 'featured') {
+      return NATIVE_GIFT_CATALOG.filter((g) => NATIVE_FEATURED_GIFT_IDS.has(g.id));
+    }
     if (giftFilter === 'all') return NATIVE_GIFT_CATALOG;
     return NATIVE_GIFT_CATALOG.filter((g) => g.category === giftFilter);
   }, [giftFilter]);
@@ -422,7 +430,7 @@ export const LiveScreen: React.FC = () => {
             <View style={styles.traySheet}>
               <View style={styles.trayHeader}>
                 <Text style={styles.trayTitle}>
-                  هدايا البث المباشر (66 هدية 3D) · ★ {starsBalance.toLocaleString('en-US')}
+                  هدايا البث المباشر (71 هدية 3D) · ★ {starsBalance.toLocaleString('en-US')}
                 </Text>
                 <Pressable onPress={() => setTrayOpen(false)} style={styles.glassIconBtn}>
                   <CloseIcon size={16} color="#FFFFFF" />

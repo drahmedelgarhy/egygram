@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import {
+  FEATURED_SIGNATURE_GIFT_IDS,
   GIFT_CATEGORY_TABS,
   getGiftThemeMeta,
   MASTER_GIFT_CATALOG_66,
-  type GiftCategory,
+  type GiftFilterTab,
 } from '../data/giftArtworks';
 import type {
   GiftItem,
@@ -97,7 +98,7 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
   const [kycLast4, setKycLast4] = useState('');
   const [submittingPayout, setSubmittingPayout] = useState(false);
 
-  const [giftFilter, setGiftFilter] = useState<'all' | GiftCategory>('all');
+  const [giftFilter, setGiftFilter] = useState<GiftFilterTab>('featured');
   const [giftSearch, setGiftSearch] = useState('');
 
   const gifts = useMemo(() => {
@@ -113,9 +114,10 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
     const q = giftSearch.trim().toLowerCase();
     return gifts.filter((g) => {
       const meta = getGiftThemeMeta(g.id);
+      if (q) return g.name.toLowerCase().includes(q) || meta.subtitle.toLowerCase().includes(q);
+      if (giftFilter === 'featured') return FEATURED_SIGNATURE_GIFT_IDS.has(g.id);
       if (giftFilter !== 'all' && meta.category !== giftFilter) return false;
-      if (!q) return true;
-      return g.name.toLowerCase().includes(q) || meta.subtitle.toLowerCase().includes(q);
+      return true;
     });
   }, [giftFilter, giftSearch, gifts]);
 
@@ -280,7 +282,7 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
         <input
           type="search"
           className="form-input"
-          placeholder="ابحث بين 66 هدية (فيراري، لامبورجيني، أسد، تنين، برج خليفة، مجرة...)"
+          placeholder="ابحث بين 71 هدية متحركة (عنقاء، زمردة، قصر، فيراري، لامبورجيني، أسد، تنين...)"
           value={giftSearch}
           onChange={(e) => setGiftSearch(e.target.value)}
           style={{ marginBottom: 10, height: 38, fontSize: 13 }}

@@ -16,22 +16,23 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import {
+  NATIVE_FEATURED_GIFT_IDS,
   NATIVE_GIFT_CATALOG,
   NATIVE_GIFT_CATEGORIES,
-  type GiftCategory,
+  type NativeGiftFilterTab,
   type NativeGiftItem,
 } from '../data/gifts';
 import { useApp } from '../context/AppContext';
 import { CloseIcon, StarIcon } from './Icons';
 
-type GiftFilter = 'all' | GiftCategory;
+type GiftFilter = NativeGiftFilterTab;
 
 export const GiftModal: React.FC = () => {
   const { colors, workspace, giftModal, closeGiftModal, handleSendGift } = useApp();
-  const [filter, setFilter] = useState<GiftFilter>('all');
+  const [filter, setFilter] = useState<GiftFilter>('featured');
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<NativeGiftItem>(
-    NATIVE_GIFT_CATALOG.find((g) => g.id === 'gift-lamborghini-svj') || NATIVE_GIFT_CATALOG[0]
+    NATIVE_GIFT_CATALOG.find((g) => g.id === 'gift-mythic-phoenix') || NATIVE_GIFT_CATALOG[0]
   );
   const [previewGift, setPreviewGift] = useState<NativeGiftItem | null>(null);
   const [sending, setSending] = useState(false);
@@ -41,9 +42,10 @@ export const GiftModal: React.FC = () => {
   const filteredGifts = useMemo(() => {
     const q = search.trim().toLowerCase();
     return NATIVE_GIFT_CATALOG.filter((g) => {
+      if (q) return g.name.toLowerCase().includes(q) || g.subtitle.toLowerCase().includes(q);
+      if (filter === 'featured') return NATIVE_FEATURED_GIFT_IDS.has(g.id);
       if (filter !== 'all' && g.category !== filter) return false;
-      if (!q) return true;
-      return g.name.toLowerCase().includes(q) || g.subtitle.toLowerCase().includes(q);
+      return true;
     });
   }, [filter, search]);
 
@@ -121,7 +123,7 @@ export const GiftModal: React.FC = () => {
             <TextInput
               value={search}
               onChangeText={setSearch}
-              placeholder="ابحث بين 66 هدية (لامبورجيني، أسد، فيراري، تنين...)"
+              placeholder="ابحث بين 71 هدية متحركة (عنقاء، زمردة، قصر، لامبورجيني، أسد...)"
               placeholderTextColor={colors.textMuted}
               style={[
                 styles.searchInput,

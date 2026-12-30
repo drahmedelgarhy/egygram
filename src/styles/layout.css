@@ -205,10 +205,17 @@
   font-size: var(--text-post);
   font-weight: var(--fw-regular);
   color: var(--text-secondary);
+  text-decoration: none;
+  box-sizing: border-box;
   transition: background-color 0.14s ease, color 0.14s ease;
   text-align: start;
   position: relative;
   white-space: nowrap;
+}
+
+.mobile-bottom-nav a.icon-btn {
+  text-decoration: none;
+  color: inherit;
 }
 
 .sidebar-nav-item:hover {

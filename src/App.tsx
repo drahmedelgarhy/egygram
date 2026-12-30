@@ -46,6 +46,7 @@ import { SettingsView } from './components/SettingsView';
 import { StoryViewerModal } from './components/StoryViewerModal';
 import { WalletAdsView } from './components/WalletAdsView';
 import type { StarPackId } from './components/WalletAdsView';
+import { LEGAL_TO_PATH, TAB_TO_PATH, parseAppLocation, syncDocumentSeo } from './lib/seo';
 import { MEDIA } from './data/media';
 import {
   DISCOVER_PEOPLE,
@@ -260,13 +261,16 @@ const GUEST_IDENTITY: Identity = {
   platformRole: 'user',
 };
 
-function parseLegalHash(hash: string): LegalPageRoute | null {
-  const clean = hash.split('?')[0].toLowerCase();
-  if (clean === '#/privacy') return 'privacy';
-  if (clean === '#/terms') return 'terms';
-  if (clean === '#/refund-policy') return 'refund-policy';
-  if (clean === '#/contact') return 'contact';
-  return null;
+function getInitialAppRoute() {
+  if (typeof window === 'undefined') {
+    return {
+      tab: 'feed' as AppTab,
+      legalPage: null as LegalPageRoute | null,
+      exploreSubView: 'search' as 'search' | 'nearby',
+      canonicalPath: '/',
+    };
+  }
+  return parseAppLocation(window.location.pathname, window.location.hash, window.location.search);
 }
 
 export function App() {
@@ -276,26 +280,14 @@ export function App() {
       new URLSearchParams(window.location.search).get('demo') === '1');
 
   const [saved] = useState<PersistedState>(() => loadSavedState());
+  const [initialRoute] = useState(() => getInitialAppRoute());
 
-  const [legalPage, setLegalPage] = useState<LegalPageRoute | null>(() =>
-    typeof window !== 'undefined' ? parseLegalHash(window.location.hash) : null
-  );
+  const [legalPage, setLegalPage] = useState<LegalPageRoute | null>(initialRoute.legalPage);
   const [isAuthChecking, setIsAuthChecking] = useState<boolean>(() => !isDemoMode);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => isDemoMode);
   const [deviceMode, setDeviceMode] = useState<'desktop' | 'mobile'>('desktop');
   const [theme, setTheme] = useState<'light' | 'dark'>(saved.theme || 'light');
-  const [activeTab, setActiveTab] = useState<AppTab>(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('view') === 'admin' || window.location.hash === '#/admin') {
-        return 'admin';
-      }
-      if (window.location.hash === '#/nearby') {
-        return 'explore';
-      }
-    }
-    return 'feed';
-  });
+  const [activeTab, setActiveTab] = useState<AppTab>(initialRoute.tab);
   const [feedMood, setFeedMood] = useState<FeedMood>('all');
   const [globalSearchQuery, setGlobalSearchQuery] = useState<string>('');
   const [searchFocused, setSearchFocused] = useState<boolean>(false);
@@ -390,8 +382,8 @@ export function App() {
   const [statusNotes, setStatusNotes] = useState<StatusNoteItem[]>(() =>
     isDemoMode ? INITIAL_STATUS_NOTES : []
   );
-  const [exploreSubView, setExploreSubView] = useState<'search' | 'nearby'>(() =>
-    typeof window !== 'undefined' && window.location.hash === '#/nearby' ? 'nearby' : 'search'
+  const [exploreSubView, setExploreSubView] = useState<'search' | 'nearby'>(
+    initialRoute.exploreSubView
   );
   const [nearbyState, setNearbyState] = useState<NearbyPrivacyState>({
     discoverable: false,
@@ -461,19 +453,27 @@ export function App() {
   const unreadNotificationsCount = notifications.filter((n) => !n.read).length;
   const existingHandles = identities.map((i) => i.handle);
 
+  const fromPopStateRef = useRef<boolean>(false);
+  const hasSyncedInitialRouteRef = useRef<boolean>(false);
+
   const openLegalPage = useCallback((page: LegalPageRoute) => {
     setLegalPage(page);
-    if (typeof window !== 'undefined') {
-      window.location.hash = `#/${page}`;
-    }
   }, []);
 
   const closeLegalPage = useCallback(() => {
     setLegalPage(null);
-    if (typeof window !== 'undefined') {
-      window.history.replaceState({}, '', `${window.location.pathname}${window.location.search}`);
-    }
   }, []);
+
+  const navigateToTab = useCallback(
+    (tab: AppTab, subView?: 'search' | 'nearby') => {
+      setLegalPage(null);
+      if (tab === 'explore') {
+        setExploreSubView(subView ?? 'search');
+      }
+      setActiveTab(tab);
+    },
+    []
+  );
 
   const hydrateCloudUser = useCallback(
     async (userId: string): Promise<boolean> => {
@@ -894,13 +894,20 @@ export function App() {
 
   // Auth Gate Handlers (Dual-Engine: Firebase Auth + Firestore -> Supabase Bridge)
   const finishAuthenticatedLanding = (msg: string) => {
-    const stayOnAdmin =
-      returnToAdminRef.current ||
-      (typeof window !== 'undefined' &&
-        (window.location.hash === '#/admin' ||
-          new URLSearchParams(window.location.search).get('view') === 'admin'));
+    const parsedNow =
+      typeof window !== 'undefined'
+        ? parseAppLocation(window.location.pathname, window.location.hash, window.location.search)
+        : null;
+    const stayOnAdmin = returnToAdminRef.current || parsedNow?.tab === 'admin';
     returnToAdminRef.current = false;
-    setActiveTab(stayOnAdmin ? 'admin' : 'feed');
+    if (stayOnAdmin) {
+      setActiveTab('admin');
+    } else if (parsedNow && !parsedNow.legalPage) {
+      setActiveTab(parsedNow.tab);
+      if (parsedNow.tab === 'explore') setExploreSubView(parsedNow.exploreSubView);
+    } else {
+      setActiveTab('feed');
+    }
     showToast(msg);
   };
 
@@ -2202,47 +2209,82 @@ export function App() {
     showToast(`تم إنشاء ${kind === 'channel' ? 'القناة' : 'المجموعة'} "${title}" وتفعيل الإعدادات`);
   };
 
-  // v7 + v8 Hash Deep-Links (Legal Pages, Nearby Radar, Channels, Invites, Admin)
+  // v19 Clean History API URL Sync + Dynamic SEO / GEO / AEO / Breadcrumb JSON-LD
   useEffect(() => {
-    const applyHashRoute = () => {
-      const h = window.location.hash;
-      const parsedLegal = parseLegalHash(h);
-      if (parsedLegal) {
-        setLegalPage(parsedLegal);
-        return;
-      }
-      setLegalPage(null);
-      if (h === '#/admin') {
-        setActiveTab('admin');
-        return;
-      }
-      if (h === '#/nearby') {
-        setExploreSubView('nearby');
-        setActiveTab('explore');
-        return;
-      }
-      if (h.startsWith('#/c/')) {
-        const slug = decodeURIComponent(h.slice(4)).toLowerCase().trim();
-        const found = threads.find(
-          (t) => t.kind !== 'direct' && t.handle?.toLowerCase() === slug
-        );
-        if (found) {
-          setActiveThreadId(found.id);
-          setActiveTab('messages');
+    if (typeof window === 'undefined') return;
+    const canonicalPath = legalPage
+      ? LEGAL_TO_PATH[legalPage]
+      : activeTab === 'explore' && exploreSubView === 'nearby'
+        ? '/nearby'
+        : TAB_TO_PATH[activeTab];
+
+    syncDocumentSeo(canonicalPath);
+
+    const search = window.location.search || '';
+    const currentPath = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
+    const isCustomDeepPath =
+      (activeTab === 'messages' && currentPath.startsWith('/c/')) ||
+      (activeTab === 'profile' && currentPath.startsWith('/@'));
+
+    if (!fromPopStateRef.current && !isCustomDeepPath) {
+      const targetUrl = `${canonicalPath}${search}`;
+      const needsReplace = !hasSyncedInitialRouteRef.current || Boolean(window.location.hash);
+      if (currentPath !== canonicalPath || Boolean(window.location.hash)) {
+        if (needsReplace) {
+          window.history.replaceState({ path: canonicalPath }, '', targetUrl);
+        } else {
+          window.history.pushState({ path: canonicalPath }, '', targetUrl);
         }
-        return;
       }
+    }
+
+    hasSyncedInitialRouteRef.current = true;
+    fromPopStateRef.current = false;
+  }, [activeTab, exploreSubView, legalPage]);
+
+  // Browser Back/Forward (popstate) + Legacy Hash Deep-Links (#/privacy, #/admin, #/c/, #/invite/)
+  useEffect(() => {
+    const applyLocationRoute = () => {
+      fromPopStateRef.current = true;
+      const h = window.location.hash;
       if (h.startsWith('#/invite/')) {
         const code = decodeURIComponent(h.slice(9)).trim();
         const found = threads.find((t) => t.kind !== 'direct' && t.inviteCode === code);
         if (found) {
+          setLegalPage(null);
           setActiveThreadId(found.id);
           setActiveTab('messages');
         }
+        return;
       }
+
+      const parsed = parseAppLocation(window.location.pathname, h, window.location.search);
+      if (parsed.legalPage) {
+        setLegalPage(parsed.legalPage);
+        return;
+      }
+      setLegalPage(null);
+      if (parsed.channelHandle) {
+        const slug = parsed.channelHandle.toLowerCase();
+        const found = threads.find(
+          (t) => t.kind !== 'direct' && t.handle?.toLowerCase() === slug
+        );
+        if (found) setActiveThreadId(found.id);
+        setActiveTab('messages');
+        return;
+      }
+      if (parsed.tab === 'explore') {
+        setExploreSubView(parsed.exploreSubView);
+      }
+      setActiveTab(parsed.tab);
     };
-    window.addEventListener('hashchange', applyHashRoute);
-    return () => window.removeEventListener('hashchange', applyHashRoute);
+
+    window.addEventListener('popstate', applyLocationRoute);
+    window.addEventListener('hashchange', applyLocationRoute);
+    return () => {
+      window.removeEventListener('popstate', applyLocationRoute);
+      window.removeEventListener('hashchange', applyLocationRoute);
+    };
   }, [threads]);
 
   const handleUpdateThreadSettings = (
@@ -2359,7 +2401,16 @@ export function App() {
   };
 
   const handleOpenDirectLink = (hashPath: string) => {
-    window.location.hash = hashPath;
+    const cleanPath = hashPath.startsWith('#/') ? hashPath.slice(1) : hashPath;
+    if (typeof window !== 'undefined' && cleanPath.startsWith('/c/')) {
+      window.history.pushState({ path: cleanPath }, '', `${cleanPath}${window.location.search}`);
+      const slug = decodeURIComponent(cleanPath.slice(3)).toLowerCase().trim();
+      const found = threads.find((t) => t.kind !== 'direct' && t.handle?.toLowerCase() === slug);
+      if (found) setActiveThreadId(found.id);
+      setActiveTab('messages');
+    } else {
+      window.location.hash = hashPath;
+    }
     showToast('تم فتح رابط القناة المباشر');
   };
 
@@ -3735,72 +3786,121 @@ export function App() {
       <aside className="desktop-sidebar" aria-label="القائمة الرئيسية">
         <div>
           <div className="sidebar-logo-wrap">
-            <button
+            <a
+              href={TAB_TO_PATH.feed}
               className="sidebar-wordmark-wrap"
-              onClick={() => setActiveTab('feed')}
+              onClick={(e) => {
+                if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                  e.preventDefault();
+                  navigateToTab('feed');
+                }
+              }}
               aria-label="العودة للرئيسية"
             >
               <EgygramLockup size="md" theme={theme} />
-            </button>
+            </a>
           </div>
 
-          <nav className="sidebar-nav-list">
-            <button
+          <nav className="sidebar-nav-list" aria-label="أقسام إيجي غرام">
+            <a
+              href={TAB_TO_PATH.feed}
+              aria-current={activeTab === 'feed' ? 'page' : undefined}
               className={`sidebar-nav-item ${activeTab === 'feed' ? 'is-active' : ''}`}
-              onClick={() => setActiveTab('feed')}
+              onClick={(e) => {
+                if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                  e.preventDefault();
+                  navigateToTab('feed');
+                }
+              }}
             >
               <HomeIcon size={22} active={activeTab === 'feed'} />
               <span className="sidebar-label">الرئيسية</span>
-            </button>
+            </a>
 
-            <button
+            <a
+              href={TAB_TO_PATH.explore}
+              aria-current={activeTab === 'explore' ? 'page' : undefined}
               className={`sidebar-nav-item ${activeTab === 'explore' ? 'is-active' : ''}`}
-              onClick={() => setActiveTab('explore')}
+              onClick={(e) => {
+                if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                  e.preventDefault();
+                  navigateToTab('explore', 'search');
+                }
+              }}
             >
               <SearchIcon size={22} active={activeTab === 'explore'} />
               <span className="sidebar-label">استكشاف وبحث</span>
-            </button>
+            </a>
 
-            <button
+            <a
+              href={TAB_TO_PATH.reels}
+              aria-current={activeTab === 'reels' ? 'page' : undefined}
               className={`sidebar-nav-item ${activeTab === 'reels' ? 'is-active' : ''}`}
-              onClick={() => setActiveTab('reels')}
+              onClick={(e) => {
+                if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                  e.preventDefault();
+                  navigateToTab('reels');
+                }
+              }}
             >
               <ReelsIcon size={22} active={activeTab === 'reels'} />
               <span className="sidebar-label">الريلز</span>
-            </button>
+            </a>
 
-            <button
+            <a
+              href={TAB_TO_PATH.live}
+              aria-current={activeTab === 'live' ? 'page' : undefined}
               className={`sidebar-nav-item ${activeTab === 'live' ? 'is-active' : ''}`}
-              onClick={() => setActiveTab('live')}
+              onClick={(e) => {
+                if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                  e.preventDefault();
+                  navigateToTab('live');
+                }
+              }}
             >
               <LiveBroadcastIcon size={22} active={activeTab === 'live'} />
               <span className="sidebar-label">بث مباشر LIVE</span>
               <span className="live-badge-pulse" style={{ marginInlineStart: 'auto', fontSize: 9, padding: '1px 6px' }}>LIVE</span>
-            </button>
+            </a>
 
-            <button
+            <a
+              href={TAB_TO_PATH.messages}
+              aria-current={activeTab === 'messages' ? 'page' : undefined}
               className={`sidebar-nav-item ${activeTab === 'messages' ? 'is-active' : ''}`}
-              onClick={() => setActiveTab('messages')}
+              onClick={(e) => {
+                if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                  e.preventDefault();
+                  navigateToTab('messages');
+                }
+              }}
             >
               <MessagesIcon size={22} active={activeTab === 'messages'} />
               <span className="sidebar-label">الرسائل والمجموعات</span>
               {totalUnreadMessages > 0 && (
                 <span className="sidebar-badge-dot tabular-nums">{totalUnreadMessages}</span>
               )}
-            </button>
+            </a>
 
-            <button
+            <a
+              href={TAB_TO_PATH.notifications}
+              aria-current={activeTab === 'notifications' ? 'page' : undefined}
               className={`sidebar-nav-item ${activeTab === 'notifications' ? 'is-active' : ''}`}
-              onClick={() => setActiveTab('notifications')}
+              onClick={(e) => {
+                if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                  e.preventDefault();
+                  navigateToTab('notifications');
+                }
+              }}
             >
               <BellIcon size={22} active={activeTab === 'notifications'} />
               <span className="sidebar-label">الإشعارات</span>
               {unreadNotificationsCount > 0 && (
                 <span className="sidebar-badge-dot tabular-nums">{unreadNotificationsCount}</span>
               )}
-            </button>
+            </a>
 
             <button
+              type="button"
               className="sidebar-nav-item"
               onClick={() => setCreateModalState({ open: true, mode: 'post' })}
             >
@@ -3808,17 +3908,31 @@ export function App() {
               <span className="sidebar-label">إنشاء</span>
             </button>
 
-            <button
+            <a
+              href={TAB_TO_PATH.ads}
+              aria-current={activeTab === 'ads' ? 'page' : undefined}
               className={`sidebar-nav-item ${activeTab === 'ads' ? 'is-active' : ''}`}
-              onClick={() => setActiveTab('ads')}
+              onClick={(e) => {
+                if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                  e.preventDefault();
+                  navigateToTab('ads');
+                }
+              }}
             >
               <ChartBarIcon size={22} active={activeTab === 'ads'} />
               <span className="sidebar-label">مدير الإعلانات</span>
-            </button>
+            </a>
 
-            <button
+            <a
+              href={TAB_TO_PATH.wallet}
+              aria-current={activeTab === 'wallet' ? 'page' : undefined}
               className={`sidebar-nav-item ${activeTab === 'wallet' ? 'is-active' : ''}`}
-              onClick={() => setActiveTab('wallet')}
+              onClick={(e) => {
+                if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                  e.preventDefault();
+                  navigateToTab('wallet');
+                }
+              }}
             >
               <WalletIcon size={22} active={activeTab === 'wallet'} />
               <span className="sidebar-label">النجوم والهدايا</span>
@@ -3826,11 +3940,18 @@ export function App() {
                 <Star3D size={14} />
                 <span>{starsBalance}</span>
               </span>
-            </button>
+            </a>
 
-            <button
+            <a
+              href={TAB_TO_PATH.profile}
+              aria-current={activeTab === 'profile' ? 'page' : undefined}
               className={`sidebar-nav-item ${activeTab === 'profile' ? 'is-active' : ''}`}
-              onClick={() => setActiveTab('profile')}
+              onClick={(e) => {
+                if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                  e.preventDefault();
+                  navigateToTab('profile');
+                }
+              }}
             >
               <img
                 src={activeIdentity.avatar}
@@ -3845,26 +3966,40 @@ export function App() {
                 }}
               />
               <span className="sidebar-label">الملف والصفحات</span>
-            </button>
+            </a>
 
-            <button
+            <a
+              href={TAB_TO_PATH.settings}
+              aria-current={activeTab === 'settings' ? 'page' : undefined}
               className={`sidebar-nav-item ${activeTab === 'settings' ? 'is-active' : ''}`}
-              onClick={() => setActiveTab('settings')}
+              onClick={(e) => {
+                if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                  e.preventDefault();
+                  navigateToTab('settings');
+                }
+              }}
             >
               <SettingsIcon size={22} active={activeTab === 'settings'} />
               <span className="sidebar-label">الإعدادات والصلاحيات</span>
-            </button>
+            </a>
 
             {(identities[0]?.platformRole === 'super_admin' ||
               identities[0]?.platformRole === 'moderator' ||
               isDemoMode) && (
-              <button
+              <a
+                href={TAB_TO_PATH.admin}
+                aria-current={activeTab === 'admin' ? 'page' : undefined}
                 className={`sidebar-nav-item ${activeTab === 'admin' ? 'is-active' : ''}`}
-                onClick={() => setActiveTab('admin')}
+                onClick={(e) => {
+                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                    e.preventDefault();
+                    navigateToTab('admin');
+                  }
+                }}
               >
                 <ShieldCheckIcon size={22} active={activeTab === 'admin'} />
                 <span className="sidebar-label">الإدارة والأمان</span>
-              </button>
+              </a>
             )}
           </nav>
         </div>
@@ -3910,7 +4045,7 @@ export function App() {
               <SearchIcon size={16} />
               <input
                 type="text"
-                placeholder="ابحث في المنشورات، الصفحات، أو قنوات تليجرام..."
+                placeholder="ابحث في المنشورات، الصفحات، أو القنوات..."
                 value={globalSearchQuery}
                 onFocus={() => setSearchFocused(true)}
                 onBlur={() => window.setTimeout(() => setSearchFocused(false), 180)}
@@ -4274,6 +4409,7 @@ export function App() {
                 people={discoverPeople}
                 challenges={challenges}
                 initialSubView={exploreSubView}
+                onSubViewChange={setExploreSubView}
                 myAvatar={activeIdentity.avatar}
                 myName={activeIdentity.name}
                 nearbyState={nearbyState}
@@ -4541,39 +4677,74 @@ export function App() {
           </main>
         </div>
 
-        {/* Mobile Instagram Fixed Bottom 5-Tab Navigation Bar */}
+        {/* Mobile Fixed Bottom Navigation Bar (Semantic <a href> for Sitelinks & Deep URLs) */}
         <nav className="mobile-bottom-nav" aria-label="التنقل السفلي">
-          <button
+          <a
+            href={TAB_TO_PATH.feed}
+            aria-current={activeTab === 'feed' ? 'page' : undefined}
             className="icon-btn"
-            onClick={() => setActiveTab('feed')}
+            onClick={(e) => {
+              if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                e.preventDefault();
+                navigateToTab('feed');
+              }
+            }}
             aria-label="الرئيسية"
           >
             <HomeIcon size={24} active={activeTab === 'feed'} />
-          </button>
-          <button
+          </a>
+          <a
+            href={TAB_TO_PATH.explore}
+            aria-current={activeTab === 'explore' ? 'page' : undefined}
             className="icon-btn"
-            onClick={() => setActiveTab('explore')}
+            onClick={(e) => {
+              if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                e.preventDefault();
+                navigateToTab('explore', 'search');
+              }
+            }}
             aria-label="استكشاف"
           >
             <SearchIcon size={24} active={activeTab === 'explore'} />
-          </button>
-          <button
+          </a>
+          <a
+            href={TAB_TO_PATH.reels}
+            aria-current={activeTab === 'reels' ? 'page' : undefined}
             className="icon-btn"
-            onClick={() => setActiveTab('reels')}
+            onClick={(e) => {
+              if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                e.preventDefault();
+                navigateToTab('reels');
+              }
+            }}
             aria-label="الريلز"
           >
             <ReelsIcon size={24} active={activeTab === 'reels'} />
-          </button>
-          <button
+          </a>
+          <a
+            href={TAB_TO_PATH.live}
+            aria-current={activeTab === 'live' ? 'page' : undefined}
             className="icon-btn"
-            onClick={() => setActiveTab('live')}
+            onClick={(e) => {
+              if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                e.preventDefault();
+                navigateToTab('live');
+              }
+            }}
             aria-label="بث مباشر LIVE"
           >
             <LiveBroadcastIcon size={24} active={activeTab === 'live'} />
-          </button>
-          <button
+          </a>
+          <a
+            href={TAB_TO_PATH.messages}
+            aria-current={activeTab === 'messages' ? 'page' : undefined}
             className="icon-btn"
-            onClick={() => setActiveTab('messages')}
+            onClick={(e) => {
+              if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                e.preventDefault();
+                navigateToTab('messages');
+              }
+            }}
             aria-label="الرسائل والمجموعات"
           >
             <MessagesIcon size={24} active={activeTab === 'messages'} />
@@ -4590,10 +4761,17 @@ export function App() {
                 }}
               />
             )}
-          </button>
-          <button
+          </a>
+          <a
+            href={TAB_TO_PATH.profile}
+            aria-current={activeTab === 'profile' ? 'page' : undefined}
             className="icon-btn"
-            onClick={() => setActiveTab('profile')}
+            onClick={(e) => {
+              if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                e.preventDefault();
+                navigateToTab('profile');
+              }
+            }}
             aria-label="الملف والصفحات"
           >
             <img
@@ -4608,7 +4786,7 @@ export function App() {
                 border: activeTab === 'profile' ? '2px solid var(--text-primary)' : 'none',
               }}
             />
-          </button>
+          </a>
         </nav>
       </div>
     </div>

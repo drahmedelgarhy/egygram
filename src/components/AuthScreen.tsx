@@ -897,10 +897,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         </section>
       </div>
 
-      {/* Compliance & Legal Footer (Required for Google OAuth, PayPal, Kashier & App Stores) */}
+      {/* Compliance & Legal Footer (Clean SEO Routes for Google Sitelinks & App Stores) */}
       <footer className="legal-footer-bar" aria-label="الروابط القانونية والدعم">
         <a
-          href="#/privacy"
+          href="/privacy"
           onClick={(e) => {
             if (!onOpenLegalPage) return;
             e.preventDefault();
@@ -911,7 +911,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         </a>
         <span aria-hidden="true">·</span>
         <a
-          href="#/terms"
+          href="/terms"
           onClick={(e) => {
             if (!onOpenLegalPage) return;
             e.preventDefault();
@@ -922,7 +922,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         </a>
         <span aria-hidden="true">·</span>
         <a
-          href="#/refund-policy"
+          href="/refund-policy"
           onClick={(e) => {
             if (!onOpenLegalPage) return;
             e.preventDefault();
@@ -933,7 +933,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         </a>
         <span aria-hidden="true">·</span>
         <a
-          href="#/contact"
+          href="/contact"
           onClick={(e) => {
             if (!onOpenLegalPage) return;
             e.preventDefault();

@@ -11,11 +11,11 @@ interface LegalPagesViewProps {
   onBack: () => void;
 }
 
-const LEGAL_TABS: { id: LegalPageRoute; ar: string; en: string; hash: string }[] = [
-  { id: 'privacy', ar: 'سياسة الخصوصية', en: 'Privacy Policy', hash: '#/privacy' },
-  { id: 'terms', ar: 'شروط الاستخدام', en: 'Terms of Use', hash: '#/terms' },
-  { id: 'refund-policy', ar: 'النجوم والإعلانات والاسترجاع', en: 'Billing & Refunds', hash: '#/refund-policy' },
-  { id: 'contact', ar: 'الدعم والتواصل', en: 'Contact & Support', hash: '#/contact' },
+const LEGAL_TABS: { id: LegalPageRoute; ar: string; en: string; path: string }[] = [
+  { id: 'privacy', ar: 'سياسة الخصوصية', en: 'Privacy Policy', path: '/privacy' },
+  { id: 'terms', ar: 'شروط الاستخدام', en: 'Terms of Use', path: '/terms' },
+  { id: 'refund-policy', ar: 'النجوم والإعلانات والاسترجاع', en: 'Billing & Refunds', path: '/refund-policy' },
+  { id: 'contact', ar: 'الدعم والتواصل', en: 'Contact & Support', path: '/contact' },
 ];
 
 const LAST_UPDATED_AR = 'ديسمبر 2026 · الإصدار v8';
@@ -64,7 +64,7 @@ export const LegalPagesView: React.FC<LegalPagesViewProps> = ({
           {LEGAL_TABS.map((item) => (
             <a
               key={item.id}
-              href={item.hash}
+              href={item.path}
               className={`legal-tab-btn ${page === item.id ? 'is-active' : ''}`}
               onClick={(e) => {
                 e.preventDefault();

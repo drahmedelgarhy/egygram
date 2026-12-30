@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  FEATURED_SIGNATURE_GIFT_IDS,
   GIFT_CATEGORY_TABS,
   getGiftThemeMeta,
   MASTER_GIFT_CATALOG_66,
-  type GiftCategory,
+  type GiftFilterTab,
 } from '../data/giftArtworks';
 import {
   endCloudLiveStream,
@@ -90,7 +91,7 @@ export const LiveStreamsView: React.FC<LiveStreamsViewProps> = ({
   const [floatingHearts, setFloatingHearts] = useState<FloatingHeart[]>([]);
   const [giftBanners, setGiftBanners] = useState<GiftBannerItem[]>([]);
   const [trayOpen, setTrayOpen] = useState(false);
-  const [giftFilter, setGiftFilter] = useState<'all' | GiftCategory>('all');
+  const [giftFilter, setGiftFilter] = useState<GiftFilterTab>('featured');
   const [lastComboGift, setLastComboGift] = useState<{ gift: GiftItem; combo: number } | null>(null);
   const comboTimerRef = useRef<number | null>(null);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
@@ -105,6 +106,7 @@ export const LiveStreamsView: React.FC<LiveStreamsViewProps> = ({
   }, [giftCatalog]);
 
   const filteredGifts = useMemo(() => {
+    if (giftFilter === 'featured') return gifts.filter((g) => FEATURED_SIGNATURE_GIFT_IDS.has(g.id));
     if (giftFilter === 'all') return gifts;
     return gifts.filter((g) => getGiftThemeMeta(g.id).category === giftFilter);
   }, [giftFilter, gifts]);
@@ -449,12 +451,16 @@ export const LiveStreamsView: React.FC<LiveStreamsViewProps> = ({
   const spotlightVfxGifts = useMemo(
     () =>
       [
+        'gift-mythic-phoenix',
+        'gift-royal-emerald',
+        'gift-imperial-palace',
         'gift-lamborghini-svj',
         'gift-ferrari-gt',
         'gift-golden-lion',
+        'gift-pharaoh-chariot',
+        'gift-arabian-horse',
         'gift-golden-dragon',
-        'gift-bugatti-hyper',
-        'gift-egygram-galaxy',
+        'gift-space-rocket',
       ]
         .map((id) => gifts.find((g) => g.id === id))
         .filter((g): g is GiftItem => Boolean(g)),
@@ -649,8 +655,8 @@ export const LiveStreamsView: React.FC<LiveStreamsViewProps> = ({
                 type="button"
                 className="live-action-circle is-gift"
                 onClick={() => setTrayOpen(true)}
-                aria-label="خزنة الـ 66 هدية 3D"
-                title="إرسال هدية 3D (66 هدية)"
+                aria-label="خزنة الـ 71 هدية 3D"
+                title="إرسال هدية 3D (71 هدية متحركة)"
               >
                 <GiftIcon size={20} />
               </button>
@@ -672,7 +678,7 @@ export const LiveStreamsView: React.FC<LiveStreamsViewProps> = ({
               <div className="live-tray-sheet" onClick={(e) => e.stopPropagation()}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <strong style={{ fontSize: 15, color: '#FFFFFF' }}>هدايا البث المباشر (66 هدية 3D)</strong>
+                    <strong style={{ fontSize: 15, color: '#FFFFFF' }}>هدايا البث المباشر (71 هدية 3D)</strong>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, color: 'rgba(255,255,255,0.85)', background: 'rgba(255,255,255,0.12)', padding: '3px 9px', borderRadius: 999 }}>
                       <Star3D size={13} />
                       <span className="tabular-nums">{starsBalance.toLocaleString('en-US')}</span>
@@ -742,7 +748,7 @@ export const LiveStreamsView: React.FC<LiveStreamsViewProps> = ({
               <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>إيجي غرام لايف · البث المباشر والهدايا 3D</h2>
             </div>
             <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-              ابدأ بثك المباشر الآن وتلقَّ 66 هدية 3D بدخول سينمائي وانفجارات فورية فوق الكاميرا (سيارات خارقة، أسد ذهبي، تنين، طائرات ومجرات).
+              ابدأ بثك المباشر الآن وتلقَّ 71 هدية 3D بحركة داخلية حية ودخول سينمائي وانفجارات فورية فوق الكاميرا (عنقاء بأجنحة مشتعلة، زمردة ملكية، قصر إمبراطوري، سيارات خارقة، أسد ذهبي وعربة فرعونية).
             </p>
           </div>
           <button

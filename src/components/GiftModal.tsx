@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import {
+  FEATURED_SIGNATURE_GIFT_IDS,
   GIFT_CATEGORY_TABS,
   getGiftThemeMeta,
   MASTER_GIFT_CATALOG_66,
-  type GiftCategory,
+  type GiftFilterTab,
 } from '../data/giftArtworks';
 import type { GiftItem } from '../types/social';
 import { Gift3DArtwork, Star3D } from './Gift3DVisual';
@@ -19,7 +20,7 @@ interface GiftModalProps {
   onPreviewGift?: (gift: GiftItem) => void;
 }
 
-type FilterKey = 'all' | GiftCategory;
+type FilterKey = GiftFilterTab;
 
 export const GiftModal: React.FC<GiftModalProps> = ({
   open,
@@ -30,9 +31,9 @@ export const GiftModal: React.FC<GiftModalProps> = ({
   onSendGift,
   onPreviewGift,
 }) => {
-  const [filter, setFilter] = useState<FilterKey>('all');
+  const [filter, setFilter] = useState<FilterKey>('featured');
   const [query, setQuery] = useState('');
-  const [selectedId, setSelectedId] = useState<string>('gift-lamborghini-svj');
+  const [selectedId, setSelectedId] = useState<string>('gift-mythic-phoenix');
 
   const gifts = useMemo(() => {
     const map = new Map<string, GiftItem>();
@@ -49,13 +50,16 @@ export const GiftModal: React.FC<GiftModalProps> = ({
     const q = query.trim().toLowerCase();
     return gifts.filter((g) => {
       const meta = getGiftThemeMeta(g.id);
+      if (q) {
+        return (
+          g.name.toLowerCase().includes(q) ||
+          meta.subtitle.toLowerCase().includes(q) ||
+          meta.burstTag.toLowerCase().includes(q)
+        );
+      }
+      if (filter === 'featured') return FEATURED_SIGNATURE_GIFT_IDS.has(g.id);
       if (filter !== 'all' && meta.category !== filter) return false;
-      if (!q) return true;
-      return (
-        g.name.toLowerCase().includes(q) ||
-        meta.subtitle.toLowerCase().includes(q) ||
-        meta.burstTag.toLowerCase().includes(q)
-      );
+      return true;
     });
   }, [filter, gifts, query]);
 
@@ -124,7 +128,7 @@ export const GiftModal: React.FC<GiftModalProps> = ({
             <input
               type="search"
               className="form-input"
-              placeholder="ابحث بين 66 هدية (لامبورجيني، أسد، فيراري، تنين، مجرة...)"
+              placeholder="ابحث بين 71 هدية متحركة (عنقاء، زمردة، قصر، لامبورجيني، أسد، جعران...)"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               style={{ paddingInlineStart: 36, height: 38, fontSize: 13 }}

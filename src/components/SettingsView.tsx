@@ -951,7 +951,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {/* Legal & Compliance Footer Links */}
             <div className="legal-footer-bar" style={{ justifyContent: 'flex-start', paddingTop: 12 }}>
               <a
-                href="#/privacy"
+                href="/privacy"
                 onClick={(e) => {
                   if (!onOpenLegalPage) return;
                   e.preventDefault();
@@ -962,7 +962,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </a>
               <span aria-hidden="true">·</span>
               <a
-                href="#/terms"
+                href="/terms"
                 onClick={(e) => {
                   if (!onOpenLegalPage) return;
                   e.preventDefault();
@@ -973,7 +973,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </a>
               <span aria-hidden="true">·</span>
               <a
-                href="#/refund-policy"
+                href="/refund-policy"
                 onClick={(e) => {
                   if (!onOpenLegalPage) return;
                   e.preventDefault();
@@ -984,7 +984,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </a>
               <span aria-hidden="true">·</span>
               <a
-                href="#/contact"
+                href="/contact"
                 onClick={(e) => {
                   if (!onOpenLegalPage) return;
                   e.preventDefault();
