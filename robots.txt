@@ -1,0 +1,42 @@
+# Egygram (إيجي غرام) — Robots & AI Search Crawler Policy
+# Welcomes Googlebot, Bingbot, Applebot & Generative AI Search Engines (GEO/AEO)
+
+User-agent: *
+Allow: /
+Allow: /explore
+Allow: /nearby
+Allow: /reels
+Allow: /live
+Allow: /gifts
+Allow: /ads
+Allow: /privacy
+Allow: /terms
+Allow: /refund-policy
+Allow: /contact
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /settings
+Disallow: /messages
+Disallow: /notifications
+
+User-agent: Googlebot
+Allow: /
+Disallow: /admin
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /admin
+
+User-agent: GPTBot
+Allow: /
+Disallow: /admin
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /admin
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /admin
+
+Sitemap: https://egygram.com/sitemap.xml

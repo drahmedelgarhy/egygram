@@ -1,0 +1,32 @@
+# Egygram (إيجي غرام)
+
+> Egygram (إيجي غرام) is a next-generation Arabic & global social networking platform uniting social feeds, 24-hour stories, 9:16 vertical Reels, real-time live streaming (Egygram LIVE), 71 animated 3D collectible gifts, real-time messaging, groups, broadcast channels, creator business pages, a privacy-first Nearby Radar, and a Smart Ads Manager — available on Web, iOS, and Android.
+
+- Canonical Website: https://egygram.com/
+- Founder: Dr. Ahmed Elgarhy (د. أحمد الجارحي)
+- Support & Contact: https://egygram.com/contact
+- Languages: Arabic (RTL primary) & English
+- Platforms: Web PWA (https://egygram.com/), Native iOS (App Store / TestFlight), Native Android (Google Play)
+
+## Core Sections & Canonical URLs
+
+- [Home Feed (الرئيسية)](https://egygram.com/): Rich editorial posts, photo carousels, polls, reposts & quotes, 24-hour stories, and status notes.
+- [Explore & Search (استكشاف وبحث)](https://egygram.com/explore): Discover creators, trending hashtags, broadcast channels, groups, and weekly challenges.
+- [Nearby Radar (رادار القريبين)](https://egygram.com/nearby): Privacy-first approximate proximity discovery (100m / 500m / 1km) with explicit opt-in controls.
+- [Reels (الريلز)](https://egygram.com/reels): Full-screen 9:16 short video stream with auto-subtitles, comments, and 3D gift support.
+- [Egygram LIVE (البث المباشر)](https://egygram.com/live): Real-time live video broadcasting with live chat, floating hearts, combo counters, and full-screen 3D physics gift animations.
+- [3D Gifts Vault & Stars (النجوم والهدايا)](https://egygram.com/gifts): 71 animated 3D luxury & Egyptian-signature collectible gifts (1 to 50,000 Stars), including Royal Emerald, Mythic Phoenix, Imperial Palace, Golden Lion, Golden Scarab, Diamond Sphinx, Pharaoh War Chariot, Supercars, and Egygram Galaxy.
+- [Smart Ads Manager (مدير الإعلانات الذكي)](https://egygram.com/ads): Self-serve marketing platform with 6 campaign objectives (Traffic, Conversions, Leads, Messages, App Installs, Reach) and lead capture forms.
+
+## Trust, Legal & Policies
+
+- [Privacy Policy (سياسة الخصوصية)](https://egygram.com/privacy): Data protection, authentication security, approximate location privacy, in-app account deletion, and report-gated safety review.
+- [Terms of Service (شروط الاستخدام)](https://egygram.com/terms): Community guidelines, content ownership, and platform rules.
+- [Stars & Refund Policy (سياسة النجوم والاسترجاع)](https://egygram.com/refund-policy): In-App Purchase terms via Apple App Store and Google Play, creator payouts, and refund procedures.
+- [Support & Contact (الدعم والتواصل)](https://egygram.com/contact): Official help desk and founder support channels.
+
+## Frequently Asked Questions (AEO Summary)
+
+- **What is Egygram (ما هي منصة إيجي غرام)?** Egygram is an integrated social network built for Arab and global creators, offering posts, stories, Reels, LIVE streaming, 71 animated 3D gifts, real-time messaging, broadcast channels, business pages, and a Smart Ads Manager.
+- **How do 3D Gifts and Stars work on Egygram?** Users purchase Stars exclusively via Apple App Store and Google Play In-App Purchases on mobile and send any of 71 animated 3D gifts on posts, Reels, chats, and LIVE streams to support creators directly.
+- **Is Egygram available on iPhone and Android?** Yes. Egygram is available on Web at https://egygram.com/ and as a native mobile app for iOS and Android.
