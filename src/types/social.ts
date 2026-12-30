@@ -454,8 +454,13 @@ export interface AdCampaign {
   clicksCount?: number;
   leadsCount?: number;
   conversionsCount?: number;
+  reachCount?: number;
+  budgetStrategy?: 'cbo' | 'abo';
+  abTestEnabled?: boolean;
+  attributionSetting?: string;
+  deliveryNote?: string;
   viewerRewardUsd: number;
-  status: 'active' | 'paused';
+  status: 'draft' | 'active' | 'paused' | 'error';
   createdAt: string;
   isCloud?: boolean;
   postId?: string;
@@ -589,7 +594,7 @@ export interface AdminCampaignRow {
   clicksCount?: number;
   leadsCount?: number;
   conversionsCount?: number;
-  status: 'pending_review' | 'active' | 'paused' | 'exhausted' | 'rejected';
+  status: 'draft' | 'pending_review' | 'active' | 'paused' | 'exhausted' | 'rejected' | 'error';
   createdAt: string;
 }
 

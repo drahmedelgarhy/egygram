@@ -10,7 +10,7 @@ export type GiftMotionStyle =
   | 'cosmic-blast'
   | 'jewel-pop';
 
-export const GIFT_ASSET_VERSION = 'v19';
+export const GIFT_ASSET_VERSION = 'v20';
 
 export const FEATURED_SIGNATURE_GIFT_IDS = new Set([
   'gift-mythic-phoenix',

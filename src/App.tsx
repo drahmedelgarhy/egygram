@@ -3372,7 +3372,7 @@ export function App() {
   };
 
   // Ads Manager Handlers
-  const handleLaunchCampaign = async (payload: SmartCampaignLaunchPayload) => {
+  const handleLaunchCampaign = async (payload: SmartCampaignLaunchPayload): Promise<string | null> => {
     if (isCloudSession && cloudUserId) {
       const advIdentity = identities.find((i) => i.id === payload.advertiserId);
       const res = await createSmartCloudCampaign({
@@ -3402,7 +3402,7 @@ export function App() {
 
       if (res.error || !res.campaignId) {
         showToast(res.error || 'تعذر إطلاق الحملة الإعلانية على السحابة');
-        return;
+        return null;
       }
 
       const newCamp: AdCampaign = {
@@ -3453,7 +3453,7 @@ export function App() {
       };
       setPosts((prev) => [newSponsoredPost, ...prev]);
       showToast(`تم إطلاق الحملة الذكية "${payload.title}" على السحابة ونشر الإعلان في الخلاصة!`);
-      return;
+      return res.campaignId;
     }
 
     const newCamp: AdCampaign = {
@@ -3513,6 +3513,7 @@ export function App() {
       ...prev,
     ]);
     showToast(`تم إطلاق حملة "${payload.title}" ونشر الإعلان في الخلاصة!`);
+    return newCamp.id;
   };
 
   const handleToggleCampaignStatus = async (campaignId: string) => {
@@ -3726,6 +3727,31 @@ export function App() {
     activeTab === 'wallet' ||
     activeTab === 'settings' ||
     activeTab === 'admin';
+
+  const adsWorkspace = (
+    <AdsManagerView
+      campaigns={campaigns}
+      identities={identities}
+      activeIdentity={activeIdentity}
+      starsBalance={starsBalance}
+      viewerUsd={viewerUsd}
+      adLeads={adLeads}
+      cloudUserId={cloudUserId}
+      isCloudSession={isCloudSession}
+      usdToEgpRate={platformSettings.usdToEgpRate}
+      theme={theme}
+      onToggleCampaignStatus={(id) => {
+        void handleToggleCampaignStatus(id);
+      }}
+      onLaunchCampaign={(payload) => handleLaunchCampaign(payload)}
+      onOpenWallet={() => navigateToTab('wallet')}
+      onBackToApp={() => navigateToTab('feed')}
+      onNotify={showToast}
+      onUploadCreative={
+        isCloudSession ? (file) => handleUploadMedia('ad-creatives', file) : undefined
+      }
+    />
+  );
 
   const adminWorkspace = (
     <div className="admin-full-shell">
@@ -4557,27 +4583,6 @@ export function App() {
               />
             )}
 
-            {activeTab === 'ads' && (
-              <AdsManagerView
-                campaigns={campaigns}
-                identities={identities}
-                activeIdentity={activeIdentity}
-                starsBalance={starsBalance}
-                viewerUsd={viewerUsd}
-                adLeads={adLeads}
-                onToggleCampaignStatus={(id) => {
-                  void handleToggleCampaignStatus(id);
-                }}
-                onLaunchCampaign={(payload) => {
-                  void handleLaunchCampaign(payload);
-                }}
-                onOpenWallet={() => setActiveTab('wallet')}
-                onUploadCreative={
-                  isCloudSession ? (file) => handleUploadMedia('ad-creatives', file) : undefined
-                }
-              />
-            )}
-
             {activeTab === 'profile' && (
               <ProfileView
                 identities={identities}
@@ -4840,9 +4845,11 @@ export function App() {
       )}
 
       {/* Main Responsive Stage */}
-      <div className={`app-viewport ${deviceMode === 'mobile' && activeTab !== 'admin' ? 'is-mobile-stage' : ''}`}>
+      <div className={`app-viewport ${deviceMode === 'mobile' && activeTab !== 'admin' && activeTab !== 'ads' ? 'is-mobile-stage' : ''}`}>
         {activeTab === 'admin' ? (
           adminWorkspace
+        ) : activeTab === 'ads' ? (
+          adsWorkspace
         ) : deviceMode === 'mobile' ? (
           <div className="mobile-chassis">
             <div className="mobile-status-notch">

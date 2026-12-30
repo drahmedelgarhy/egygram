@@ -151,8 +151,20 @@ export async function fetchCloudFinanceData(
     clicksCount: c.clicks_count ?? 0,
     leadsCount: c.leads_count ?? 0,
     conversionsCount: c.conversions_count ?? 0,
+    reachCount: c.reach_count ?? Math.round((c.human_views_count || 0) * 0.78),
+    budgetStrategy: (c.budget_strategy as 'cbo' | 'abo') || 'abo',
+    abTestEnabled: Boolean(c.ab_test_enabled),
+    attributionSetting: c.attribution_setting || 'النقر خلال 7 أيام أو العرض خلال يوم',
+    deliveryNote: c.delivery_note || '',
     viewerRewardUsd: 0.00005,
-    status: c.status === 'paused' ? 'paused' : 'active',
+    status:
+      c.status === 'draft'
+        ? 'draft'
+        : c.status === 'paused'
+          ? 'paused'
+          : c.status === 'rejected'
+            ? 'error'
+            : 'active',
     createdAt: formatTimeAgo(c.created_at),
     isCloud: true,
     postId: c.post_id ?? undefined,
