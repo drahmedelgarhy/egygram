@@ -1,4 +1,4 @@
-const CACHE_NAME = 'egygram-shell-v20';
+const CACHE_NAME = 'egygram-shell-v21';
 const SHELL_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/favicon.png', '/favicon.svg'];
 
 self.addEventListener('install', (event) => {
