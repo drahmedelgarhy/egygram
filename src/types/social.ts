@@ -112,6 +112,7 @@ export interface Identity {
 
 export interface StoryItem {
   id: string;
+  authorUserId?: string;
   name: string;
   handle: string;
   avatar: string;
@@ -120,6 +121,9 @@ export interface StoryItem {
   media: string;
   caption: string;
   timeAgo: string;
+  viewsCount?: number;
+  likesCount?: number;
+  likedByMe?: boolean;
   isCloud?: boolean;
   expiresAt?: string;
 }

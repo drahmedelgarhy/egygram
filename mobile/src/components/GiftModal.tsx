@@ -181,11 +181,12 @@ export const GiftModal: React.FC = () => {
                       },
                     ]}
                   >
-                    <View style={styles.obsidianThumb}>
+                    <View style={styles.floatingGiftStage}>
                       <Image
                         source={item.source}
                         style={styles.giftImg}
-                        contentFit="cover"
+                        contentFit="contain"
+                        autoplay
                       />
                     </View>
                     <Text
@@ -421,7 +422,6 @@ const CinematicGiftBurstModal: React.FC<{
             style={[
               styles.burstHeroFrame,
               {
-                borderColor: `${gift.accentColor}55`,
                 transform: [
                   { translateX: heroTranslateX },
                   { translateY: heroTranslateY },
@@ -431,7 +431,7 @@ const CinematicGiftBurstModal: React.FC<{
               },
             ]}
           >
-            <Image source={gift.source} style={styles.burstImg} contentFit="cover" />
+            <Image source={gift.source} style={styles.burstImg} contentFit="contain" autoplay />
           </Animated.View>
 
           <View style={[styles.burstTagPill, { backgroundColor: `${gift.accentColor}24` }]}>
@@ -573,12 +573,13 @@ const styles = StyleSheet.create({
     padding: 7,
     alignItems: 'center',
   },
-  obsidianThumb: {
+  floatingGiftStage: {
     width: '100%',
     aspectRatio: 1,
-    borderRadius: 12,
-    backgroundColor: '#000000',
-    overflow: 'hidden',
+    backgroundColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 4,
   },
   giftImg: {
     width: '100%',
@@ -673,12 +674,11 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   burstHeroFrame: {
-    width: 196,
-    height: 196,
-    borderRadius: 24,
-    borderWidth: 1.5,
-    backgroundColor: '#000000',
-    overflow: 'hidden',
+    width: 212,
+    height: 212,
+    backgroundColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
     marginBottom: 14,
   },
   burstImg: {

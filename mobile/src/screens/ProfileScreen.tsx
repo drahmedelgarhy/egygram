@@ -716,14 +716,19 @@ export const ProfileScreen: React.FC = () => {
                 >
                   <View
                     style={{
-                      width: 72,
-                      height: 72,
-                      borderRadius: 14,
-                      backgroundColor: '#000000',
-                      overflow: 'hidden',
+                      width: 76,
+                      height: 76,
+                      backgroundColor: 'transparent',
+                      alignItems: 'center',
+                      justifyContent: 'center',
                     }}
                   >
-                    <Image source={catalogItem.source} style={StyleSheet.absoluteFill} contentFit="cover" />
+                    <Image
+                      source={catalogItem.source}
+                      style={{ width: 76, height: 76 }}
+                      contentFit="contain"
+                      autoplay
+                    />
                   </View>
                   <Text style={[styles.giftCardName, { color: colors.textPrimary }]} numberOfLines={1}>
                     {g.giftName}

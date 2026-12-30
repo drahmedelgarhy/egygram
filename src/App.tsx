@@ -128,15 +128,18 @@ import {
   createCloudPost,
   createCloudReel,
   createCloudStory,
+  deleteCloudStory,
   fetchActiveCloudStories,
   fetchCloudDiscoverPeople,
   fetchCloudReels,
   fetchRankedPostsPage,
   markCloudStoryViewed,
+  sendCloudStoryReply,
   toggleCloudFollow,
   toggleCloudPostLike,
   toggleCloudPostSave,
   toggleCloudReelLike,
+  toggleCloudStoryLike,
 } from './services/contentService';
 import type { FeedCursor } from './services/contentService';
 import {
@@ -1215,6 +1218,46 @@ export function App() {
     if (isCloudSession && cloudUserId && story.isCloud) {
       void markCloudStoryViewed(story.id, cloudUserId);
     }
+  };
+
+  const handleToggleStoryLike = (story: StoryItem) => {
+    const nextLiked = !story.likedByMe;
+    const nextCount = Math.max(0, (story.likesCount ?? 0) + (nextLiked ? 1 : -1));
+    setStories((prev) =>
+      prev.map((s) => (s.id === story.id ? { ...s, likedByMe: nextLiked, likesCount: nextCount } : s))
+    );
+    setActiveStory((curr) =>
+      curr && curr.id === story.id ? { ...curr, likedByMe: nextLiked, likesCount: nextCount } : curr
+    );
+    if (isCloudSession && cloudUserId && story.isCloud) {
+      void toggleCloudStoryLike(story.id, cloudUserId, nextLiked).then((res) => {
+        if (res.error) showToast(res.error);
+      });
+    }
+  };
+
+  const handleSendStoryReply = async (story: StoryItem, text: string) => {
+    if (isCloudSession && cloudUserId && story.isCloud) {
+      const res = await sendCloudStoryReply(story.id, cloudUserId, text);
+      if (res.error) {
+        showToast(res.error);
+        return;
+      }
+    }
+    showToast(`تم إرسال ردك على قصة ${story.name}`);
+  };
+
+  const handleDeleteStory = async (story: StoryItem) => {
+    if (isCloudSession && cloudUserId && story.isCloud) {
+      const res = await deleteCloudStory(story.id);
+      if (res.error) {
+        showToast(res.error);
+        return;
+      }
+    }
+    setStories((prev) => prev.filter((s) => s.id !== story.id));
+    setActiveStory(null);
+    showToast('تم حذف القصة');
   };
 
   const handleToggleLikePost = (postId: string) => {
@@ -4671,7 +4714,21 @@ export function App() {
         }}
       />
 
-      <StoryViewerModal story={activeStory} onClose={() => setActiveStory(null)} />
+      <StoryViewerModal
+        stories={stories}
+        activeStory={activeStory}
+        currentUserId={cloudUserId}
+        onSelectStory={handleOpenStory}
+        onClose={() => setActiveStory(null)}
+        onToggleLike={handleToggleStoryLike}
+        onSendReply={handleSendStoryReply}
+        onOpenGift={(story) => {
+          setActiveStory(null);
+          setGiftModalState({ open: true, targetName: story.name });
+        }}
+        onDeleteStory={handleDeleteStory}
+        onNotify={showToast}
+      />
 
       {toast && <div className="toast-banner">{toast}</div>}
     </>

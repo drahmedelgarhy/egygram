@@ -539,25 +539,24 @@ export async function fetchActiveCloudStories(viewerId?: string | null): Promise
 
   const authorMap = await resolveAuthorsMap(storyRows);
   const seenIds = new Set<string>();
+  const likedIds = new Set<string>();
 
   if (viewerId) {
-    const { data: viewRows } = await supabase
-      .from('story_views')
-      .select('story_id')
-      .eq('viewer_id', viewerId)
-      .in(
-        'story_id',
-        storyRows.map((s) => s.id)
-      );
-    for (const v of viewRows || []) {
-      seenIds.add(v.story_id);
-    }
+    const storyIds = storyRows.map((s) => s.id);
+    const [{ data: viewRows }, { data: likeRows }] = await Promise.all([
+      supabase.from('story_views').select('story_id').eq('viewer_id', viewerId).in('story_id', storyIds),
+      supabase.from('story_likes').select('story_id').eq('user_id', viewerId).in('story_id', storyIds),
+    ]);
+    for (const v of viewRows || []) seenIds.add(v.story_id);
+    for (const l of (likeRows || []) as { story_id: string }[]) likedIds.add(l.story_id);
   }
 
   return storyRows.map((s) => {
     const author = authorMap.get(`${s.author_type}:${s.author_id}`);
+    const sExt = s as typeof s & { likes_count?: number; views_count?: number };
     return {
       id: s.id,
+      authorUserId: s.author_user_id,
       name: author?.name || 'عضو Egygram',
       handle: author?.handle || 'egygram.user',
       avatar: author?.avatar || MEDIA.avatarAhmed,
@@ -565,6 +564,9 @@ export async function fetchActiveCloudStories(viewerId?: string | null): Promise
       media: s.media_url,
       caption: s.caption,
       timeAgo: formatTimeAgo(s.created_at),
+      viewsCount: sExt.views_count ?? 0,
+      likesCount: sExt.likes_count ?? 0,
+      likedByMe: likedIds.has(s.id),
       isCloud: true,
       expiresAt: s.expires_at,
     };
@@ -599,6 +601,7 @@ export async function createCloudStory(payload: {
   return {
     story: {
       id: data.id,
+      authorUserId: data.author_user_id,
       name: payload.activeIdentity.name,
       handle: payload.activeIdentity.handle,
       avatar: payload.activeIdentity.avatar,
@@ -606,6 +609,9 @@ export async function createCloudStory(payload: {
       media: data.media_url,
       caption: data.caption,
       timeAgo: 'الآن',
+      viewsCount: 0,
+      likesCount: 0,
+      likedByMe: false,
       isCloud: true,
       expiresAt: data.expires_at,
     },
@@ -617,6 +623,46 @@ export async function markCloudStoryViewed(storyId: string, viewerId: string): P
   await supabase
     .from('story_views')
     .upsert({ story_id: storyId, viewer_id: viewerId }, { onConflict: 'story_id,viewer_id' });
+}
+
+export async function toggleCloudStoryLike(
+  storyId: string,
+  userId: string,
+  nextLiked: boolean
+): Promise<{ error?: string }> {
+  if (!supabase) return {};
+  if (nextLiked) {
+    const { error } = await supabase
+      .from('story_likes')
+      .upsert({ story_id: storyId, user_id: userId }, { onConflict: 'story_id,user_id' });
+    return error ? { error: error.message } : {};
+  }
+  const { error } = await supabase
+    .from('story_likes')
+    .delete()
+    .eq('story_id', storyId)
+    .eq('user_id', userId);
+  return error ? { error: error.message } : {};
+}
+
+export async function sendCloudStoryReply(
+  storyId: string,
+  senderId: string,
+  body: string
+): Promise<{ error?: string }> {
+  if (!supabase) return {};
+  const clean = body.trim().slice(0, 500);
+  if (!clean) return { error: 'اكتب رداً أولاً.' };
+  const { error } = await supabase
+    .from('story_replies')
+    .insert({ story_id: storyId, sender_id: senderId, body: clean });
+  return error ? { error: error.message } : {};
+}
+
+export async function deleteCloudStory(storyId: string): Promise<{ error?: string }> {
+  if (!supabase) return {};
+  const { error } = await supabase.from('stories').delete().eq('id', storyId);
+  return error ? { error: error.message } : {};
 }
 
 export async function fetchCloudReels(viewerId?: string | null): Promise<ReelItem[]> {

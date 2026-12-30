@@ -40,7 +40,7 @@ export const ANIMATED_V6_GIFT_IDS = LUXURY_V14_GIFT_IDS;
 const GIFT_ARTWORK_MAP: Record<string, GiftThemeMeta> = {
   'gift-velvet-rose': {
     id: 'gift-velvet-rose',
-    image: './gifts/gift-velvet-rose.jpg',
+    image: './gifts/gift-velvet-rose.webp',
     burstTag: 'إهداء راقٍ',
     category: 'classic',
     motion: 'levitate',
@@ -50,7 +50,7 @@ const GIFT_ARTWORK_MAP: Record<string, GiftThemeMeta> = {
   },
   'gift-royal-coffee': {
     id: 'gift-royal-coffee',
-    image: './gifts/gift-royal-coffee.jpg',
+    image: './gifts/gift-royal-coffee.webp',
     burstTag: 'ضيافة فاخرة',
     category: 'classic',
     motion: 'levitate',
@@ -60,7 +60,7 @@ const GIFT_ARTWORK_MAP: Record<string, GiftThemeMeta> = {
   },
   'gift-ruby-heart': {
     id: 'gift-ruby-heart',
-    image: './gifts/gift-ruby-heart.jpg',
+    image: './gifts/gift-ruby-heart.webp',
     burstTag: 'جوهرة نادرة',
     category: 'classic',
     motion: 'prism-pulse',
@@ -70,7 +70,7 @@ const GIFT_ARTWORK_MAP: Record<string, GiftThemeMeta> = {
   },
   'gift-emerald-perfume': {
     id: 'gift-emerald-perfume',
-    image: './gifts/gift-emerald-perfume.jpg',
+    image: './gifts/gift-emerald-perfume.webp',
     burstTag: 'إصدار خاص',
     category: 'classic',
     motion: 'levitate',
@@ -80,7 +80,7 @@ const GIFT_ARTWORK_MAP: Record<string, GiftThemeMeta> = {
   },
   'gift-diamond-ring': {
     id: 'gift-diamond-ring',
-    image: './gifts/gift-diamond-ring.jpg',
+    image: './gifts/gift-diamond-ring.webp',
     burstTag: 'فخامة خالدة',
     category: 'classic',
     motion: 'prism-pulse',
@@ -90,7 +90,7 @@ const GIFT_ARTWORK_MAP: Record<string, GiftThemeMeta> = {
   },
   'gift-golden-lion': {
     id: 'gift-golden-lion',
-    image: './gifts/gift-golden-lion.jpg',
+    image: './gifts/gift-golden-lion.webp',
     burstTag: 'هيبة ملكية',
     category: 'royal',
     motion: 'descend-crown',
@@ -100,7 +100,7 @@ const GIFT_ARTWORK_MAP: Record<string, GiftThemeMeta> = {
   },
   'gift-royal-falcon': {
     id: 'gift-royal-falcon',
-    image: './gifts/gift-royal-falcon.jpg',
+    image: './gifts/gift-royal-falcon.webp',
     burstTag: 'رمز الأصالة',
     category: 'royal',
     motion: 'soar-in',
@@ -110,7 +110,7 @@ const GIFT_ARTWORK_MAP: Record<string, GiftThemeMeta> = {
   },
   'gift-royal-crown': {
     id: 'gift-royal-crown',
-    image: './gifts/gift-royal-crown.jpg',
+    image: './gifts/gift-royal-crown.webp',
     burstTag: 'تتويج ملكي',
     category: 'royal',
     motion: 'descend-crown',
@@ -120,7 +120,7 @@ const GIFT_ARTWORK_MAP: Record<string, GiftThemeMeta> = {
   },
   'gift-luxury-watch': {
     id: 'gift-luxury-watch',
-    image: './gifts/gift-luxury-watch.jpg',
+    image: './gifts/gift-luxury-watch.webp',
     burstTag: 'دقة سويسرية',
     category: 'royal',
     motion: 'prism-pulse',
@@ -130,7 +130,7 @@ const GIFT_ARTWORK_MAP: Record<string, GiftThemeMeta> = {
   },
   'gift-ferrari-gt': {
     id: 'gift-ferrari-gt',
-    image: './gifts/gift-ferrari-gt.jpg',
+    image: './gifts/gift-ferrari-gt.webp',
     burstTag: 'سيارة خارقة',
     category: 'supercars',
     motion: 'drive-in',
@@ -140,7 +140,7 @@ const GIFT_ARTWORK_MAP: Record<string, GiftThemeMeta> = {
   },
   'gift-lamborghini-svj': {
     id: 'gift-lamborghini-svj',
-    image: './gifts/gift-lamborghini-svj.jpg',
+    image: './gifts/gift-lamborghini-svj.webp',
     burstTag: 'دخول ناري VIP',
     category: 'supercars',
     motion: 'drive-in',
@@ -150,7 +150,7 @@ const GIFT_ARTWORK_MAP: Record<string, GiftThemeMeta> = {
   },
   'gift-mythic-phoenix': {
     id: 'gift-mythic-phoenix',
-    image: './gifts/gift-mythic-phoenix.jpg',
+    image: './gifts/gift-mythic-phoenix.webp',
     burstTag: 'تحليق أسطوري',
     category: 'mythic',
     motion: 'soar-in',
@@ -160,7 +160,7 @@ const GIFT_ARTWORK_MAP: Record<string, GiftThemeMeta> = {
   },
   'gift-private-jet': {
     id: 'gift-private-jet',
-    image: './gifts/gift-private-jet.jpg',
+    image: './gifts/gift-private-jet.webp',
     burstTag: 'نخبة العالم',
     category: 'mythic',
     motion: 'soar-in',
@@ -170,7 +170,7 @@ const GIFT_ARTWORK_MAP: Record<string, GiftThemeMeta> = {
   },
   'gift-cyber-pyramid': {
     id: 'gift-cyber-pyramid',
-    image: './gifts/gift-cyber-pyramid.jpg',
+    image: './gifts/gift-cyber-pyramid.webp',
     burstTag: 'تحفة المستقبل',
     category: 'mythic',
     motion: 'prism-pulse',
@@ -180,7 +180,7 @@ const GIFT_ARTWORK_MAP: Record<string, GiftThemeMeta> = {
   },
   'gift-bugatti-hyper': {
     id: 'gift-bugatti-hyper',
-    image: './gifts/gift-bugatti-hyper.jpg',
+    image: './gifts/gift-bugatti-hyper.webp',
     burstTag: 'أسطورة السرعة',
     category: 'supercars',
     motion: 'drive-in',
@@ -190,7 +190,7 @@ const GIFT_ARTWORK_MAP: Record<string, GiftThemeMeta> = {
   },
   'gift-imperial-palace': {
     id: 'gift-imperial-palace',
-    image: './gifts/gift-imperial-palace.jpg',
+    image: './gifts/gift-imperial-palace.webp',
     burstTag: 'القمة الإمبراطورية',
     category: 'mythic',
     motion: 'descend-crown',

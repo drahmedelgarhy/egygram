@@ -396,7 +396,7 @@ export const PublicProfileScreen: React.FC<{
                 ]}
               >
                 <View style={styles.giftImgBox}>
-                  <Image source={meta.source} style={StyleSheet.absoluteFill} contentFit="cover" />
+                  <Image source={meta.source} style={StyleSheet.absoluteFill} contentFit="contain" autoplay />
                 </View>
                 <Text style={[styles.giftName, { color: colors.textPrimary }]} numberOfLines={1}>
                   {g.giftName}
@@ -492,9 +492,9 @@ const styles = StyleSheet.create({
   giftImgBox: {
     width: '100%',
     aspectRatio: 1,
-    borderRadius: 12,
-    backgroundColor: '#000000',
-    overflow: 'hidden',
+    backgroundColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   giftName: { fontSize: 11.5, fontWeight: '700', marginTop: 6 },
   giftEdition: { fontSize: 10, marginTop: 2 },

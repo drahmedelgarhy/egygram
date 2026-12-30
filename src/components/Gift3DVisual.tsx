@@ -59,7 +59,7 @@ export const Gift3DArtwork: React.FC<{
   className = '',
 }) => {
   const meta = getGiftThemeMeta(giftId || giftName);
-  const [tilt, setTilt] = useState({ rx: 0, ry: 0, sx: 50, sy: 50, hovering: false });
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0, hovering: false });
 
   const handleMouseMove = (e: React.MouseEvent<HTMLSpanElement>) => {
     if (!interactiveTilt) return;
@@ -69,20 +69,18 @@ export const Gift3DArtwork: React.FC<{
     setTilt({
       rx: (0.5 - y) * 14,
       ry: (x - 0.5) * 16,
-      sx: Math.round(x * 100),
-      sy: Math.round(y * 100),
       hovering: true,
     });
   };
 
   const handleMouseLeave = () => {
     if (!interactiveTilt) return;
-    setTilt({ rx: 0, ry: 0, sx: 50, sy: 50, hovering: false });
+    setTilt({ rx: 0, ry: 0, hovering: false });
   };
 
   return (
     <span
-      className={`gift-3d-frame gift-3d-obsidian ${fillCard ? 'is-card-fill' : ''} ${animated ? 'is-animated' : ''} ${className}`}
+      className={`gift-3d-frame gift-3d-floating ${fillCard ? 'is-card-fill' : ''} ${animated ? 'is-animated' : ''} ${className}`}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
       style={{
@@ -90,7 +88,7 @@ export const Gift3DArtwork: React.FC<{
         height: fillCard ? undefined : size,
         aspectRatio: fillCard ? '1 / 1' : undefined,
         transform: interactiveTilt
-          ? `perspective(720px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) scale(${tilt.hovering ? 1.03 : 1})`
+          ? `perspective(720px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) scale(${tilt.hovering ? 1.07 : 1})`
           : undefined,
       }}
     >
@@ -104,15 +102,6 @@ export const Gift3DArtwork: React.FC<{
         fetchPriority="low"
         className="gift-3d-img"
       />
-      {interactiveTilt && tilt.hovering ? (
-        <span
-          className="gift-3d-specular"
-          style={{
-            background: `radial-gradient(circle at ${tilt.sx}% ${tilt.sy}%, rgba(255,255,255,0.2) 0%, transparent 56%)`,
-          }}
-          aria-hidden="true"
-        />
-      ) : null}
     </span>
   );
 };

@@ -27,7 +27,7 @@ export const NATIVE_GIFT_CATALOG: NativeGiftItem[] = [
     motion: 'levitate',
     accentColor: '#E11D48',
     burstTag: 'إهداء راقٍ',
-    source: require('../../assets/gifts/gift-velvet-rose.jpg') as number,
+    source: require('../../assets/gifts/gift-velvet-rose.webp') as number,
   },
   {
     id: 'gift-royal-coffee',
@@ -39,7 +39,7 @@ export const NATIVE_GIFT_CATALOG: NativeGiftItem[] = [
     motion: 'levitate',
     accentColor: '#D4AF37',
     burstTag: 'ضيافة فاخرة',
-    source: require('../../assets/gifts/gift-royal-coffee.jpg') as number,
+    source: require('../../assets/gifts/gift-royal-coffee.webp') as number,
   },
   {
     id: 'gift-ruby-heart',
@@ -51,7 +51,7 @@ export const NATIVE_GIFT_CATALOG: NativeGiftItem[] = [
     motion: 'prism-pulse',
     accentColor: '#DC2626',
     burstTag: 'جوهرة نادرة',
-    source: require('../../assets/gifts/gift-ruby-heart.jpg') as number,
+    source: require('../../assets/gifts/gift-ruby-heart.webp') as number,
   },
   {
     id: 'gift-emerald-perfume',
@@ -63,7 +63,7 @@ export const NATIVE_GIFT_CATALOG: NativeGiftItem[] = [
     motion: 'levitate',
     accentColor: '#C89B3C',
     burstTag: 'إصدار خاص',
-    source: require('../../assets/gifts/gift-emerald-perfume.jpg') as number,
+    source: require('../../assets/gifts/gift-emerald-perfume.webp') as number,
   },
   {
     id: 'gift-diamond-ring',
@@ -75,7 +75,7 @@ export const NATIVE_GIFT_CATALOG: NativeGiftItem[] = [
     motion: 'prism-pulse',
     accentColor: '#E2E8F0',
     burstTag: 'فخامة خالدة',
-    source: require('../../assets/gifts/gift-diamond-ring.jpg') as number,
+    source: require('../../assets/gifts/gift-diamond-ring.webp') as number,
   },
   {
     id: 'gift-golden-lion',
@@ -87,7 +87,7 @@ export const NATIVE_GIFT_CATALOG: NativeGiftItem[] = [
     motion: 'descend-crown',
     accentColor: '#D97706',
     burstTag: 'هيبة ملكية',
-    source: require('../../assets/gifts/gift-golden-lion.jpg') as number,
+    source: require('../../assets/gifts/gift-golden-lion.webp') as number,
   },
   {
     id: 'gift-royal-falcon',
@@ -101,7 +101,7 @@ export const NATIVE_GIFT_CATALOG: NativeGiftItem[] = [
     burstTag: 'رمز الأصالة',
     totalEdition: 1000,
     remaining: 920,
-    source: require('../../assets/gifts/gift-royal-falcon.jpg') as number,
+    source: require('../../assets/gifts/gift-royal-falcon.webp') as number,
   },
   {
     id: 'gift-royal-crown',
@@ -115,7 +115,7 @@ export const NATIVE_GIFT_CATALOG: NativeGiftItem[] = [
     burstTag: 'تتويج ملكي',
     totalEdition: 800,
     remaining: 685,
-    source: require('../../assets/gifts/gift-royal-crown.jpg') as number,
+    source: require('../../assets/gifts/gift-royal-crown.webp') as number,
   },
   {
     id: 'gift-luxury-watch',
@@ -129,7 +129,7 @@ export const NATIVE_GIFT_CATALOG: NativeGiftItem[] = [
     burstTag: 'دقة سويسرية',
     totalEdition: 600,
     remaining: 480,
-    source: require('../../assets/gifts/gift-luxury-watch.jpg') as number,
+    source: require('../../assets/gifts/gift-luxury-watch.webp') as number,
   },
   {
     id: 'gift-ferrari-gt',
@@ -143,7 +143,7 @@ export const NATIVE_GIFT_CATALOG: NativeGiftItem[] = [
     burstTag: 'سيارة خارقة',
     totalEdition: 300,
     remaining: 242,
-    source: require('../../assets/gifts/gift-ferrari-gt.jpg') as number,
+    source: require('../../assets/gifts/gift-ferrari-gt.webp') as number,
   },
   {
     id: 'gift-lamborghini-svj',
@@ -157,7 +157,7 @@ export const NATIVE_GIFT_CATALOG: NativeGiftItem[] = [
     burstTag: 'دخول ناري VIP',
     totalEdition: 200,
     remaining: 164,
-    source: require('../../assets/gifts/gift-lamborghini-svj.jpg') as number,
+    source: require('../../assets/gifts/gift-lamborghini-svj.webp') as number,
   },
   {
     id: 'gift-mythic-phoenix',
@@ -171,7 +171,7 @@ export const NATIVE_GIFT_CATALOG: NativeGiftItem[] = [
     burstTag: 'تحليق أسطوري',
     totalEdition: 150,
     remaining: 118,
-    source: require('../../assets/gifts/gift-mythic-phoenix.jpg') as number,
+    source: require('../../assets/gifts/gift-mythic-phoenix.webp') as number,
   },
   {
     id: 'gift-private-jet',
@@ -185,7 +185,7 @@ export const NATIVE_GIFT_CATALOG: NativeGiftItem[] = [
     burstTag: 'نخبة العالم',
     totalEdition: 100,
     remaining: 74,
-    source: require('../../assets/gifts/gift-private-jet.jpg') as number,
+    source: require('../../assets/gifts/gift-private-jet.webp') as number,
   },
   {
     id: 'gift-cyber-pyramid',
@@ -199,7 +199,7 @@ export const NATIVE_GIFT_CATALOG: NativeGiftItem[] = [
     burstTag: 'تحفة المستقبل',
     totalEdition: 50,
     remaining: 38,
-    source: require('../../assets/gifts/gift-cyber-pyramid.jpg') as number,
+    source: require('../../assets/gifts/gift-cyber-pyramid.webp') as number,
   },
   {
     id: 'gift-bugatti-hyper',
@@ -213,7 +213,7 @@ export const NATIVE_GIFT_CATALOG: NativeGiftItem[] = [
     burstTag: 'أسطورة السرعة',
     totalEdition: 25,
     remaining: 18,
-    source: require('../../assets/gifts/gift-bugatti-hyper.jpg') as number,
+    source: require('../../assets/gifts/gift-bugatti-hyper.webp') as number,
   },
   {
     id: 'gift-imperial-palace',
@@ -227,7 +227,7 @@ export const NATIVE_GIFT_CATALOG: NativeGiftItem[] = [
     burstTag: 'القمة الإمبراطورية',
     totalEdition: 10,
     remaining: 7,
-    source: require('../../assets/gifts/gift-imperial-palace.jpg') as number,
+    source: require('../../assets/gifts/gift-imperial-palace.webp') as number,
   },
 ];
 
