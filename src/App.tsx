@@ -19,6 +19,7 @@ import {
   ChartBarIcon,
   DesktopIcon,
   HomeIcon,
+  LiveBroadcastIcon,
   LogOutIcon,
   MessagesIcon,
   PageFlagIcon,
@@ -32,6 +33,7 @@ import {
   VerifiedBadge,
   WalletIcon,
 } from './components/Icons';
+import { LiveStreamsView } from './components/LiveStreamsView';
 import { MessagesView } from './components/MessagesView';
 import { LegalPagesView } from './components/LegalPagesView';
 import type { LegalPageRoute } from './components/LegalPagesView';
@@ -863,8 +865,11 @@ export function App() {
     giftId?: string;
     giftName: string;
     starsCost: number;
+    senderName?: string;
     targetName: string;
+    combo?: number;
     isPreviewOnly?: boolean;
+    liveOverlayMode?: boolean;
   }) => {
     setActiveGiftBurst((prev) => {
       const sameGiftCombo =
@@ -878,10 +883,11 @@ export function App() {
         giftId: payload.giftId,
         giftName: payload.giftName,
         starsCost: payload.starsCost,
-        senderName: activeIdentity.name,
+        senderName: payload.senderName || activeIdentity.name,
         targetName: payload.targetName,
-        combo: sameGiftCombo ? prev.combo + 1 : 1,
+        combo: payload.combo ?? (sameGiftCombo ? prev.combo + 1 : 1),
         isPreviewOnly: payload.isPreviewOnly,
+        liveOverlayMode: payload.liveOverlayMode,
       };
     });
   };
@@ -3661,6 +3667,7 @@ export function App() {
 
   const isWideView =
     activeTab === 'explore' ||
+    activeTab === 'live' ||
     activeTab === 'messages' ||
     activeTab === 'notifications' ||
     activeTab === 'ads' ||
@@ -3760,6 +3767,15 @@ export function App() {
             >
               <ReelsIcon size={22} active={activeTab === 'reels'} />
               <span className="sidebar-label">الريلز</span>
+            </button>
+
+            <button
+              className={`sidebar-nav-item ${activeTab === 'live' ? 'is-active' : ''}`}
+              onClick={() => setActiveTab('live')}
+            >
+              <LiveBroadcastIcon size={22} active={activeTab === 'live'} />
+              <span className="sidebar-label">بث مباشر LIVE</span>
+              <span className="live-badge-pulse" style={{ marginInlineStart: 'auto', fontSize: 9, padding: '1px 6px' }}>LIVE</span>
             </button>
 
             <button
@@ -4306,6 +4322,19 @@ export function App() {
               />
             )}
 
+            {activeTab === 'live' && (
+              <LiveStreamsView
+                activeIdentity={activeIdentity}
+                cloudUserId={cloudUserId}
+                isCloudSession={isCloudSession}
+                starsBalance={starsBalance}
+                giftCatalog={giftCatalog}
+                onStarsBalanceUpdate={setStarsBalance}
+                onTriggerLiveBurst={triggerGiftBurst}
+                onNotify={showToast}
+              />
+            )}
+
             {activeTab === 'messages' && (
               <MessagesView
                 threads={threads}
@@ -4534,6 +4563,13 @@ export function App() {
             aria-label="الريلز"
           >
             <ReelsIcon size={24} active={activeTab === 'reels'} />
+          </button>
+          <button
+            className="icon-btn"
+            onClick={() => setActiveTab('live')}
+            aria-label="بث مباشر LIVE"
+          >
+            <LiveBroadcastIcon size={24} active={activeTab === 'live'} />
           </button>
           <button
             className="icon-btn"

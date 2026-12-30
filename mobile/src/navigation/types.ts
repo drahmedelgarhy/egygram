@@ -13,6 +13,7 @@ export type RootStackParamList = {
   PostDetail: { postId: string };
   Explore: { initialTab?: 'people' | 'nearby' | 'hashtags' } | undefined;
   Messages: undefined;
+  Live: undefined;
   Create:
     | {
         initialMode?: 'post' | 'reel' | 'story';

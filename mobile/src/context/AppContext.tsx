@@ -45,6 +45,8 @@ export interface ActiveBurst {
   gift: NativeGiftItem;
   targetName: string;
   editionLabel?: string;
+  isPreview?: boolean;
+  liveTransparent?: boolean;
 }
 
 interface AppContextValue {
@@ -77,6 +79,7 @@ interface AppContextValue {
   closeGiftModal: () => void;
   handleSendGift: (gift: NativeGiftItem) => Promise<void>;
   activeBurst: ActiveBurst | null;
+  triggerBurst: (burst: ActiveBurst) => void;
   closeBurst: () => void;
   promoteModal: ActivePromoteModal;
   openPromoteModal: (targetTitle: string, targetKind: 'post' | 'reel') => void;
@@ -452,6 +455,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         closeGiftModal,
         handleSendGift,
         activeBurst,
+        triggerBurst: (burst: ActiveBurst) => setActiveBurst(burst),
         closeBurst: () => setActiveBurst(null),
         promoteModal,
         openPromoteModal,

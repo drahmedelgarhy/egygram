@@ -46,6 +46,7 @@ import { CreateScreen } from './src/screens/CreateScreen';
 import { EditProfileScreen } from './src/screens/EditProfileScreen';
 import { ExploreScreen } from './src/screens/ExploreScreen';
 import { FeedScreen } from './src/screens/FeedScreen';
+import { LiveScreen } from './src/screens/LiveScreen';
 import { MessagesScreen } from './src/screens/MessagesScreen';
 import { NativeLegalScreen } from './src/screens/NativeLegalScreen';
 import { NotificationsScreen } from './src/screens/NotificationsScreen';
@@ -347,6 +348,11 @@ const RootNavigator: React.FC = () => {
               name="Messages"
               component={MessagesScreen}
               options={{ title: 'الرسائل والقنوات' }}
+            />
+            <Stack.Screen
+              name="Live"
+              component={LiveScreen}
+              options={{ headerShown: false, presentation: 'fullScreenModal' }}
             />
             <Stack.Screen
               name="Create"

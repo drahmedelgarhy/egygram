@@ -1,5 +1,10 @@
-import React, { useState } from 'react';
-import { GIFT_CATALOG } from '../data/mockData';
+import React, { useMemo, useState } from 'react';
+import {
+  GIFT_CATEGORY_TABS,
+  getGiftThemeMeta,
+  MASTER_GIFT_CATALOG_66,
+  type GiftCategory,
+} from '../data/giftArtworks';
 import type {
   GiftItem,
   LedgerEntry,
@@ -92,7 +97,27 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
   const [kycLast4, setKycLast4] = useState('');
   const [submittingPayout, setSubmittingPayout] = useState(false);
 
-  const gifts = giftCatalog && giftCatalog.length > 0 ? giftCatalog : GIFT_CATALOG;
+  const [giftFilter, setGiftFilter] = useState<'all' | GiftCategory>('all');
+  const [giftSearch, setGiftSearch] = useState('');
+
+  const gifts = useMemo(() => {
+    const map = new Map<string, GiftItem>();
+    for (const g of MASTER_GIFT_CATALOG_66) map.set(g.id, g);
+    for (const g of giftCatalog || []) {
+      if (map.has(g.id)) map.set(g.id, { ...map.get(g.id)!, ...g });
+    }
+    return Array.from(map.values()).sort((a, b) => a.starsCost - b.starsCost);
+  }, [giftCatalog]);
+
+  const visibleGifts = useMemo(() => {
+    const q = giftSearch.trim().toLowerCase();
+    return gifts.filter((g) => {
+      const meta = getGiftThemeMeta(g.id);
+      if (giftFilter !== 'all' && meta.category !== giftFilter) return false;
+      if (!q) return true;
+      return g.name.toLowerCase().includes(q) || meta.subtitle.toLowerCase().includes(q);
+    });
+  }, [giftFilter, giftSearch, gifts]);
 
   const handlePayoutForm = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -240,20 +265,42 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
         </div>
       </div>
 
-      {/* Curated Monochrome 3D Gifts Store */}
+      {/* Curated Monochrome 3D Gifts Store (66 Gifts) */}
       <div className="metric-card">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Star3D size={19} />
-            <strong style={{ fontSize: 15 }}>متجر الهدايا والمقتنيات ({gifts.length})</strong>
+            <strong style={{ fontSize: 15 }}>متجر الهدايا والمقتنيات 3D ({gifts.length})</strong>
           </div>
           <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-            اضغط على أي هدية لمعاينة حركتها أو اقتنائها وإهدائها مباشرة
+            اضغط على أي هدية لمعاينة الدخول والانفجارات 3D
           </span>
         </div>
 
+        <input
+          type="search"
+          className="form-input"
+          placeholder="ابحث بين 66 هدية (فيراري، لامبورجيني، أسد، تنين، برج خليفة، مجرة...)"
+          value={giftSearch}
+          onChange={(e) => setGiftSearch(e.target.value)}
+          style={{ marginBottom: 10, height: 38, fontSize: 13 }}
+        />
+
+        <div className="gift-vault-tabs" style={{ padding: '0 0 12px' }}>
+          {GIFT_CATEGORY_TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className={`gift-vault-tab ${giftFilter === t.id ? 'is-active' : ''}`}
+              onClick={() => setGiftFilter(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
         <div className="gifts-3d-modal-grid">
-          {gifts.map((gift) => {
+          {visibleGifts.map((gift) => {
             const soldOut = gift.remaining !== undefined && gift.remaining <= 0;
             return (
               <div key={gift.id} className="gift-3d-card">

@@ -2,6 +2,7 @@ export type AppTab =
   | 'feed'
   | 'explore'
   | 'reels'
+  | 'live'
   | 'messages'
   | 'notifications'
   | 'ads'
@@ -108,6 +109,39 @@ export interface Identity {
   postsCount: number;
   ownerName?: string;
   platformRole?: 'user' | 'moderator' | 'super_admin';
+}
+
+export interface LiveStreamItem {
+  id: string;
+  hostId: string;
+  hostName: string;
+  hostHandle: string;
+  hostAvatar: string;
+  hostVerified: boolean;
+  title: string;
+  category: string;
+  coverUrl: string;
+  status: 'live' | 'ended';
+  viewerCount: number;
+  likesCount: number;
+  totalStarsEarned: number;
+  startedAt: string;
+  isCloud?: boolean;
+}
+
+export interface LiveMessageItem {
+  id: string;
+  streamId: string;
+  senderId: string;
+  senderName: string;
+  senderAvatar: string;
+  messageType: 'chat' | 'gift' | 'join';
+  body: string;
+  giftId?: string;
+  giftName?: string;
+  giftStars?: number;
+  comboCount?: number;
+  createdAt: string;
 }
 
 export interface StoryItem {

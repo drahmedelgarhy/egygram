@@ -1,4 +1,5 @@
 import { MEDIA } from './media';
+import { MASTER_GIFT_CATALOG_66 } from './giftArtworks';
 import type {
   AdCampaign,
   ChatThread,
@@ -918,104 +919,7 @@ export const INITIAL_THREADS: ChatThread[] = [
   },
 ];
 
-export const GIFT_CATALOG: GiftItem[] = [
-  { id: 'gift-velvet-rose', name: 'وردة', starsCost: 5, tier: 'classic', accentColor: '#1877F2' },
-  { id: 'gift-royal-coffee', name: 'قهوة', starsCost: 10, tier: 'classic', accentColor: '#1877F2' },
-  { id: 'gift-ruby-heart', name: 'ياقوت', starsCost: 20, tier: 'classic', accentColor: '#1877F2' },
-  { id: 'gift-emerald-perfume', name: 'عطر', starsCost: 35, tier: 'classic', accentColor: '#1877F2' },
-  { id: 'gift-diamond-ring', name: 'خاتم ألماس', starsCost: 50, tier: 'classic', accentColor: '#1877F2' },
-  { id: 'gift-golden-lion', name: 'أسد ذهبي', starsCost: 75, tier: 'classic', accentColor: '#1877F2' },
-  {
-    id: 'gift-royal-falcon',
-    name: 'صقر',
-    starsCost: 100,
-    tier: 'limited',
-    remaining: 920,
-    totalEdition: 1000,
-    accentColor: '#1877F2',
-  },
-  {
-    id: 'gift-royal-crown',
-    name: 'تاج ملكي',
-    starsCost: 150,
-    tier: 'limited',
-    remaining: 685,
-    totalEdition: 800,
-    accentColor: '#1877F2',
-  },
-  {
-    id: 'gift-luxury-watch',
-    name: 'ساعة سويسرية',
-    starsCost: 200,
-    tier: 'limited',
-    remaining: 480,
-    totalEdition: 600,
-    accentColor: '#1877F2',
-  },
-  {
-    id: 'gift-ferrari-gt',
-    name: 'فيراري',
-    starsCost: 500,
-    tier: 'limited',
-    remaining: 242,
-    totalEdition: 300,
-    accentColor: '#1877F2',
-  },
-  {
-    id: 'gift-lamborghini-svj',
-    name: 'لامبورجيني',
-    starsCost: 1000,
-    tier: 'premium',
-    remaining: 164,
-    totalEdition: 200,
-    accentColor: '#1877F2',
-  },
-  {
-    id: 'gift-mythic-phoenix',
-    name: 'عنقاء',
-    starsCost: 1500,
-    tier: 'premium',
-    remaining: 118,
-    totalEdition: 150,
-    accentColor: '#1877F2',
-  },
-  {
-    id: 'gift-private-jet',
-    name: 'طائرة خاصة',
-    starsCost: 3000,
-    tier: 'premium',
-    remaining: 74,
-    totalEdition: 100,
-    accentColor: '#1877F2',
-  },
-  {
-    id: 'gift-cyber-pyramid',
-    name: 'هرم الجيزة',
-    starsCost: 5000,
-    tier: 'premium',
-    remaining: 38,
-    totalEdition: 50,
-    accentColor: '#1877F2',
-  },
-  {
-    id: 'gift-bugatti-hyper',
-    name: 'بوجاتي',
-    starsCost: 7500,
-    tier: 'premium',
-    remaining: 18,
-    totalEdition: 25,
-    accentColor: '#1877F2',
-  },
-  {
-    id: 'gift-imperial-palace',
-    name: 'قصر',
-    starsCost: 10000,
-    tier: 'premium',
-    remaining: 7,
-    totalEdition: 10,
-    accentColor: '#1877F2',
-  },
-];
+export const GIFT_CATALOG: GiftItem[] = MASTER_GIFT_CATALOG_66;
 
 export const INITIAL_LEDGER: LedgerEntry[] = [
   {

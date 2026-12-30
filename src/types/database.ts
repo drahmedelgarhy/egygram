@@ -1841,6 +1841,110 @@ export type Database = {
           },
         ]
       }
+      live_messages: {
+        Row: {
+          body: string
+          combo_count: number
+          created_at: string
+          gift_id: string | null
+          gift_name: string | null
+          gift_stars: number
+          id: string
+          message_type: string
+          sender_avatar: string | null
+          sender_id: string
+          sender_name: string
+          stream_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          body?: string
+          combo_count?: number
+          created_at?: string
+          gift_id?: string | null
+          gift_name?: string | null
+          gift_stars?: number
+          id?: string
+          message_type?: string
+          sender_avatar?: string | null
+          sender_id: string
+          sender_name?: string
+          stream_id: string
+        }
+        Update: {
+          body?: string
+          combo_count?: number
+          created_at?: string
+          gift_id?: string | null
+          gift_name?: string | null
+          gift_stars?: number
+          id?: string
+          message_type?: string
+          sender_avatar?: string | null
+          sender_id?: string
+          sender_name?: string
+          stream_id?: string
+        }
+        Relationships: []
+      }
+      live_streams: {
+        Row: {
+          category: string
+          cover_url: string | null
+          created_at: string
+          ended_at: string | null
+          host_avatar: string | null
+          host_handle: string
+          host_id: string
+          host_name: string
+          host_verified: boolean
+          id: string
+          likes_count: number
+          started_at: string
+          status: string
+          title: string
+          total_stars_earned: number
+          viewer_count: number
+        }
+        ComputedFields: never
+        Insert: {
+          category?: string
+          cover_url?: string | null
+          created_at?: string
+          ended_at?: string | null
+          host_avatar?: string | null
+          host_handle?: string
+          host_id: string
+          host_name?: string
+          host_verified?: boolean
+          id?: string
+          likes_count?: number
+          started_at?: string
+          status?: string
+          title?: string
+          total_stars_earned?: number
+          viewer_count?: number
+        }
+        Update: {
+          category?: string
+          cover_url?: string | null
+          created_at?: string
+          ended_at?: string | null
+          host_avatar?: string | null
+          host_handle?: string
+          host_id?: string
+          host_name?: string
+          host_verified?: boolean
+          id?: string
+          likes_count?: number
+          started_at?: string
+          status?: string
+          title?: string
+          total_stars_earned?: number
+          viewer_count?: number
+        }
+        Relationships: []
+      }
       story_views: {
         Row: {
           story_id: string
@@ -2223,6 +2327,14 @@ export type Database = {
           p_reason: string
           p_user_id: string
         }
+        Returns: Json
+      }
+      like_live_stream: {
+        Args: { p_delta?: number; p_stream_id: string }
+        Returns: number
+      }
+      send_live_gift: {
+        Args: { p_combo_count?: number; p_gift_id: string; p_stream_id: string }
         Returns: Json
       }
       admin_get_dashboard_snapshot: {

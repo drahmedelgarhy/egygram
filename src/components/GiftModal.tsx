@@ -1,9 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { getGiftThemeMeta, type GiftCategory } from '../data/giftArtworks';
-import { GIFT_CATALOG } from '../data/mockData';
+import {
+  GIFT_CATEGORY_TABS,
+  getGiftThemeMeta,
+  MASTER_GIFT_CATALOG_66,
+  type GiftCategory,
+} from '../data/giftArtworks';
 import type { GiftItem } from '../types/social';
 import { Gift3DArtwork, Star3D } from './Gift3DVisual';
-import { CloseIcon } from './Icons';
+import { CloseIcon, SearchIcon } from './Icons';
 
 interface GiftModalProps {
   open: boolean;
@@ -17,14 +21,6 @@ interface GiftModalProps {
 
 type FilterKey = 'all' | GiftCategory;
 
-const FILTER_TABS: { id: FilterKey; label: string }[] = [
-  { id: 'all', label: 'الكل (16)' },
-  { id: 'supercars', label: 'سيارات خارقة' },
-  { id: 'mythic', label: 'أساطير المستقبل' },
-  { id: 'royal', label: 'ملكي ونادر' },
-  { id: 'classic', label: 'كلاسيك فاخر' },
-];
-
 export const GiftModal: React.FC<GiftModalProps> = ({
   open,
   targetName,
@@ -35,17 +31,33 @@ export const GiftModal: React.FC<GiftModalProps> = ({
   onPreviewGift,
 }) => {
   const [filter, setFilter] = useState<FilterKey>('all');
+  const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string>('gift-lamborghini-svj');
 
-  const gifts = useMemo(
-    () => (giftCatalog && giftCatalog.length > 0 ? giftCatalog : GIFT_CATALOG),
-    [giftCatalog]
-  );
+  const gifts = useMemo(() => {
+    const map = new Map<string, GiftItem>();
+    for (const g of MASTER_GIFT_CATALOG_66) map.set(g.id, g);
+    for (const g of giftCatalog || []) {
+      if (map.has(g.id)) {
+        map.set(g.id, { ...map.get(g.id)!, ...g });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.starsCost - b.starsCost);
+  }, [giftCatalog]);
 
   const visibleGifts = useMemo(() => {
-    if (filter === 'all') return gifts;
-    return gifts.filter((g) => getGiftThemeMeta(g.id).category === filter);
-  }, [filter, gifts]);
+    const q = query.trim().toLowerCase();
+    return gifts.filter((g) => {
+      const meta = getGiftThemeMeta(g.id);
+      if (filter !== 'all' && meta.category !== filter) return false;
+      if (!q) return true;
+      return (
+        g.name.toLowerCase().includes(q) ||
+        meta.subtitle.toLowerCase().includes(q) ||
+        meta.burstTag.toLowerCase().includes(q)
+      );
+    });
+  }, [filter, gifts, query]);
 
   if (!open) return null;
 
@@ -65,12 +77,12 @@ export const GiftModal: React.FC<GiftModalProps> = ({
     >
       <div
         className="modal-card gift-vault-modal"
-        style={{ maxWidth: 740 }}
+        style={{ maxWidth: 800 }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-head">
           <div>
-            <strong style={{ fontSize: 16 }}>خزنة هدايا 3D الفاخرة · إلى {targetName}</strong>
+            <strong style={{ fontSize: 16 }}>خزنة الهدايا 3D ({gifts.length}) · إلى {targetName}</strong>
             <div
               style={{
                 fontSize: 12,
@@ -79,6 +91,7 @@ export const GiftModal: React.FC<GiftModalProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 gap: 6,
+                flexWrap: 'wrap',
               }}
             >
               <span>رصيدك المتاح:</span>
@@ -86,7 +99,7 @@ export const GiftModal: React.FC<GiftModalProps> = ({
               <span className="tabular-nums" style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
                 {starsBalance.toLocaleString('en-US')}
               </span>
-              <span style={{ opacity: 0.6 }}>· اضغط على أي تحفة لمعاينة العرض السينمائي</span>
+              <span style={{ opacity: 0.6 }}>· اضغط على أي هدية لمعاينة الدخول والانفجارات 3D</span>
             </div>
           </div>
           <button className="icon-btn" onClick={onClose} aria-label="إغلاق">
@@ -94,22 +107,47 @@ export const GiftModal: React.FC<GiftModalProps> = ({
           </button>
         </div>
 
-        <div className="gift-vault-tabs" role="tablist" aria-label="فئات الهدايا">
-          {FILTER_TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={filter === t.id}
-              className={`gift-vault-tab ${filter === t.id ? 'is-active' : ''}`}
-              onClick={() => setFilter(t.id)}
+        <div style={{ padding: '10px 18px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ position: 'relative' }}>
+            <span
+              style={{
+                position: 'absolute',
+                insetInlineStart: 12,
+                top: '50%',
+                transform: 'translateY(-50%)',
+                color: 'var(--text-muted)',
+                display: 'inline-flex',
+              }}
             >
-              {t.label}
-            </button>
-          ))}
+              <SearchIcon size={15} />
+            </span>
+            <input
+              type="search"
+              className="form-input"
+              placeholder="ابحث بين 66 هدية (لامبورجيني، أسد، فيراري، تنين، مجرة...)"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              style={{ paddingInlineStart: 36, height: 38, fontSize: 13 }}
+            />
+          </div>
+
+          <div className="gift-vault-tabs" style={{ padding: 0 }} role="tablist" aria-label="فئات الهدايا">
+            {GIFT_CATEGORY_TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={filter === t.id}
+                className={`gift-vault-tab ${filter === t.id ? 'is-active' : ''}`}
+                onClick={() => setFilter(t.id)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="modal-body" style={{ paddingTop: 12 }}>
+        <div className="modal-body" style={{ paddingTop: 12, maxHeight: '56vh', overflowY: 'auto' }}>
           <div className="gifts-3d-modal-grid">
             {visibleGifts.map((gift) => {
               const affordable = starsBalance >= gift.starsCost;
@@ -129,7 +167,7 @@ export const GiftModal: React.FC<GiftModalProps> = ({
                       setSelectedId(gift.id);
                       onPreviewGift?.(gift);
                     }}
-                    title="اضغط لمعاينة الحركة ثلاثية الأبعاد"
+                    title="اضغط لمعاينة الدخول والانفجارات 3D"
                     style={{ cursor: 'pointer' }}
                   >
                     {gift.totalEdition ? (
@@ -176,7 +214,7 @@ export const GiftModal: React.FC<GiftModalProps> = ({
           <div className="gift-vault-footer">
             <div style={{ minWidth: 0, flex: 1 }}>
               <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)' }}>
-                {selectedGift.name}
+                {selectedGift.name} · {selectedMeta.burstTag}
               </div>
               <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 2 }}>
                 {selectedMeta.subtitle}

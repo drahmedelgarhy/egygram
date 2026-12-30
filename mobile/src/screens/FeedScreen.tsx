@@ -1028,6 +1028,23 @@ export const FeedScreen: React.FC = () => {
         <BrandLogo iconSize={28} showWordmark />
         <View style={styles.topActions}>
           <Pressable
+            onPress={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              navigation.navigate('Live');
+            }}
+            style={{
+              backgroundColor: '#FF3040',
+              paddingHorizontal: 10,
+              paddingVertical: 4,
+              borderRadius: 999,
+              marginEnd: 2,
+            }}
+            hitSlop={6}
+            accessibilityLabel="إيجي غرام لايف"
+          >
+            <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '900' }}>LIVE</Text>
+          </Pressable>
+          <Pressable
             onPress={() => navigation.navigate('Explore')}
             style={styles.topIconBtn}
             hitSlop={8}

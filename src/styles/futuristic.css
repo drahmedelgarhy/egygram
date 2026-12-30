@@ -287,9 +287,126 @@
    3. Full-Screen Cinematic 3D Gift Choreographies
    ========================================================================== */
 .gift-burst-backdrop {
-  background: radial-gradient(circle at center, rgba(16, 16, 18, 0.82) 0%, rgba(0, 0, 0, 0.92) 100%) !important;
-  backdrop-filter: blur(22px) !important;
-  -webkit-backdrop-filter: blur(22px) !important;
+  background: radial-gradient(circle at center, rgba(16, 16, 18, 0.78) 0%, rgba(0, 0, 0, 0.9) 100%) !important;
+  backdrop-filter: blur(18px) !important;
+  -webkit-backdrop-filter: blur(18px) !important;
+  z-index: 1500 !important;
+}
+
+.gift-burst-backdrop.is-live-transparent {
+  background: radial-gradient(circle at center, rgba(0, 0, 0, 0.22) 0%, rgba(0, 0, 0, 0.45) 100%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.gift-burst-backdrop.is-screen-shake {
+  animation: eg-screen-shake 0.55s cubic-bezier(0.36, 0.07, 0.19, 0.97) 0.16s both;
+}
+
+.gift-burst-stage.is-live-stage {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+}
+
+.gift-shockwave-ring.ring-3 {
+  animation-delay: 0.52s;
+}
+
+/* Motion 1: Supercars (Ferrari, Lamborghini, Bugatti, Porsche, F1...) — High-Speed Drift + Suspension Lock */
+.gift-motion-car-drift .gift-burst-hero,
+.gift-motion-drive-in .gift-burst-hero {
+  animation: eg-gift-car-drift 1.15s cubic-bezier(0.16, 0.92, 0.22, 1.06) forwards;
+}
+
+/* Motion 2: Roaring Beasts (Golden Lion, White Tiger, Dragon, Wolf, Arabian Horse) — 3D Pounce & Roar */
+.gift-motion-beast-roar .gift-burst-hero {
+  animation: eg-gift-beast-roar 1.05s cubic-bezier(0.18, 0.92, 0.24, 1.08) forwards;
+}
+
+/* Motion 3: Aerial & Supersonic (Jet, Helicopter, Phoenix, Falcon, Rocket, Meteor, Starship) */
+.gift-motion-aerial-soar .gift-burst-hero,
+.gift-motion-soar-in .gift-burst-hero {
+  animation: eg-gift-soar-in 0.98s cubic-bezier(0.18, 0.88, 0.24, 1.04) forwards;
+}
+
+/* Motion 4: Royal & Landmarks (Palace, Giza Pyramid, Burj Khalifa, Eiffel, Crown, Yacht) */
+.gift-motion-royal-descend .gift-burst-hero,
+.gift-motion-descend-crown .gift-burst-hero {
+  animation: eg-gift-descend 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Motion 5: Cosmic & Diamonds (Galaxy 50K, Black Hole, Saturn, Diamond Ring, Watch) */
+.gift-motion-cosmic-blast .gift-burst-hero,
+.gift-motion-prism-pulse .gift-burst-hero {
+  animation: eg-gift-prism-pulse 1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Motion 6: Classic Luxury Jewels & Gifts */
+.gift-motion-jewel-pop .gift-burst-hero,
+.gift-motion-levitate .gift-burst-hero {
+  animation: eg-gift-levitate 0.72s cubic-bezier(0.22, 1.15, 0.36, 1) forwards;
+}
+
+@keyframes eg-screen-shake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  15% { transform: translate3d(-8px, -4px, 0); }
+  30% { transform: translate3d(8px, 5px, 0); }
+  45% { transform: translate3d(-6px, 3px, 0); }
+  60% { transform: translate3d(5px, -3px, 0); }
+  75% { transform: translate3d(-3px, 2px, 0); }
+}
+
+@keyframes eg-gift-car-drift {
+  0% {
+    opacity: 0;
+    transform: translateX(340px) translateY(36px) scale(0.42) skewX(-22deg) rotate(-5deg);
+    filter: blur(8px) brightness(1.45);
+  }
+  42% {
+    opacity: 1;
+    transform: translateX(-34px) translateY(-6px) scale(1.18) skewX(11deg) rotate(3deg);
+    filter: blur(0) brightness(1.16);
+  }
+  65% {
+    transform: translateX(14px) translateY(4px) scale(1.02) skewX(-4deg) rotate(-1.5deg);
+  }
+  82% {
+    transform: translateX(-5px) translateY(-2px) scale(1.05) skewX(1deg) rotate(0.5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) translateY(0) scale(1.04) skewX(0) rotate(0);
+    filter: brightness(1);
+  }
+}
+
+@keyframes eg-gift-beast-roar {
+  0% {
+    opacity: 0;
+    transform: scale(0.28) translateY(65px);
+    filter: blur(6px) brightness(1.65);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.28) translateY(-10px);
+    filter: blur(0) brightness(1.22);
+  }
+  58% {
+    transform: scale(1.18) rotate(-4deg);
+  }
+  70% {
+    transform: scale(1.24) rotate(4deg);
+  }
+  84% {
+    transform: scale(1.02) rotate(-1.5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.06) translateY(0) rotate(0deg);
+    filter: brightness(1);
+  }
 }
 
 .gift-burst-canvas {
@@ -968,4 +1085,467 @@
     aspect-ratio: auto;
     border-radius: 0;
   }
+}
+
+/* ==========================================================================
+   5. Egygram LIVE — Full-Screen TikTok LIVE Cinema & Realtime Gift Room (v18)
+   ========================================================================== */
+.live-badge-pulse {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #FF3040;
+  color: #FFFFFF;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  box-shadow: 0 0 0 0 rgba(255, 48, 64, 0.65);
+  animation: eg-live-pulse 1.8s infinite;
+}
+
+@keyframes eg-live-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(255, 48, 64, 0.65); }
+  70% { box-shadow: 0 0 0 9px rgba(255, 48, 64, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 48, 64, 0); }
+}
+
+.live-lobby-card {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid var(--border-hairline);
+  background: #0F0F12;
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.18s ease;
+}
+
+.live-lobby-card:hover {
+  transform: translateY(-3px);
+}
+
+.live-lobby-cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.live-lobby-overlay {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.52) 0%, transparent 45%, rgba(0, 0, 0, 0.85) 100%);
+}
+
+.live-room-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1150;
+  background: #070709;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.live-room-stage {
+  position: relative;
+  width: min(460px, 100vw);
+  height: min(calc(100vh - 28px), 840px);
+  border-radius: 22px;
+  overflow: hidden;
+  background: #0E0E12;
+  box-shadow: 0 28px 90px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+@media (max-width: 640px) {
+  .live-room-stage {
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+  }
+}
+
+.live-room-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+.live-room-fallback-bg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.live-room-blur-bg {
+  position: absolute;
+  inset: -24px;
+  width: calc(100% + 48px);
+  height: calc(100% + 48px);
+  object-fit: cover;
+  filter: blur(34px) brightness(0.42);
+}
+
+.live-room-host-center {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 20px;
+}
+
+.live-hud-top {
+  position: absolute;
+  top: 0;
+  inset-inline: 0;
+  z-index: 12;
+  padding: 14px 12px 24px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.72) 0%, transparent 100%);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.live-host-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  max-width: 68%;
+}
+
+.live-viewers-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.48);
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.live-glass-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(0, 0, 0, 0.5);
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.live-gift-banners-stack {
+  position: absolute;
+  top: 76px;
+  inset-inline-start: 12px;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.live-gift-combo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(16, 16, 20, 0.88), rgba(24, 119, 242, 0.72));
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+  max-width: 280px;
+  animation: eg-story-fade-in 0.22s ease-out;
+}
+
+.live-combo-x {
+  font-size: 20px;
+  font-weight: 900;
+  color: #FDE047;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
+}
+
+.live-hearts-layer {
+  position: absolute;
+  bottom: 92px;
+  inset-inline-end: 18px;
+  width: 56px;
+  height: 240px;
+  pointer-events: none;
+  z-index: 12;
+}
+
+.live-floating-heart {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  font-size: 24px;
+  animation: eg-float-heart 1.45s ease-out forwards;
+}
+
+@keyframes eg-float-heart {
+  0% { opacity: 0.95; transform: translateY(0) scale(0.6); }
+  25% { opacity: 1; transform: translateY(-55px) scale(1.15); }
+  100% { opacity: 0; transform: translateY(-230px) scale(0.85); }
+}
+
+.live-hud-bottom {
+  position: absolute;
+  bottom: 0;
+  inset-inline: 0;
+  z-index: 14;
+  padding: 28px 12px 14px;
+  background: linear-gradient(0deg, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.5) 65%, transparent 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.live-chat-scroll {
+  max-height: 170px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-inline-end: 42px;
+  scrollbar-width: none;
+}
+
+.live-chat-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.live-chat-bubble {
+  align-self: flex-start;
+  padding: 5px 10px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.48);
+  color: #FFFFFF;
+  font-size: 12.5px;
+  line-height: 1.4;
+  max-width: 92%;
+}
+
+.live-chat-bubble.is-gift-msg {
+  background: rgba(24, 119, 242, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.live-chat-bubble.is-system-msg {
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 11.5px;
+}
+
+.live-quick-vfx-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.live-quick-vfx-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.live-quick-vfx-chip {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px 4px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.56);
+  backdrop-filter: blur(8px);
+  color: #FFFFFF;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.live-quick-vfx-chip:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.live-bottom-controls {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.live-chat-form {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(0, 0, 0, 0.5);
+  padding: 4px 12px 4px 6px;
+}
+
+.live-chat-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #FFFFFF;
+  font-size: 13px;
+  padding: 6px 2px;
+}
+
+.live-chat-input::placeholder {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.live-chat-send {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: none;
+  background: #FFFFFF;
+  color: #0B0B0D;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.live-combo-resend-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #FDE047;
+  background: rgba(253, 224, 71, 0.2);
+  color: #FDE047;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.live-action-circle {
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(0, 0, 0, 0.52);
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.live-action-circle.is-gift {
+  background: linear-gradient(135deg, #1877F2, #0095F6);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.live-action-circle.is-heart {
+  color: #FF3040;
+}
+
+.live-tray-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: flex-end;
+}
+
+.live-tray-sheet {
+  width: 100%;
+  max-height: 66%;
+  background: rgba(14, 14, 18, 0.96);
+  backdrop-filter: blur(22px);
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 22px 22px 0 0;
+  padding: 14px 12px 16px;
+  display: flex;
+  flex-direction: column;
+}
+
+.live-tray-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  overflow-y: auto;
+  padding-top: 4px;
+}
+
+.live-tray-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.live-tray-name {
+  font-size: 11px;
+  font-weight: 700;
+  color: #FFFFFF;
+  width: 100%;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.live-tray-send-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: 999px;
+  border: none;
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.live-tray-send-btn:hover {
+  background: #1877F2;
 }
