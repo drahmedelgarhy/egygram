@@ -138,7 +138,14 @@ export const LegalPagesView: React.FC<LegalPagesViewProps> = ({
                   </section>
 
                   <section>
-                    <h2>4. حقوقك وحذف الحساب نهائياً</h2>
+                    <h2>4. الأمان ومراجعة المحادثات المُبلَّغ عنها (Trust &amp; Safety)</h2>
+                    <p>
+                      تبقى المحادثات الخاصة محمية بصلاحيات أطرافها ولا تُراجع في الوضع الطبيعي. عند قيام أحد أطراف المحادثة بتقديم <strong>بلاغ أمان رسمي</strong> عن تهديد أو ابتزاز أو احتيال أو تحرش، يحق لفريق الأمان مراجعة <strong>المحادثة المُبلَّغ عنها بالكامل</strong> للتحقق من الواقعة وحماية الأعضاء واتخاذ الإجراء المناسب أو الامتثال للجهات القانونية المختصة، مع تسجيل كل عملية مراجعة تلقائياً في سجل التدقيق الأمني.
+                    </p>
+                  </section>
+
+                  <section>
+                    <h2>5. حقوقك وحذف الحساب نهائياً</h2>
                     <p>
                       يمكنك تعديل بياناتك أو طلب <strong>حذف حسابك وبياناتك نهائياً</strong> في أي لحظة مباشرة من داخل{' '}
                       <strong>الإعدادات ← المظهر والخصوصية والأمان ← حذف الحساب وبياناتي نهائياً</strong>. عند التأكيد، تُحذف بيانات ملفك الشخصي وصورتك وحضورك في رادار القريبين والملاحظات والقصص وتُنهى جميع جلساتك فوراً، مع الإبقاء فقط على القيود المحاسبية المجهّلة (<span dir="ltr" style={{ unicodeBidi: 'isolate' }}>ledger_entries</span>) للامتثال القانوني والضريبي ومكافحة الاحتيال.
@@ -185,7 +192,14 @@ export const LegalPagesView: React.FC<LegalPagesViewProps> = ({
                   </section>
 
                   <section>
-                    <h2>4. Your Rights &amp; Permanent Account Deletion</h2>
+                    <h2>4. Trust &amp; Safety — Reported Conversation Review</h2>
+                    <p>
+                      Private conversations are protected by Row-Level Security and are not accessed during normal operation. If a participant submits an official <strong>safety report</strong> involving threats, extortion, fraud, or harassment, Egygram&apos;s authorized Trust &amp; Safety administrators may review the <strong>full reported conversation</strong> to investigate, protect users, enforce Community Standards, or comply with valid legal obligations. Every safety review is immutably recorded in our security audit log.
+                    </p>
+                  </section>
+
+                  <section>
+                    <h2>5. Your Rights &amp; Permanent Account Deletion</h2>
                     <p>
                       You may permanently delete your account at any time from{' '}
                       <strong>Settings &rarr; Appearance, Privacy &amp; Security &rarr; Delete My Account &amp; Data Permanently</strong>. Deletion immediately scrubs your profile PII, frees your handle, deletes nearby location presence, stories, notes, and active sessions, and hides public posts—while retaining anonymized accounting ledger entries strictly as required for financial compliance and fraud prevention.

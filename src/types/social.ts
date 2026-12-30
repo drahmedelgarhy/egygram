@@ -468,12 +468,12 @@ export interface DiscoverPerson {
   targetType?: 'profile' | 'page';
 }
 
-export type ReportReason = 'spam' | 'scam' | 'harassment' | 'bot_fraud' | 'copyright' | 'other';
+export type ReportReason = 'threat' | 'spam' | 'scam' | 'harassment' | 'bot_fraud' | 'copyright' | 'other';
 
 export interface ContentReportItem {
   id: string;
   reporterHandle: string;
-  targetType: 'post' | 'reel' | 'comment' | 'profile' | 'page' | 'message' | 'ad_campaign';
+  targetType: 'post' | 'reel' | 'comment' | 'profile' | 'page' | 'message' | 'thread' | 'ad_campaign';
   targetId: string;
   targetLabel: string;
   reason: ReportReason;
@@ -481,6 +481,36 @@ export interface ContentReportItem {
   status: 'open' | 'resolved' | 'dismissed';
   resolutionNote: string;
   createdAt: string;
+}
+
+export interface ReportedThreadEvidence {
+  reportId: string;
+  reason: string;
+  details: string;
+  thread: {
+    id: string;
+    kind: string;
+    title: string;
+    createdAt: string;
+  };
+  participants: {
+    id: string;
+    fullName: string;
+    handle: string;
+    verified: boolean;
+    isSuspended: boolean;
+    role: string;
+  }[];
+  messages: {
+    id: string;
+    senderId: string;
+    senderName: string;
+    senderHandle: string;
+    body: string;
+    mediaUrl?: string | null;
+    topicSlug?: string | null;
+    createdAt: string;
+  }[];
 }
 
 export interface VerificationRequestItem {

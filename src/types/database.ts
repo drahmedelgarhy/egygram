@@ -2154,6 +2154,14 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      admin_get_reported_thread_messages: {
+        Args: { p_report_id: string }
+        Returns: Json
+      }
+      report_thread_safety: {
+        Args: { p_details?: string; p_reason?: string; p_thread_id: string }
+        Returns: Json
+      }
       admin_manage_user: {
         Args: { p_action: string; p_user_id: string; p_value?: string }
         Returns: Json

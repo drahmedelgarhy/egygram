@@ -1720,7 +1720,20 @@ export async function addReelCommentNative(
   return { id: data.id };
 }
 
-export type SafetyReportReason = 'spam' | 'scam' | 'harassment' | 'copyright' | 'other';
+export type SafetyReportReason = 'threat' | 'spam' | 'scam' | 'harassment' | 'copyright' | 'other';
+
+export async function reportThreadSafetyNative(params: {
+  threadId: string;
+  reason: SafetyReportReason;
+  details?: string;
+}): Promise<{ error?: string }> {
+  const { error } = await supabase.rpc('report_thread_safety', {
+    p_thread_id: params.threadId,
+    p_reason: params.reason,
+    p_details: (params.details || '').trim().slice(0, 500),
+  });
+  return error ? { error: error.message } : {};
+}
 
 export async function submitContentReportNative(params: {
   reporterId: string;

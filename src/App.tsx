@@ -67,6 +67,7 @@ import { isFirebaseConfigured } from './lib/firebase';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import {
   fetchPublicPlatformSettings,
+  reportThreadSafetyCloud,
   submitContentReport,
   submitVerificationRequest,
 } from './services/adminService';
@@ -4292,6 +4293,37 @@ export function App() {
                 onOpenCreateGroupOrChannel={() =>
                   setCreateModalState({ open: true, mode: 'community' })
                 }
+                onReportThread={async (thread, reason, details) => {
+                  if (isCloudSession && thread.isCloud) {
+                    const res = await reportThreadSafetyCloud({
+                      threadId: thread.id,
+                      reason,
+                      details,
+                    });
+                    if (res.error) {
+                      showToast(`تعذر إرسال البلاغ: ${res.error}`);
+                      return;
+                    }
+                    showToast('تم إرسال بلاغ المحادثة لفريق الأمان وسيُراجع بالكامل قريباً.');
+                    return;
+                  }
+                  setLocalReports((prev) => [
+                    {
+                      id: `rep-${Date.now()}`,
+                      reporterHandle: activeIdentity.handle,
+                      targetType: 'thread',
+                      targetId: thread.id,
+                      targetLabel: `محادثة: ${thread.title}`,
+                      reason,
+                      details: details || 'بلاغ أمان على محادثة',
+                      status: 'open',
+                      resolutionNote: '',
+                      createdAt: 'الآن',
+                    },
+                    ...prev,
+                  ]);
+                  showToast('تم إرسال بلاغ المحادثة لفريق الأمان.');
+                }}
                 isCloudSession={isCloudSession}
                 isLoading={loadingThreads}
                 onlineCount={threadOnlineCount}

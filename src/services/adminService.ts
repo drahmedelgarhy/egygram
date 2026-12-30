@@ -10,6 +10,7 @@ import type {
   PaymentProvider,
   PayoutRail,
   PlatformSettingsConfig,
+  ReportedThreadEvidence,
   ReportReason,
 } from '../types/social';
 
@@ -654,4 +655,92 @@ export async function submitVerificationRequest(payload: {
   });
   if (error) return { error: error.message };
   return { ok: true };
+}
+
+export async function reportThreadSafetyCloud(payload: {
+  threadId: string;
+  reason: ReportReason;
+  details?: string;
+}): Promise<{ ok?: boolean; reportId?: string; error?: string }> {
+  if (!supabase) return { error: 'الاتصال السحابي غير مفعّل.' };
+  const { data, error } = await supabase.rpc('report_thread_safety', {
+    p_thread_id: payload.threadId,
+    p_reason: payload.reason,
+    p_details: sanitizeTextInput(payload.details || '', 500),
+  });
+  if (error) return { error: error.message };
+  const res = data as { report_id?: string } | null;
+  return { ok: true, reportId: res?.report_id };
+}
+
+export async function adminFetchReportedThreadMessages(
+  reportId: string
+): Promise<{ evidence?: ReportedThreadEvidence; error?: string }> {
+  if (!supabase) return { error: 'الاتصال السحابي غير مفعّل.' };
+  const { data, error } = await supabase.rpc('admin_get_reported_thread_messages', {
+    p_report_id: reportId,
+  });
+  if (error) return { error: error.message };
+
+  const raw = data as {
+    report_id: string;
+    reason: string;
+    details: string;
+    thread: { id: string; kind: string; title: string; created_at: string };
+    participants?: {
+      id: string;
+      full_name: string;
+      handle: string;
+      verified: boolean;
+      is_suspended: boolean;
+      role: string;
+    }[];
+    messages?: {
+      id: string;
+      sender_id: string;
+      sender_name: string;
+      sender_handle: string;
+      body: string;
+      media_url?: string | null;
+      topic_slug?: string | null;
+      created_at: string;
+    }[];
+  } | null;
+
+  if (!raw || !raw.thread) return { error: 'تعذر تحميل سجل المحادثة المُبلَّغ عنها.' };
+
+  return {
+    evidence: {
+      reportId: raw.report_id,
+      reason: raw.reason,
+      details: raw.details || '',
+      thread: {
+        id: raw.thread.id,
+        kind: raw.thread.kind,
+        title: raw.thread.title,
+        createdAt: formatTimeAgo(raw.thread.created_at),
+      },
+      participants: (raw.participants || []).map((p) => ({
+        id: p.id,
+        fullName: p.full_name,
+        handle: p.handle,
+        verified: Boolean(p.verified),
+        isSuspended: Boolean(p.is_suspended),
+        role: p.role,
+      })),
+      messages: (raw.messages || []).map((m) => ({
+        id: m.id,
+        senderId: m.sender_id,
+        senderName: m.sender_name,
+        senderHandle: m.sender_handle,
+        body: m.body,
+        mediaUrl: m.media_url,
+        topicSlug: m.topic_slug,
+        createdAt: new Date(m.created_at).toLocaleString('ar-EG', {
+          dateStyle: 'short',
+          timeStyle: 'short',
+        }),
+      })),
+    },
+  };
 }

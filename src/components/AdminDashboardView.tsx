@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   adjustUserWalletAdmin,
+  adminFetchReportedThreadMessages,
   bootstrapSuperAdmin,
   fetchAdminSnapshot,
   manageUserAdmin,
@@ -25,6 +26,7 @@ import type {
   PaymentOrderItem,
   PayoutRequestItem,
   PlatformSettingsConfig,
+  ReportedThreadEvidence,
   VerificationRequestItem,
 } from '../types/social';
 import { Gift3DArtwork, Star3D } from './Gift3DVisual';
@@ -86,6 +88,7 @@ type AdminSectionTab =
 type ChartMetricKey = 'viewsCount' | 'postsCount' | 'usersCount' | 'rewardCents';
 
 const REASON_LABELS: Record<string, string> = {
+  threat: 'تهديد أو ابتزاز (عاجل)',
   spam: 'رسائل مزعجة (Spam)',
   scam: 'احتيال مالي أو تصيّد',
   harassment: 'إساءة أو مضايقة',
@@ -215,6 +218,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [walletDeltaInput, setWalletDeltaInput] = useState('100');
   const [walletReason, setWalletReason] = useState('');
   const [adjustingWallet, setAdjustingWallet] = useState(false);
+
+  // Report-Gated Conversation Evidence Viewer Modal (Trust & Safety)
+  const [evidenceModal, setEvidenceModal] = useState<ReportedThreadEvidence | null>(null);
+  const [loadingEvidenceId, setLoadingEvidenceId] = useState<string | null>(null);
 
   // Confidential Pricing & Feature Flags + AutoMod state
   const [pricingDraft, setPricingDraft] = useState<AdminPricingConfig>(DEFAULT_PRICING);
@@ -1530,6 +1537,31 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       </div>
                     </div>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      {(rep.targetType === 'thread' || rep.targetType === 'message') && isCloudSession && (
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          style={{ padding: '5px 12px', fontSize: 12, fontWeight: 700 }}
+                          disabled={loadingEvidenceId === rep.id}
+                          onClick={async () => {
+                            setLoadingEvidenceId(rep.id);
+                            try {
+                              const res = await adminFetchReportedThreadMessages(rep.id);
+                              if (res.error || !res.evidence) {
+                                onNotify(res.error || 'تعذر فتح المحادثة المُبلَّغ عنها.');
+                              } else {
+                                setEvidenceModal(res.evidence);
+                                void loadSnapshot();
+                              }
+                            } finally {
+                              setLoadingEvidenceId(null);
+                            }
+                          }}
+                        >
+                          <EyeIcon size={14} />
+                          <span>{loadingEvidenceId === rep.id ? 'جاري التحميل...' : 'معاينة المحادثة كاملة'}</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="btn-primary"
@@ -2041,6 +2073,167 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Report-Gated Full Conversation Evidence Viewer Modal (Trust & Safety + Audit Logged) */}
+      {evidenceModal && (
+        <div
+          className="modal-backdrop"
+          onClick={() => setEvidenceModal(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="معاينة المحادثة المُبلَّغ عنها"
+        >
+          <div className="modal-card" style={{ maxWidth: 680 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <div>
+                <strong style={{ fontSize: 15, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <ShieldCheckIcon size={16} />
+                  <span>سجل المحادثة المُبلَّغ عنها: {evidenceModal.thread.title}</span>
+                </strong>
+                <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 3 }}>
+                  سبب البلاغ: <strong>{REASON_LABELS[evidenceModal.reason] || evidenceModal.reason}</strong> · تم توثيق فتح هذه المحادثة تلقائياً في سجل التدقيق (Audit Log)
+                </div>
+              </div>
+              <button type="button" className="icon-btn" onClick={() => setEvidenceModal(null)} aria-label="إغلاق">
+                <CloseIcon size={19} />
+              </button>
+            </div>
+
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {evidenceModal.details ? (
+                <div style={{ fontSize: 12.5, padding: '8px 12px', borderRadius: 10, background: 'var(--bg-elevated)' }}>
+                  <strong>ملاحظة المُبلِّغ:</strong> {evidenceModal.details}
+                </div>
+              ) : null}
+
+              {/* Participants with instant Suspend control */}
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                  أطراف المحادثة ({evidenceModal.participants.length})
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {evidenceModal.participants.map((p) => (
+                    <div
+                      key={p.id}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        padding: '6px 10px',
+                        borderRadius: 10,
+                        border: '1px solid var(--border-hairline)',
+                        background: 'var(--bg-surface)',
+                        fontSize: 12,
+                      }}
+                    >
+                      <strong>{p.fullName}</strong>
+                      <span dir="ltr" style={{ unicodeBidi: 'isolate', color: 'var(--text-secondary)' }}>
+                        @{p.handle}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{
+                          padding: '3px 8px',
+                          fontSize: 11,
+                          color: p.isSuspended ? 'var(--accent-green)' : 'var(--accent-red)',
+                        }}
+                        disabled={busyActionId === p.id}
+                        onClick={async () => {
+                          await handleUserAction(p.id, 'toggle_suspend');
+                          setEvidenceModal((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  participants: prev.participants.map((u) =>
+                                    u.id === p.id ? { ...u, isSuspended: !u.isSuspended } : u
+                                  ),
+                                }
+                              : null
+                          );
+                        }}
+                      >
+                        {p.isSuspended ? 'فك الإيقاف' : 'إيقاف الحساب'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Chronological Full Transcript */}
+              <div
+                style={{
+                  maxHeight: 360,
+                  overflowY: 'auto',
+                  border: '1px solid var(--border-hairline)',
+                  borderRadius: 12,
+                  padding: 12,
+                  background: 'var(--bg-page)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
+                {evidenceModal.messages.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: 24, color: 'var(--text-secondary)', fontSize: 13 }}>
+                    لا توجد رسائل مسجّلة داخل هذه المحادثة.
+                  </div>
+                ) : (
+                  evidenceModal.messages.map((m) => (
+                    <div
+                      key={m.id}
+                      style={{
+                        padding: '9px 12px',
+                        borderRadius: 10,
+                        background: 'var(--bg-surface)',
+                        border: '1px solid var(--border-subtle)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                        <div style={{ fontSize: 12.5, fontWeight: 700 }}>
+                          {m.senderName}{' '}
+                          <span dir="ltr" style={{ unicodeBidi: 'isolate', fontWeight: 500, color: 'var(--text-secondary)' }}>
+                            @{m.senderHandle}
+                          </span>
+                        </div>
+                        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{m.createdAt}</span>
+                      </div>
+                      <div style={{ fontSize: 13.5, lineHeight: 1.55, whiteSpace: 'pre-wrap' }}>{m.body}</div>
+                      {m.mediaUrl ? (
+                        <a
+                          href={m.mediaUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ display: 'inline-block', marginTop: 6, fontSize: 12, color: 'var(--accent-blue)' }}
+                        >
+                          فتح الوسائط المرفقة ↗
+                        </a>
+                      ) : null}
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button type="button" className="btn-secondary" onClick={() => setEvidenceModal(null)}>
+                  إغلاق المعاينة
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={async () => {
+                    const repId = evidenceModal.reportId;
+                    await handleReportDecision(repId, 'resolve', false);
+                    setEvidenceModal(null);
+                  }}
+                >
+                  تمت المراجعة وإغلاق البلاغ
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

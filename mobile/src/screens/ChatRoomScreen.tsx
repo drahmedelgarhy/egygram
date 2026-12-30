@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -14,14 +15,16 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Haptics from 'expo-haptics';
-import { LockIcon, SendIcon, StarIcon } from '../components/Icons';
+import { FlagIcon, LockIcon, SendIcon, StarIcon } from '../components/Icons';
 import { useApp } from '../context/AppContext';
 import { supabase } from '../lib/supabase';
 import {
   fetchThreads,
   formatTimeAgo,
+  reportThreadSafetyNative,
   type MobileMessage,
   type MobileThread,
+  type SafetyReportReason,
 } from '../services/egygramApi';
 import type { RootStackParamList } from '../navigation/types';
 
@@ -55,10 +58,62 @@ export const ChatRoomScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   }, [threadId, userId, navigation]);
 
+  const submitThreadReport = useCallback(
+    async (reason: SafetyReportReason, label: string) => {
+      const res = await reportThreadSafetyNative({
+        threadId,
+        reason,
+        details: `بلاغ أمان من تطبيق الموبايل (${label})`,
+      });
+      if (res.error) {
+        showToast(res.error);
+      } else {
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        showToast('تم إرسال بلاغ المحادثة لفريق الأمان لمراجعتها بالكامل.');
+      }
+    },
+    [threadId, showToast]
+  );
+
+  const openThreadSafetyAlert = useCallback(() => {
+    Alert.alert(
+      'إبلاغ عن تهديد أو مخالفة',
+      'عند الإبلاغ، تُتاح المحادثة المُبلَّغ عنها كاملة لفريق الأمان للتحقق وحمايتك مع تسجيل المراجعة في سجل التدقيق الأمني.',
+      [
+        {
+          text: 'تهديد أو ابتزاز (عاجل)',
+          style: 'destructive',
+          onPress: () => void submitThreadReport('threat', 'تهديد أو ابتزاز'),
+        },
+        {
+          text: 'تحرش أو إساءة',
+          onPress: () => void submitThreadReport('harassment', 'تحرش أو إساءة'),
+        },
+        {
+          text: 'احتيال مالي أو نصب',
+          onPress: () => void submitThreadReport('scam', 'احتيال مالي'),
+        },
+        { text: 'إلغاء', style: 'cancel' },
+      ]
+    );
+  }, [submitThreadReport]);
+
   useEffect(() => {
-    if (title) navigation.setOptions({ title });
+    navigation.setOptions({
+      ...(title ? { title } : {}),
+      headerRight: () => (
+        <Pressable
+          onPress={openThreadSafetyAlert}
+          hitSlop={10}
+          accessibilityLabel="إبلاغ عن تهديد أو مخالفة"
+          style={{ paddingHorizontal: 6 }}
+        >
+          <FlagIcon size={19} color={colors.accentRed} />
+        </Pressable>
+      ),
+    });
     void loadThread();
-  }, [loadThread, title, navigation]);
+  }, [loadThread, title, navigation, openThreadSafetyAlert, colors.accentRed]);
 
   // Real-time Supabase WebSocket subscription
   useEffect(() => {

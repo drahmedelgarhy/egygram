@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import type { ChatThread, StatusNoteItem, ThreadKind } from '../types/social';
+import type { ChatThread, ReportReason, StatusNoteItem, ThreadKind } from '../types/social';
 import { ChannelSettingsDrawer } from './ChannelSettingsDrawer';
 import {
   ChevronRightIcon,
+  CloseIcon,
   CommentIcon,
   EyeIcon,
+  FlagIcon,
   GiftIcon,
   LinkIcon,
   LocationPinIcon,
@@ -65,6 +67,7 @@ interface MessagesViewProps {
   onOpenNearbyRadar?: () => void;
   onOpenGiftModal: (targetName: string) => void;
   onOpenCreateGroupOrChannel: () => void;
+  onReportThread?: (thread: ChatThread, reason: ReportReason, details: string) => Promise<void> | void;
   isCloudSession?: boolean;
   isLoading?: boolean;
   onlineCount?: number;
@@ -96,6 +99,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
   onOpenNearbyRadar,
   onOpenGiftModal,
   onOpenCreateGroupOrChannel,
+  onReportThread,
   isCloudSession = false,
   isLoading = false,
   onlineCount = 1,
@@ -123,6 +127,10 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
   const [pollOpt1, setPollOpt1] = useState('');
   const [pollOpt2, setPollOpt2] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [reportReason, setReportReason] = useState<ReportReason>('threat');
+  const [reportDetails, setReportDetails] = useState('');
+  const [submittingReport, setSubmittingReport] = useState(false);
   const [openRepliesMsgId, setOpenRepliesMsgId] = useState<string | null>(null);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [slowModeLeft, setSlowModeLeft] = useState(0);
@@ -677,6 +685,22 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                 >
                   <GiftIcon size={17} />
                 </button>
+                {onReportThread ? (
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    style={{ width: 32, height: 32, color: 'var(--accent-red)' }}
+                    onClick={() => {
+                      setReportReason('threat');
+                      setReportDetails('');
+                      setReportModalOpen(true);
+                    }}
+                    aria-label="إبلاغ عن تهديد أو مخالفة في المحادثة"
+                    title="إبلاغ عن تهديد أو مخالفة"
+                  >
+                    <FlagIcon size={16} />
+                  </button>
+                ) : null}
               </div>
             </div>
 
@@ -1164,6 +1188,93 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                 onCopyLink={(url, label) => onCopyThreadLink?.(url, label)}
                 onOpenDirectLink={(hashPath) => onOpenDirectLink?.(hashPath)}
               />
+            )}
+
+            {/* Report Conversation / Threat Modal (Trust & Safety) */}
+            {reportModalOpen && onReportThread && (
+              <div
+                className="modal-backdrop"
+                onClick={() => setReportModalOpen(false)}
+                role="dialog"
+                aria-modal="true"
+                aria-label="إبلاغ عن محادثة لفريق الأمان"
+              >
+                <div className="modal-card" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+                  <div className="modal-head">
+                    <strong style={{ fontSize: 15, display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                      <FlagIcon size={16} />
+                      <span>إبلاغ عن تهديد أو مخالفة — {activeThread.title}</span>
+                    </strong>
+                    <button type="button" className="icon-btn" onClick={() => setReportModalOpen(false)} aria-label="إغلاق">
+                      <CloseIcon size={19} />
+                    </button>
+                  </div>
+                  <form
+                    className="modal-body"
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      setSubmittingReport(true);
+                      try {
+                        await onReportThread(activeThread, reportReason, reportDetails);
+                        setReportModalOpen(false);
+                      } finally {
+                        setSubmittingReport(false);
+                      }
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: 12.5,
+                        color: 'var(--text-secondary)',
+                        background: 'var(--bg-elevated)',
+                        padding: '10px 12px',
+                        borderRadius: 10,
+                        marginBottom: 14,
+                        lineHeight: 1.55,
+                      }}
+                    >
+                      عند تقديم بلاغ أمان، يُتاح لفريق الأمان مراجعة <strong>المحادثة المُبلَّغ عنها كاملة</strong> للتحقق من الواقعة وحمايتك مع تسجيل المراجعة تلقائياً في سجل التدقيق الأمني وفق سياسة الخصوصية.
+                    </div>
+                    <div className="form-field">
+                      <label>سبب البلاغ</label>
+                      <select
+                        className="form-input"
+                        value={reportReason}
+                        onChange={(e) => setReportReason(e.target.value as ReportReason)}
+                      >
+                        <option value="threat">تهديد أو ابتزاز (عاجل)</option>
+                        <option value="harassment">تحرش أو إساءة لفظية</option>
+                        <option value="scam">احتيال مالي أو نصب</option>
+                        <option value="spam">رسائل مزعجة (Spam)</option>
+                        <option value="other">مخالفة أمنية أخرى</option>
+                      </select>
+                    </div>
+                    <div className="form-field">
+                      <label>تفاصيل إضافية تساعد فريق الأمان (اختياري)</label>
+                      <textarea
+                        rows={3}
+                        className="form-textarea"
+                        placeholder="اشرح بإيجاز ما حدث أو التهديد الذي تعرضت له..."
+                        value={reportDetails}
+                        onChange={(e) => setReportDetails(e.target.value)}
+                      />
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                      <button type="button" className="btn-secondary" onClick={() => setReportModalOpen(false)}>
+                        إلغاء
+                      </button>
+                      <button
+                        type="submit"
+                        className="btn-primary"
+                        style={{ background: 'var(--accent-red)' }}
+                        disabled={submittingReport}
+                      >
+                        {submittingReport ? 'جاري إرسال البلاغ...' : 'إرسال البلاغ لفريق الأمان'}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
             )}
           </>
         )}
