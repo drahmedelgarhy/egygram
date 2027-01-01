@@ -1,18 +1,37 @@
-const CACHE_NAME = 'egygram-shell-v26';
+const CACHE_NAME = 'egygram-shell-v28';
 const SHELL_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/favicon.png', '/favicon.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS)).then(() => self.skipWaiting())
+    caches
+      .open(CACHE_NAME)
+      .then((cache) =>
+        Promise.all(
+          SHELL_ASSETS.map((asset) =>
+            fetch(asset, { cache: 'no-store' })
+              .then((res) => (res.ok ? cache.put(asset, res) : undefined))
+              .catch(() => undefined)
+          )
+        )
+      )
+      .then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches
-      .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
+    (async () => {
+      const keys = await caches.keys();
+      const staleKeys = keys.filter((k) => k !== CACHE_NAME);
+      await Promise.all(staleKeys.map((k) => caches.delete(k)));
+      await self.clients.claim();
+      if (staleKeys.length > 0) {
+        const winClients = await self.clients.matchAll({ type: 'window' });
+        for (const client of winClients) {
+          client.postMessage({ type: 'EGYGRAM_SW_UPDATED', version: CACHE_NAME });
+        }
+      }
+    })()
   );
 });
 
@@ -26,9 +45,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Always bypass HTTP disk cache on HTML navigation using URL string (never pass mode='navigate' Request into RequestInit)
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(new Request(request, { cache: 'no-cache' }))
+      fetch(request.url, { cache: 'no-store', credentials: 'same-origin' })
         .then((response) => {
           if (response.ok) {
             const copy = response.clone();
@@ -57,16 +77,32 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Hashed Vite chunks (/assets/index-HASH.js) are immutable; non-hashed files prefer fresh network
+  if (url.pathname.startsWith('/assets/')) {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        if (cached) return cached;
+        return fetch(request).then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            void caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        });
+      })
+    );
+    return;
+  }
+
   event.respondWith(
-    caches.match(request).then((cached) => {
-      if (cached) return cached;
-      return fetch(request).then((response) => {
-        if (response.ok && (url.pathname.includes('/assets/') || SHELL_ASSETS.includes(url.pathname))) {
+    fetch(request, { cache: 'no-cache' })
+      .then((response) => {
+        if (response.ok && SHELL_ASSETS.includes(url.pathname)) {
           const copy = response.clone();
           void caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
         }
         return response;
-      });
-    })
+      })
+      .catch(() => caches.match(request))
   );
 });

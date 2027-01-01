@@ -381,7 +381,7 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
   const [topupAmountMajor, setTopupAmountMajor] = useState<string>('500');
   const [topupMethod, setTopupMethod] = useState<
     'kashier_card' | 'kashier_wallet' | 'paypal' | 'sandbox'
-  >('sandbox');
+  >('kashier_card');
   const [topupSaveCard, setTopupSaveCard] = useState<boolean>(true);
   const [sandboxCardBrand, setSandboxCardBrand] = useState<'visa' | 'mastercard'>('visa');
   const [sandboxCardLast4, setSandboxCardLast4] = useState<string>('4242');
@@ -3413,9 +3413,6 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
                           )
                         }
                       >
-                        <option value="sandbox">
-                          {isAr ? 'شحن تجريبي معزول (Sandbox QA)' : 'Isolated Sandbox Test Wallet'}
-                        </option>
                         <option value="kashier_card">
                           {isAr
                             ? `البطاقات البنكية داخل الموقع (Visa / Mastercard / Meeza)${!kashierConfigured ? ' — يتطلب مفاتيح Kashier' : ''}`
@@ -3430,6 +3427,9 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
                           {isAr
                             ? `محفظة PayPal التجارية الدولية (USD In-Context)${!paypalConfigured ? ' — يتطلب مفاتيح PayPal' : ''}`
                             : `PayPal Business International (USD In-Context)${!paypalConfigured ? ' — Requires PayPal Keys' : ''}`}
+                        </option>
+                        <option value="sandbox">
+                          {isAr ? 'شحن تجريبي معزول بدون خصم حقيقي (Sandbox QA)' : 'Isolated Sandbox Test Wallet'}
                         </option>
                       </select>
                     </div>

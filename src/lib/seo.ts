@@ -274,6 +274,15 @@ export function isAdsManagerDedicatedHost(hostname?: string): boolean {
   return host === 'adsmanager.egygram.com' || host.startsWith('adsmanager.');
 }
 
+export function isMainEgygramProductionHost(hostname?: string): boolean {
+  const host = (
+    hostname ?? (typeof window !== 'undefined' ? window.location.hostname : '')
+  )
+    .trim()
+    .toLowerCase();
+  return host === 'egygram.com' || host === 'www.egygram.com';
+}
+
 export function parseAppLocation(
   pathname: string,
   hash: string,
@@ -458,7 +467,7 @@ export function parseAppLocation(
   if (lower === '/notifications') {
     return { tab: 'notifications', legalPage: null, exploreSubView: 'search', canonicalPath: '/notifications' };
   }
-  if (lower === '/ads/manager' || lower === '/adsmanager') {
+  if (lower === '/ads' || lower === '/ads/manager' || lower === '/adsmanager') {
     return {
       tab: 'ads',
       legalPage: null,
@@ -467,7 +476,7 @@ export function parseAppLocation(
       canonicalPath: '/ads/manager',
     };
   }
-  if (lower === '/ads') {
+  if (lower === '/ads-overview') {
     return {
       tab: 'ads',
       legalPage: null,

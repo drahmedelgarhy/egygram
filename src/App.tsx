@@ -53,6 +53,7 @@ import {
   SITE_ORIGIN,
   TAB_TO_PATH,
   isAdsManagerDedicatedHost,
+  isMainEgygramProductionHost,
   parseAppLocation,
   syncDocumentSeo,
   type PublicDiscoveryRoute,
@@ -481,8 +482,31 @@ export function App() {
     setLegalPage(null);
   }, []);
 
+  const redirectToDedicatedAdsManagerHost = useCallback(async () => {
+    if (typeof window === 'undefined') return;
+    let hashBridge = '';
+    if (supabase) {
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (data.session?.access_token && data.session?.refresh_token) {
+          hashBridge = `#sb_at=${encodeURIComponent(
+            data.session.access_token
+          )}&sb_rt=${encodeURIComponent(data.session.refresh_token)}`;
+        }
+      } catch {
+        // Proceed with unauthenticated redirect
+      }
+    }
+    window.location.replace(`https://adsmanager.egygram.com/${hashBridge}`);
+  }, []);
+
   const navigateToTab = useCallback(
     (tab: AppTab, subView?: 'search' | 'nearby', nextAdsSurface?: 'landing' | 'manager') => {
+      const targetAdsSurface = nextAdsSurface ?? 'manager';
+      if (tab === 'ads' && targetAdsSurface === 'manager' && isMainEgygramProductionHost()) {
+        void redirectToDedicatedAdsManagerHost();
+        return;
+      }
       setLegalPage(null);
       setPublicRoute(null);
       setSoftAuthRequested(false);
@@ -490,35 +514,46 @@ export function App() {
         setExploreSubView(subView ?? 'search');
       }
       if (tab === 'ads') {
-        setAdsSurface(nextAdsSurface ?? 'manager');
+        setAdsSurface(targetAdsSurface);
       }
       setActiveTab(tab);
     },
-    []
+    [redirectToDedicatedAdsManagerHost]
   );
 
-  const navigateToPublicPath = useCallback((path: string) => {
-    if (typeof window !== 'undefined') {
-      window.history.pushState({ path }, '', path);
-    }
-    const parsed = parseAppLocation(path, '', '');
-    if (parsed.legalPage) {
-      setLegalPage(parsed.legalPage);
-      setPublicRoute(null);
+  const navigateToPublicPath = useCallback(
+    (path: string) => {
+      const parsed = parseAppLocation(path, '', '');
+      if (
+        parsed.tab === 'ads' &&
+        (parsed.adsSurface ?? 'manager') === 'manager' &&
+        isMainEgygramProductionHost()
+      ) {
+        void redirectToDedicatedAdsManagerHost();
+        return;
+      }
+      if (typeof window !== 'undefined') {
+        window.history.pushState({ path }, '', path);
+      }
+      if (parsed.legalPage) {
+        setLegalPage(parsed.legalPage);
+        setPublicRoute(null);
+        setSoftAuthRequested(false);
+        return;
+      }
+      setLegalPage(null);
       setSoftAuthRequested(false);
-      return;
-    }
-    setLegalPage(null);
-    setSoftAuthRequested(false);
-    setPublicRoute(parsed.publicRoute ?? null);
-    if (parsed.tab === 'explore') {
-      setExploreSubView(parsed.exploreSubView);
-    }
-    if (parsed.tab === 'ads') {
-      setAdsSurface(parsed.adsSurface ?? 'landing');
-    }
-    setActiveTab(parsed.tab);
-  }, []);
+      setPublicRoute(parsed.publicRoute ?? null);
+      if (parsed.tab === 'explore') {
+        setExploreSubView(parsed.exploreSubView);
+      }
+      if (parsed.tab === 'ads') {
+        setAdsSurface(parsed.adsSurface ?? 'manager');
+      }
+      setActiveTab(parsed.tab);
+    },
+    [redirectToDedicatedAdsManagerHost]
+  );
 
   const hydrateCloudUser = useCallback(
     async (userId: string): Promise<boolean> => {
@@ -570,10 +605,33 @@ export function App() {
   );
 
   useEffect(() => {
+    if (activeTab === 'ads' && adsSurface === 'manager' && isMainEgygramProductionHost()) {
+      void redirectToDedicatedAdsManagerHost();
+    }
+  }, [activeTab, adsSurface, redirectToDedicatedAdsManagerHost]);
+
+  useEffect(() => {
     if (!supabase) return;
+    const sb = supabase;
 
     let active = true;
-    void supabase.auth.getSession().then(async ({ data }) => {
+    const initSession = async () => {
+      if (typeof window !== 'undefined' && window.location.hash.includes('sb_at=')) {
+        const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+        const sbAt = hashParams.get('sb_at');
+        const sbRt = hashParams.get('sb_rt');
+        window.history.replaceState(
+          null,
+          '',
+          `${window.location.pathname}${window.location.search}`
+        );
+        if (sbAt && sbRt) {
+          await sb.auth
+            .setSession({ access_token: sbAt, refresh_token: sbRt })
+            .catch(() => null);
+        }
+      }
+      const { data } = await sb.auth.getSession();
       if (!active) return;
       const uid = data.session?.user?.id;
       if (uid) {
@@ -582,7 +640,8 @@ export function App() {
         setIsAuthenticated(false);
       }
       if (active) setIsAuthChecking(false);
-    });
+    };
+    void initSession();
 
     const { data: subscription } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
@@ -3782,12 +3841,25 @@ export function App() {
     );
   }
 
+  if (activeTab === 'ads' && adsSurface === 'manager' && isMainEgygramProductionHost()) {
+    return (
+      <div className="eg-auth-loading-stage" role="status" aria-busy="true">
+        <EgygramMark size={44} />
+        <span>جاري التوجيه إلى مدير الإعلانات (adsmanager.egygram.com)...</span>
+      </div>
+    );
+  }
+
   if (activeTab === 'ads' && adsSurface === 'landing' && !isAdsManagerDedicatedHost()) {
     return (
       <>
         <AdsLandingView
           isAuthenticated={isAuthenticated}
           onOpenAdsManager={() => {
+            if (isMainEgygramProductionHost()) {
+              void redirectToDedicatedAdsManagerHost();
+              return;
+            }
             setAdsSurface('manager');
             setActiveTab('ads');
           }}
@@ -3915,13 +3987,27 @@ export function App() {
         void handleToggleCampaignStatus(id);
       }}
       onLaunchCampaign={(payload) => handleLaunchCampaign(payload)}
-      onOpenWallet={() => navigateToTab('wallet')}
-      onBackToApp={() => navigateToTab('feed')}
-      onOpenLandingPage={
-        !isAdsManagerDedicatedHost()
-          ? () => navigateToTab('ads', undefined, 'landing')
-          : undefined
-      }
+      onOpenWallet={() => {
+        if (isAdsManagerDedicatedHost()) {
+          window.location.href = 'https://egygram.com/gifts';
+          return;
+        }
+        navigateToTab('wallet');
+      }}
+      onBackToApp={() => {
+        if (isAdsManagerDedicatedHost()) {
+          window.location.href = 'https://egygram.com/';
+          return;
+        }
+        navigateToTab('feed');
+      }}
+      onOpenLandingPage={() => {
+        if (isAdsManagerDedicatedHost()) {
+          window.location.href = 'https://egygram.com/ads-overview';
+          return;
+        }
+        navigateToTab('ads', undefined, 'landing');
+      }}
       onNotify={showToast}
       onUploadCreative={
         isCloudSession ? (file) => handleUploadMedia('ad-creatives', file) : undefined
