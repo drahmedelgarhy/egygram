@@ -142,12 +142,9 @@ export async function fetchRankedPostsPage(params: {
 
   if (campaignIds.length > 0) {
     const [{ data: campRows }, { data: authData }] = await Promise.all([
-      supabase
-        .from('ad_campaigns')
-        .select(
-          'id, cta_label, brand_domain, viewer_reward_cents, campaign_goal, destination_url, app_store_url, lead_form_title'
-        )
-        .in('id', campaignIds),
+      supabase.rpc('get_public_ad_render_meta', {
+        p_campaign_ids: campaignIds,
+      }),
       supabase.auth.getUser(),
     ]);
 

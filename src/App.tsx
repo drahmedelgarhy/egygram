@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import pyramidLogo from './assets/brand/pyramid-icon.jpg?inline';
 import { AdminDashboardView } from './components/AdminDashboardView';
+import { AdsLandingView } from './components/AdsLandingView';
 import { AdsManagerView } from './components/AdsManagerView';
 import type { SmartCampaignLaunchPayload } from './components/AdsManagerView';
 import { AuthScreen } from './components/AuthScreen';
@@ -39,6 +40,7 @@ import { LegalPagesView } from './components/LegalPagesView';
 import type { LegalPageRoute } from './components/LegalPagesView';
 import { NotificationsView } from './components/NotificationsView';
 import { ProfileView } from './components/ProfileView';
+import { PublicPermalinkView } from './components/PublicPermalinkView';
 import { PromoteModal } from './components/PromoteModal';
 import type { PromoteGoalId, PromotePackage } from './components/PromoteModal';
 import { ReelsView } from './components/ReelsView';
@@ -46,7 +48,15 @@ import { SettingsView } from './components/SettingsView';
 import { StoryViewerModal } from './components/StoryViewerModal';
 import { WalletAdsView } from './components/WalletAdsView';
 import type { StarPackId } from './components/WalletAdsView';
-import { LEGAL_TO_PATH, TAB_TO_PATH, parseAppLocation, syncDocumentSeo } from './lib/seo';
+import {
+  LEGAL_TO_PATH,
+  SITE_ORIGIN,
+  TAB_TO_PATH,
+  isAdsManagerDedicatedHost,
+  parseAppLocation,
+  syncDocumentSeo,
+  type PublicDiscoveryRoute,
+} from './lib/seo';
 import { MEDIA } from './data/media';
 import {
   DISCOVER_PEOPLE,
@@ -283,6 +293,10 @@ export function App() {
   const [initialRoute] = useState(() => getInitialAppRoute());
 
   const [legalPage, setLegalPage] = useState<LegalPageRoute | null>(initialRoute.legalPage);
+  const [publicRoute, setPublicRoute] = useState<PublicDiscoveryRoute | null>(
+    initialRoute.publicRoute ?? null
+  );
+  const [softAuthRequested, setSoftAuthRequested] = useState<boolean>(false);
   const [isAuthChecking, setIsAuthChecking] = useState<boolean>(() => !isDemoMode);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => isDemoMode);
   const [deviceMode, setDeviceMode] = useState<'desktop' | 'mobile'>('desktop');
@@ -385,6 +399,9 @@ export function App() {
   const [exploreSubView, setExploreSubView] = useState<'search' | 'nearby'>(
     initialRoute.exploreSubView
   );
+  const [adsSurface, setAdsSurface] = useState<'landing' | 'manager'>(
+    initialRoute.adsSurface ?? 'manager'
+  );
   const [nearbyState, setNearbyState] = useState<NearbyPrivacyState>({
     discoverable: false,
     radiusM: 500,
@@ -465,15 +482,43 @@ export function App() {
   }, []);
 
   const navigateToTab = useCallback(
-    (tab: AppTab, subView?: 'search' | 'nearby') => {
+    (tab: AppTab, subView?: 'search' | 'nearby', nextAdsSurface?: 'landing' | 'manager') => {
       setLegalPage(null);
+      setPublicRoute(null);
+      setSoftAuthRequested(false);
       if (tab === 'explore') {
         setExploreSubView(subView ?? 'search');
+      }
+      if (tab === 'ads') {
+        setAdsSurface(nextAdsSurface ?? 'manager');
       }
       setActiveTab(tab);
     },
     []
   );
+
+  const navigateToPublicPath = useCallback((path: string) => {
+    if (typeof window !== 'undefined') {
+      window.history.pushState({ path }, '', path);
+    }
+    const parsed = parseAppLocation(path, '', '');
+    if (parsed.legalPage) {
+      setLegalPage(parsed.legalPage);
+      setPublicRoute(null);
+      setSoftAuthRequested(false);
+      return;
+    }
+    setLegalPage(null);
+    setSoftAuthRequested(false);
+    setPublicRoute(parsed.publicRoute ?? null);
+    if (parsed.tab === 'explore') {
+      setExploreSubView(parsed.exploreSubView);
+    }
+    if (parsed.tab === 'ads') {
+      setAdsSurface(parsed.adsSurface ?? 'landing');
+    }
+    setActiveTab(parsed.tab);
+  }, []);
 
   const hydrateCloudUser = useCallback(
     async (userId: string): Promise<boolean> => {
@@ -894,10 +939,19 @@ export function App() {
 
   // Auth Gate Handlers (Dual-Engine: Firebase Auth + Firestore -> Supabase Bridge)
   const finishAuthenticatedLanding = (msg: string) => {
+    setSoftAuthRequested(false);
     const parsedNow =
       typeof window !== 'undefined'
         ? parseAppLocation(window.location.pathname, window.location.hash, window.location.search)
         : null;
+    if (
+      parsedNow?.publicRoute &&
+      ['clips_hub', 'gifts_hub', 'explore_hub', 'live_hub', 'nearby_hub'].includes(
+        parsedNow.publicRoute.kind
+      )
+    ) {
+      setPublicRoute(null);
+    }
     const stayOnAdmin = returnToAdminRef.current || parsedNow?.tab === 'admin';
     returnToAdminRef.current = false;
     if (stayOnAdmin) {
@@ -1973,14 +2027,14 @@ export function App() {
         videoUrl,
       });
       if (res.error || !res.reel) {
-        showToast(res.error || 'تعذر نشر الريلز على السحابة');
+        showToast(res.error || 'تعذر نشر مقطع كليبس على السحابة');
         return;
       }
       const created = res.reel;
       setReels((prev) => [created, ...prev]);
       setActiveReelIndex(0);
       setActiveTab('reels');
-      showToast(`تم نشر فيديو الريلز "${title}" في السحابة بنجاح`);
+      showToast(`تم نشر مقطع كليبس "${title}" في السحابة بنجاح`);
       return;
     }
 
@@ -2009,7 +2063,7 @@ export function App() {
     setReels((prev) => [newReel, ...prev]);
     setActiveReelIndex(0);
     setActiveTab('reels');
-    showToast(`تم نشر فيديو الريلز "${title}" بنجاح`);
+    showToast(`تم نشر مقطع كليبس "${title}" بنجاح`);
   };
 
   const handlePublishStory = async ({ caption, media }: { caption: string; media: string }) => {
@@ -2209,26 +2263,60 @@ export function App() {
     showToast(`تم إنشاء ${kind === 'channel' ? 'القناة' : 'المجموعة'} "${title}" وتفعيل الإعدادات`);
   };
 
-  // v19 Clean History API URL Sync + Dynamic SEO / GEO / AEO / Breadcrumb JSON-LD
+  // v20 Clean History API URL Sync + Dynamic SEO / GEO / AEO / Breadcrumb JSON-LD
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    const dedicatedAdsHost = isAdsManagerDedicatedHost();
+    const currentPath = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
+
+    // Preserve standalone public permalink & knowledge paths (/about, /creators, /p/:id, /clip/:id, /page/:handle, /tag/:slug, /@handle, /c/:handle)
+    const isStandalonePermalink =
+      publicRoute &&
+      (publicRoute.kind === 'about' ||
+        publicRoute.kind === 'creators' ||
+        publicRoute.kind === 'post' ||
+        publicRoute.kind === 'clip' ||
+        publicRoute.kind === 'page' ||
+        publicRoute.kind === 'hashtag' ||
+        publicRoute.kind === 'profile' ||
+        publicRoute.kind === 'channel');
+
+    if (isStandalonePermalink && !legalPage) {
+      // Normalize legacy /reel/:id -> /clip/:id cleanly in address bar
+      if (currentPath.toLowerCase().startsWith('/reel/') && publicRoute.identifier) {
+        const cleanClipPath = `/clip/${encodeURIComponent(publicRoute.identifier)}`;
+        window.history.replaceState({ path: cleanClipPath }, '', `${cleanClipPath}${window.location.search}`);
+      }
+      hasSyncedInitialRouteRef.current = true;
+      fromPopStateRef.current = false;
+      return;
+    }
+
     const canonicalPath = legalPage
       ? LEGAL_TO_PATH[legalPage]
       : activeTab === 'explore' && exploreSubView === 'nearby'
         ? '/nearby'
-        : TAB_TO_PATH[activeTab];
+        : activeTab === 'ads'
+          ? adsSurface === 'landing' && !dedicatedAdsHost
+            ? '/ads'
+            : dedicatedAdsHost
+              ? '/'
+              : '/ads/manager'
+          : TAB_TO_PATH[activeTab];
 
-    syncDocumentSeo(canonicalPath);
+    syncDocumentSeo(canonicalPath === '/' && dedicatedAdsHost ? '/ads/manager' : canonicalPath);
 
     const search = window.location.search || '';
-    const currentPath = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
     const isCustomDeepPath =
       (activeTab === 'messages' && currentPath.startsWith('/c/')) ||
       (activeTab === 'profile' && currentPath.startsWith('/@'));
 
     if (!fromPopStateRef.current && !isCustomDeepPath) {
       const targetUrl = `${canonicalPath}${search}`;
-      const needsReplace = !hasSyncedInitialRouteRef.current || Boolean(window.location.hash);
+      const needsReplace =
+        !hasSyncedInitialRouteRef.current ||
+        Boolean(window.location.hash) ||
+        currentPath.toLowerCase() === '/reels';
       if (currentPath !== canonicalPath || Boolean(window.location.hash)) {
         if (needsReplace) {
           window.history.replaceState({ path: canonicalPath }, '', targetUrl);
@@ -2240,7 +2328,7 @@ export function App() {
 
     hasSyncedInitialRouteRef.current = true;
     fromPopStateRef.current = false;
-  }, [activeTab, exploreSubView, legalPage]);
+  }, [activeTab, adsSurface, exploreSubView, legalPage, publicRoute]);
 
   // Browser Back/Forward (popstate) + Legacy Hash Deep-Links (#/privacy, #/admin, #/c/, #/invite/)
   useEffect(() => {
@@ -2252,6 +2340,7 @@ export function App() {
         const found = threads.find((t) => t.kind !== 'direct' && t.inviteCode === code);
         if (found) {
           setLegalPage(null);
+          setPublicRoute(null);
           setActiveThreadId(found.id);
           setActiveTab('messages');
         }
@@ -2261,9 +2350,12 @@ export function App() {
       const parsed = parseAppLocation(window.location.pathname, h, window.location.search);
       if (parsed.legalPage) {
         setLegalPage(parsed.legalPage);
+        setPublicRoute(null);
         return;
       }
       setLegalPage(null);
+      setSoftAuthRequested(false);
+      setPublicRoute(parsed.publicRoute ?? null);
       if (parsed.channelHandle) {
         const slug = parsed.channelHandle.toLowerCase();
         const found = threads.find(
@@ -2275,6 +2367,9 @@ export function App() {
       }
       if (parsed.tab === 'explore') {
         setExploreSubView(parsed.exploreSubView);
+      }
+      if (parsed.tab === 'ads') {
+        setAdsSurface(parsed.adsSurface ?? 'landing');
       }
       setActiveTab(parsed.tab);
     };
@@ -2632,7 +2727,7 @@ export function App() {
         body: text,
       });
       if (res.error || !res.comment) {
-        showToast(res.error || 'تعذر حفظ تعليق الريلز');
+        showToast(res.error || 'تعذر حفظ تعليق مقطع كليبس');
         return;
       }
       const saved = res.comment;
@@ -2714,7 +2809,7 @@ export function App() {
           : r
       )
     );
-    showToast(prevReposted ? 'تم إلغاء إعادة النشر' : 'تمت إعادة نشر الريلز');
+    showToast(prevReposted ? 'تم إلغاء إعادة النشر' : 'تمت إعادة نشر مقطع كليبس');
   };
 
   const handleToggleReelSave = (reelId: string) => {
@@ -2724,7 +2819,7 @@ export function App() {
     setReels((prev) =>
       prev.map((r) => (r.id === reelId ? { ...r, savedByMe: !prevSaved } : r))
     );
-    showToast(prevSaved ? 'تمت إزالة الريلز من المحفوظات' : 'تم حفظ الريلز في مجموعتك');
+    showToast(prevSaved ? 'تمت إزالة المقطع من المحفوظات' : 'تم حفظ مقطع كليبس في مجموعتك');
   };
 
   const handleToggleFollowPerson = (personId: string) => {
@@ -2764,10 +2859,16 @@ export function App() {
   };
 
   const handleShareReel = (reelTitle: string) => {
+    const activeClip = reels[activeReelIndex];
+    const shareUrl =
+      activeClip && !activeClip.id.startsWith('reel-')
+        ? `${SITE_ORIGIN}/clip/${encodeURIComponent(activeClip.id)}`
+        : `${SITE_ORIGIN}/clips`;
+    void navigator.clipboard?.writeText(shareUrl);
     setReels((prev) =>
       prev.map((r, i) => (i === activeReelIndex ? { ...r, sharesCount: r.sharesCount + 1 } : r))
     );
-    showToast(`تم نسخ رابط مشاركة "${reelTitle}"`);
+    showToast(`تم نسخ رابط كليبس "${reelTitle}"`);
   };
 
   // Messages Handlers
@@ -3681,6 +3782,68 @@ export function App() {
     );
   }
 
+  if (activeTab === 'ads' && adsSurface === 'landing' && !isAdsManagerDedicatedHost()) {
+    return (
+      <>
+        <AdsLandingView
+          isAuthenticated={isAuthenticated}
+          onOpenAdsManager={() => {
+            setAdsSurface('manager');
+            setActiveTab('ads');
+          }}
+          onBackToSocial={() => navigateToTab('feed')}
+          onOpenLegalPage={openLegalPage}
+        />
+        {toast && <div className="toast-banner">{toast}</div>}
+      </>
+    );
+  }
+
+  const shouldRenderPublicDiscoveryView =
+    Boolean(publicRoute) &&
+    !(softAuthRequested && !isAuthenticated) &&
+    (publicRoute?.kind === 'about' ||
+      publicRoute?.kind === 'creators' ||
+      publicRoute?.kind === 'post' ||
+      publicRoute?.kind === 'clip' ||
+      publicRoute?.kind === 'page' ||
+      publicRoute?.kind === 'hashtag' ||
+      !isAuthenticated ||
+      (publicRoute?.kind === 'profile' &&
+        !identities.some(
+          (idn) => idn.handle.toLowerCase() === (publicRoute.identifier || '').toLowerCase()
+        )) ||
+      (publicRoute?.kind === 'channel' &&
+        !threads.some(
+          (t) =>
+            t.kind === 'channel' &&
+            t.handle?.toLowerCase() === (publicRoute.identifier || '').toLowerCase()
+        )));
+
+  if (shouldRenderPublicDiscoveryView && publicRoute) {
+    return (
+      <>
+        <PublicPermalinkView
+          route={publicRoute}
+          theme={theme}
+          isAuthenticated={isAuthenticated}
+          onRequireAuth={() => {
+            if (isAuthenticated) {
+              setPublicRoute(null);
+              navigateToTab(activeTab);
+            } else {
+              setSoftAuthRequested(true);
+            }
+          }}
+          onBackToApp={() => navigateToTab('feed')}
+          onNavigatePath={navigateToPublicPath}
+          onOpenLegalPage={openLegalPage}
+        />
+        {toast && <div className="toast-banner">{toast}</div>}
+      </>
+    );
+  }
+
   if (!isDemoMode && isAuthChecking) {
     return (
       <div className="eg-auth-loading-stage" role="status" aria-busy="true">
@@ -3700,6 +3863,7 @@ export function App() {
           isFirebaseEnabled={isFirebaseConfigured}
           isDemoMode={isDemoMode}
           onOpenLegalPage={openLegalPage}
+          onNavigatePath={navigateToPublicPath}
           onCheckHandleRemote={checkHandleAvailableRemote}
           onLoginCloud={handleLoginCloud}
           onLoginGoogle={handleLoginGoogle}
@@ -3710,7 +3874,13 @@ export function App() {
           onConfirmOtpCloud={verifyRecoveryOtpAndUpdatePassword}
           onLoginExisting={handleLoginExisting}
           onRegisterUser={handleRegisterUser}
-          onCancelPreview={isDemoMode ? () => setIsAuthenticated(true) : undefined}
+          onCancelPreview={
+            isDemoMode
+              ? () => setIsAuthenticated(true)
+              : publicRoute
+                ? () => setSoftAuthRequested(false)
+                : undefined
+          }
         />
         {toast && <div className="toast-banner">{toast}</div>}
       </>
@@ -3736,6 +3906,7 @@ export function App() {
       starsBalance={starsBalance}
       viewerUsd={viewerUsd}
       adLeads={adLeads}
+      existingPosts={posts}
       cloudUserId={cloudUserId}
       isCloudSession={isCloudSession}
       usdToEgpRate={platformSettings.usdToEgpRate}
@@ -3746,6 +3917,11 @@ export function App() {
       onLaunchCampaign={(payload) => handleLaunchCampaign(payload)}
       onOpenWallet={() => navigateToTab('wallet')}
       onBackToApp={() => navigateToTab('feed')}
+      onOpenLandingPage={
+        !isAdsManagerDedicatedHost()
+          ? () => navigateToTab('ads', undefined, 'landing')
+          : undefined
+      }
       onNotify={showToast}
       onUploadCreative={
         isCloudSession ? (file) => handleUploadMedia('ad-creatives', file) : undefined
@@ -3870,7 +4046,7 @@ export function App() {
               }}
             >
               <ReelsIcon size={22} active={activeTab === 'reels'} />
-              <span className="sidebar-label">الريلز</span>
+              <span className="sidebar-label">كليبس</span>
             </a>
 
             <a
@@ -3935,13 +4111,13 @@ export function App() {
             </button>
 
             <a
-              href={TAB_TO_PATH.ads}
+              href="/ads/manager"
               aria-current={activeTab === 'ads' ? 'page' : undefined}
               className={`sidebar-nav-item ${activeTab === 'ads' ? 'is-active' : ''}`}
               onClick={(e) => {
                 if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
                   e.preventDefault();
-                  navigateToTab('ads');
+                  navigateToTab('ads', undefined, 'manager');
                 }
               }}
             >
@@ -4722,7 +4898,7 @@ export function App() {
                 navigateToTab('reels');
               }
             }}
-            aria-label="الريلز"
+            aria-label="كليبس"
           >
             <ReelsIcon size={24} active={activeTab === 'reels'} />
           </a>

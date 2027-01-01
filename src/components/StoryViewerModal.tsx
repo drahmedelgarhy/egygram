@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MEDIA } from '../data/media';
+import {
+  buildAttributedDestinationUrl,
+  reportVerifiedAdEvent,
+  serveTargetedAds,
+} from '../services/adDeliveryService';
 import type { StoryItem } from '../types/social';
 import { EgygramLockup } from './BrandLogo';
 import {
@@ -44,11 +50,50 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
   const [replyDraft, setReplyDraft] = useState('');
   const [sendingReply, setSendingReply] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [sponsoredStory, setSponsoredStory] = useState<StoryItem | null>(null);
+  const trackedStoryAdTokensRef = useRef<Set<string>>(new Set());
 
-  const activeIndex = activeStory ? stories.findIndex((s) => s.id === activeStory.id) : -1;
-  const current = activeIndex >= 0 ? stories[activeIndex] : activeStory;
-  const prevStory = activeIndex > 0 ? stories[activeIndex - 1] : null;
-  const nextStory = activeIndex >= 0 && activeIndex < stories.length - 1 ? stories[activeIndex + 1] : null;
+  useEffect(() => {
+    if (!activeStory) return;
+    let cancelled = false;
+    void serveTargetedAds({ placement: 'stories', limit: 1 }).then((ads) => {
+      if (cancelled || !ads[0]) return;
+      const ad = ads[0];
+      const media = ad.mediaUrl || ad.mediaUrls[0] || MEDIA.postNile;
+      setSponsoredStory({
+        id: `story-ad-${ad.deliveryTokenId}`,
+        name: ad.identityName,
+        handle: ad.identityHandle,
+        avatar: ad.identityAvatar || MEDIA.postDesk,
+        seen: false,
+        media,
+        caption: ad.primaryText || ad.headline,
+        timeAgo: 'مُموّل',
+        sponsoredAd: {
+          deliveryTokenId: ad.deliveryTokenId,
+          deliveryTokenSecret: ad.deliveryTokenSecret,
+          campaignId: ad.campaignId,
+          ctaLabel: ad.ctaLabel,
+          destinationUrl: ad.destinationUrl,
+          brandDomain: ad.brandDomain,
+        },
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeStory]);
+
+  const effectiveStories = useMemo(() => {
+    if (!sponsoredStory) return stories;
+    if (stories.some((s) => s.id === sponsoredStory.id)) return stories;
+    return [...stories, sponsoredStory];
+  }, [stories, sponsoredStory]);
+
+  const activeIndex = activeStory ? effectiveStories.findIndex((s) => s.id === activeStory.id) : -1;
+  const current = activeIndex >= 0 ? effectiveStories[activeIndex] : activeStory;
+  const prevStory = activeIndex > 0 ? effectiveStories[activeIndex - 1] : null;
+  const nextStory = activeIndex >= 0 && activeIndex < effectiveStories.length - 1 ? effectiveStories[activeIndex + 1] : null;
 
   const goNext = useCallback(() => {
     if (nextStory) {
@@ -114,6 +159,22 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [current, onClose, goNext, goPrev]);
+
+  // Verified server impression after 1.5s dwell on a sponsored story
+  useEffect(() => {
+    const sp = current?.sponsoredAd;
+    if (!sp || paused || trackedStoryAdTokensRef.current.has(sp.deliveryTokenId)) return;
+    const t = window.setTimeout(() => {
+      if (trackedStoryAdTokensRef.current.has(sp.deliveryTokenId)) return;
+      trackedStoryAdTokensRef.current.add(sp.deliveryTokenId);
+      void reportVerifiedAdEvent({
+        deliveryTokenId: sp.deliveryTokenId,
+        deliveryTokenSecret: sp.deliveryTokenSecret,
+        eventType: 'impression',
+      });
+    }, 1500);
+    return () => window.clearTimeout(t);
+  }, [current, paused]);
 
   if (!current) return null;
 
@@ -214,7 +275,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
           <div className="story-scrim-top">
             {/* Multi-Segment Live Progress Bars */}
             <div className="story-segments-row">
-              {(stories.length > 0 ? stories : [current]).map((st, idx) => {
+              {(effectiveStories.length > 0 ? effectiveStories : [current]).map((st, idx) => {
                 const fill =
                   idx < activeIndex ? 100 : idx === activeIndex ? Math.min(100, Math.max(0, progress)) : 0;
                 return (
@@ -297,6 +358,32 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
           <div className="story-scrim-bottom">
             {current.caption ? (
               <div className="story-caption-box">{current.caption}</div>
+            ) : null}
+
+            {current.sponsoredAd ? (
+              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 10 }}>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  style={{ width: '100%', justifyContent: 'center', padding: '10px 18px', borderRadius: 999 }}
+                  onClick={() => {
+                    const sp = current.sponsoredAd;
+                    if (!sp) return;
+                    void reportVerifiedAdEvent({
+                      deliveryTokenId: sp.deliveryTokenId,
+                      deliveryTokenSecret: sp.deliveryTokenSecret,
+                      eventType: 'click',
+                    });
+                    const dest = buildAttributedDestinationUrl(sp.destinationUrl, sp.deliveryTokenId);
+                    if (dest) window.open(dest, '_blank', 'noopener,noreferrer');
+                  }}
+                >
+                  <span>{current.sponsoredAd.ctaLabel}</span>
+                  <span dir="ltr" style={{ fontSize: 11, opacity: 0.85, unicodeBidi: 'isolate' }}>
+                    ({current.sponsoredAd.brandDomain})
+                  </span>
+                </button>
+              </div>
             ) : null}
 
             <div className="story-footer-bar">

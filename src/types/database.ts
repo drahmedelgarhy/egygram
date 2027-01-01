@@ -14,58 +14,272 @@ export type Database = {
   }
   public: {
     Tables: {
+      ad_account_invitations: {
+        Row: {
+          ad_account_id: string
+          created_at: string
+          expires_at: string
+          id: string
+          invite_token: string
+          invited_by: string
+          invitee_identifier: string
+          role: string
+          status: string
+          target_user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          ad_account_id: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          invite_token?: string
+          invited_by: string
+          invitee_identifier: string
+          role: string
+          status?: string
+          target_user_id?: string | null
+        }
+        Update: {
+          ad_account_id?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          invite_token?: string
+          invited_by?: string
+          invitee_identifier?: string
+          role?: string
+          status?: string
+          target_user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ad_account_invitations_ad_account_id_fkey"
+            columns: ["ad_account_id"]
+            isOneToOne: false
+            referencedRelation: "ad_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_account_invitations_invited_by_fkey"
+            columns: ["invited_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_account_invitations_target_user_id_fkey"
+            columns: ["target_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ad_account_members: {
+        Row: {
+          ad_account_id: string
+          created_at: string
+          id: string
+          invited_by: string | null
+          role: string
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          ad_account_id: string
+          created_at?: string
+          id?: string
+          invited_by?: string | null
+          role: string
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          ad_account_id?: string
+          created_at?: string
+          id?: string
+          invited_by?: string | null
+          role?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ad_account_members_ad_account_id_fkey"
+            columns: ["ad_account_id"]
+            isOneToOne: false
+            referencedRelation: "ad_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_account_members_invited_by_fkey"
+            columns: ["invited_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_account_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ad_accounts: {
         Row: {
           account_code: string
           ad_balance_cents: number
           billing_threshold_cents: number
+          business_address: string
           business_name: string
+          country_code: string
           created_at: string
           currency: string
+          escrow_reserved_cents: number
           id: string
+          industry: string
+          onboarding_completed: boolean
           opportunity_score: number
           owner_user_id: string
+          restriction_reason: string
           spend_cap_cents: number
           status: string
+          tax_id: string
+          terms_accepted_at: string | null
           timezone: string
           updated_at: string
+          website_url: string
         }
         ComputedFields: never
         Insert: {
           account_code: string
           ad_balance_cents?: number
           billing_threshold_cents?: number
+          business_address?: string
           business_name?: string
+          country_code?: string
           created_at?: string
           currency?: string
+          escrow_reserved_cents?: number
           id?: string
+          industry?: string
+          onboarding_completed?: boolean
           opportunity_score?: number
           owner_user_id: string
+          restriction_reason?: string
           spend_cap_cents?: number
           status?: string
+          tax_id?: string
+          terms_accepted_at?: string | null
           timezone?: string
           updated_at?: string
+          website_url?: string
         }
         Update: {
           account_code?: string
           ad_balance_cents?: number
           billing_threshold_cents?: number
+          business_address?: string
           business_name?: string
+          country_code?: string
           created_at?: string
           currency?: string
+          escrow_reserved_cents?: number
           id?: string
+          industry?: string
+          onboarding_completed?: boolean
           opportunity_score?: number
           owner_user_id?: string
+          restriction_reason?: string
           spend_cap_cents?: number
           status?: string
+          tax_id?: string
+          terms_accepted_at?: string | null
           timezone?: string
           updated_at?: string
+          website_url?: string
         }
         Relationships: [
           {
             foreignKeyName: "ad_accounts_owner_user_id_fkey"
             columns: ["owner_user_id"]
-            isOneToOne: true
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ad_appeals: {
+        Row: {
+          ad_account_id: string
+          appeal_reason: string
+          campaign_id: string
+          created_at: string
+          id: string
+          resolved_at: string | null
+          reviewer_id: string | null
+          reviewer_note: string
+          status: string
+          submitted_by: string
+        }
+        ComputedFields: never
+        Insert: {
+          ad_account_id: string
+          appeal_reason: string
+          campaign_id: string
+          created_at?: string
+          id?: string
+          resolved_at?: string | null
+          reviewer_id?: string | null
+          reviewer_note?: string
+          status?: string
+          submitted_by: string
+        }
+        Update: {
+          ad_account_id?: string
+          appeal_reason?: string
+          campaign_id?: string
+          created_at?: string
+          id?: string
+          resolved_at?: string | null
+          reviewer_id?: string | null
+          reviewer_note?: string
+          status?: string
+          submitted_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ad_appeals_ad_account_id_fkey"
+            columns: ["ad_account_id"]
+            isOneToOne: false
+            referencedRelation: "ad_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_appeals_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "ad_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_appeals_reviewer_id_fkey"
+            columns: ["reviewer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_appeals_submitted_by_fkey"
+            columns: ["submitted_by"]
+            isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
@@ -80,7 +294,9 @@ export type Database = {
           cities: string[]
           countries: string[]
           created_at: string
+          device_types: string[]
           estimated_size: number
+          excluded_countries: string[]
           gender: string
           id: string
           interests: string[]
@@ -97,7 +313,9 @@ export type Database = {
           cities?: string[]
           countries?: string[]
           created_at?: string
+          device_types?: string[]
           estimated_size?: number
+          excluded_countries?: string[]
           gender?: string
           id?: string
           interests?: string[]
@@ -113,7 +331,9 @@ export type Database = {
           cities?: string[]
           countries?: string[]
           created_at?: string
+          device_types?: string[]
           estimated_size?: number
+          excluded_countries?: string[]
           gender?: string
           id?: string
           interests?: string[]
@@ -138,6 +358,58 @@ export type Database = {
           },
         ]
       }
+      ad_audit_logs: {
+        Row: {
+          action: string
+          actor_role: string
+          actor_user_id: string | null
+          ad_account_id: string | null
+          created_at: string
+          entity_id: string
+          entity_type: string
+          id: string
+          metadata: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_role?: string
+          actor_user_id?: string | null
+          ad_account_id?: string | null
+          created_at?: string
+          entity_id: string
+          entity_type: string
+          id?: string
+          metadata?: NonNullable<Json>
+        }
+        Update: {
+          action?: string
+          actor_role?: string
+          actor_user_id?: string | null
+          ad_account_id?: string | null
+          created_at?: string
+          entity_id?: string
+          entity_type?: string
+          id?: string
+          metadata?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ad_audit_logs_actor_user_id_fkey"
+            columns: ["actor_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_audit_logs_ad_account_id_fkey"
+            columns: ["ad_account_id"]
+            isOneToOne: false
+            referencedRelation: "ad_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ad_campaigns: {
         Row: {
           ab_test_enabled: boolean
@@ -151,6 +423,7 @@ export type Database = {
           advertiser_user_id: string
           age_range: string
           app_store_url: string
+          archived_at: string | null
           attribution_setting: string
           audience_interest: string
           audience_location: string
@@ -163,13 +436,17 @@ export type Database = {
           campaign_goal: string
           clicks_count: number
           conversions_count: number
+          conversions_value_cents: number
           cpm_cents: number
           created_at: string
           creator_share_pct: number
           cta_label: string
+          daily_cap_cents: number | null
           delivery_note: string
           destination_url: string
           device_target: string
+          end_at: string | null
+          escrow_reserved_cents: number
           gender_target: string
           human_views_count: number
           id: string
@@ -177,13 +454,20 @@ export type Database = {
           lead_form_fields: string[]
           lead_form_title: string
           leads_count: number
+          moderation_notes: string
           objective: string
           placement: string
           placements: string[]
           platform_share_pct: number
+          policy_flags: string[]
           post_id: string | null
           reach_count: number
+          rejection_reason: string
+          reviewed_at: string | null
+          reviewed_by: string | null
           spent_cents: number
+          spent_micro_usd: number
+          start_at: string
           status: string
           target_countries: string[]
           title: string
@@ -204,6 +488,7 @@ export type Database = {
           advertiser_user_id: string
           age_range?: string
           app_store_url?: string
+          archived_at?: string | null
           attribution_setting?: string
           audience_interest?: string
           audience_location?: string
@@ -216,13 +501,17 @@ export type Database = {
           campaign_goal?: string
           clicks_count?: number
           conversions_count?: number
+          conversions_value_cents?: number
           cpm_cents?: number
           created_at?: string
           creator_share_pct?: number
           cta_label?: string
+          daily_cap_cents?: number | null
           delivery_note?: string
           destination_url?: string
           device_target?: string
+          end_at?: string | null
+          escrow_reserved_cents?: number
           gender_target?: string
           human_views_count?: number
           id?: string
@@ -230,13 +519,20 @@ export type Database = {
           lead_form_fields?: string[]
           lead_form_title?: string
           leads_count?: number
+          moderation_notes?: string
           objective?: string
           placement?: string
           placements?: string[]
           platform_share_pct?: number
+          policy_flags?: string[]
           post_id?: string | null
           reach_count?: number
+          rejection_reason?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           spent_cents?: number
+          spent_micro_usd?: number
+          start_at?: string
           status?: string
           target_countries?: string[]
           title: string
@@ -256,6 +552,7 @@ export type Database = {
           advertiser_user_id?: string
           age_range?: string
           app_store_url?: string
+          archived_at?: string | null
           attribution_setting?: string
           audience_interest?: string
           audience_location?: string
@@ -268,13 +565,17 @@ export type Database = {
           campaign_goal?: string
           clicks_count?: number
           conversions_count?: number
+          conversions_value_cents?: number
           cpm_cents?: number
           created_at?: string
           creator_share_pct?: number
           cta_label?: string
+          daily_cap_cents?: number | null
           delivery_note?: string
           destination_url?: string
           device_target?: string
+          end_at?: string | null
+          escrow_reserved_cents?: number
           gender_target?: string
           human_views_count?: number
           id?: string
@@ -282,13 +583,20 @@ export type Database = {
           lead_form_fields?: string[]
           lead_form_title?: string
           leads_count?: number
+          moderation_notes?: string
           objective?: string
           placement?: string
           placements?: string[]
           platform_share_pct?: number
+          policy_flags?: string[]
           post_id?: string | null
           reach_count?: number
+          rejection_reason?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           spent_cents?: number
+          spent_micro_usd?: number
+          start_at?: string
           status?: string
           target_countries?: string[]
           title?: string
@@ -318,6 +626,105 @@ export type Database = {
             referencedRelation: "posts"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "ad_campaigns_reviewed_by_fkey"
+            columns: ["reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ad_click_log: {
+        Row: {
+          ad_account_id: string
+          ad_set_id: string
+          campaign_id: string
+          click_window_key: string
+          cost_micro_usd: number
+          country_code: string
+          created_at: string
+          creative_id: string
+          device_type: string
+          id: string
+          placement: string
+          token_id: string
+          viewer_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          ad_account_id: string
+          ad_set_id: string
+          campaign_id: string
+          click_window_key: string
+          cost_micro_usd?: number
+          country_code?: string
+          created_at?: string
+          creative_id: string
+          device_type?: string
+          id?: string
+          placement: string
+          token_id: string
+          viewer_id?: string | null
+        }
+        Update: {
+          ad_account_id?: string
+          ad_set_id?: string
+          campaign_id?: string
+          click_window_key?: string
+          cost_micro_usd?: number
+          country_code?: string
+          created_at?: string
+          creative_id?: string
+          device_type?: string
+          id?: string
+          placement?: string
+          token_id?: string
+          viewer_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ad_click_log_ad_account_id_fkey"
+            columns: ["ad_account_id"]
+            isOneToOne: false
+            referencedRelation: "ad_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_click_log_ad_set_id_fkey"
+            columns: ["ad_set_id"]
+            isOneToOne: false
+            referencedRelation: "ad_sets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_click_log_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "ad_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_click_log_creative_id_fkey"
+            columns: ["creative_id"]
+            isOneToOne: false
+            referencedRelation: "ad_creatives"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_click_log_token_id_fkey"
+            columns: ["token_id"]
+            isOneToOne: true
+            referencedRelation: "ad_delivery_tokens"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_click_log_viewer_id_fkey"
+            columns: ["viewer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
         ]
       }
       ad_creatives: {
@@ -325,12 +732,16 @@ export type Database = {
           ad_account_id: string | null
           ad_set_id: string
           campaign_id: string
+          carousel_cards: NonNullable<Json>
           clicks_count: number
+          conversions_count: number
+          conversions_value_cents: number
           created_at: string
           cta_label: string
           delivery_note: string
           description: string
           destination_url: string
+          existing_post_id: string | null
           format: string
           headline: string
           id: string
@@ -340,12 +751,16 @@ export type Database = {
           impressions_count: number
           lead_form_title: string
           media_url: string
+          media_urls: string[]
           name: string
           owner_user_id: string
           pixel_id: string | null
+          policy_flags: string[]
           primary_text: string
+          reach_count: number
           results_count: number
           spent_cents: number
+          spent_micro_usd: number
           status: string
           updated_at: string
         }
@@ -354,12 +769,16 @@ export type Database = {
           ad_account_id?: string | null
           ad_set_id: string
           campaign_id: string
+          carousel_cards?: NonNullable<Json>
           clicks_count?: number
+          conversions_count?: number
+          conversions_value_cents?: number
           created_at?: string
           cta_label?: string
           delivery_note?: string
           description?: string
           destination_url?: string
+          existing_post_id?: string | null
           format?: string
           headline?: string
           id?: string
@@ -369,12 +788,16 @@ export type Database = {
           impressions_count?: number
           lead_form_title?: string
           media_url?: string
+          media_urls?: string[]
           name: string
           owner_user_id: string
           pixel_id?: string | null
+          policy_flags?: string[]
           primary_text?: string
+          reach_count?: number
           results_count?: number
           spent_cents?: number
+          spent_micro_usd?: number
           status?: string
           updated_at?: string
         }
@@ -382,12 +805,16 @@ export type Database = {
           ad_account_id?: string | null
           ad_set_id?: string
           campaign_id?: string
+          carousel_cards?: NonNullable<Json>
           clicks_count?: number
+          conversions_count?: number
+          conversions_value_cents?: number
           created_at?: string
           cta_label?: string
           delivery_note?: string
           description?: string
           destination_url?: string
+          existing_post_id?: string | null
           format?: string
           headline?: string
           id?: string
@@ -397,12 +824,16 @@ export type Database = {
           impressions_count?: number
           lead_form_title?: string
           media_url?: string
+          media_urls?: string[]
           name?: string
           owner_user_id?: string
           pixel_id?: string | null
+          policy_flags?: string[]
           primary_text?: string
+          reach_count?: number
           results_count?: number
           spent_cents?: number
+          spent_micro_usd?: number
           status?: string
           updated_at?: string
         }
@@ -429,6 +860,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "ad_creatives_existing_post_id_fkey"
+            columns: ["existing_post_id"]
+            isOneToOne: false
+            referencedRelation: "posts"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "ad_creatives_owner_user_id_fkey"
             columns: ["owner_user_id"]
             isOneToOne: false
@@ -444,6 +882,306 @@ export type Database = {
           },
         ]
       }
+      ad_daily_metrics: {
+        Row: {
+          ad_account_id: string
+          ad_set_id: string
+          age_bucket: string
+          campaign_id: string
+          clicks: number
+          conversion_value_cents: number
+          conversions: number
+          country_code: string
+          creative_id: string
+          device_type: string
+          gender: string
+          id: string
+          impressions: number
+          invalid_blocked: number
+          leads: number
+          metric_date: string
+          placement: string
+          reach: number
+          spent_micro_usd: number
+        }
+        ComputedFields: never
+        Insert: {
+          ad_account_id: string
+          ad_set_id: string
+          age_bucket?: string
+          campaign_id: string
+          clicks?: number
+          conversion_value_cents?: number
+          conversions?: number
+          country_code?: string
+          creative_id: string
+          device_type?: string
+          gender?: string
+          id?: string
+          impressions?: number
+          invalid_blocked?: number
+          leads?: number
+          metric_date?: string
+          placement?: string
+          reach?: number
+          spent_micro_usd?: number
+        }
+        Update: {
+          ad_account_id?: string
+          ad_set_id?: string
+          age_bucket?: string
+          campaign_id?: string
+          clicks?: number
+          conversion_value_cents?: number
+          conversions?: number
+          country_code?: string
+          creative_id?: string
+          device_type?: string
+          gender?: string
+          id?: string
+          impressions?: number
+          invalid_blocked?: number
+          leads?: number
+          metric_date?: string
+          placement?: string
+          reach?: number
+          spent_micro_usd?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ad_daily_metrics_ad_account_id_fkey"
+            columns: ["ad_account_id"]
+            isOneToOne: false
+            referencedRelation: "ad_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_daily_metrics_ad_set_id_fkey"
+            columns: ["ad_set_id"]
+            isOneToOne: false
+            referencedRelation: "ad_sets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_daily_metrics_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "ad_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_daily_metrics_creative_id_fkey"
+            columns: ["creative_id"]
+            isOneToOne: false
+            referencedRelation: "ad_creatives"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ad_delivery_tokens: {
+        Row: {
+          ad_account_id: string
+          ad_set_id: string
+          age_bucket: string
+          campaign_id: string
+          clearing_cpm_micro_usd: number
+          click_at: string | null
+          click_cost_micro_usd: number
+          country_code: string
+          creative_id: string
+          device_type: string
+          expires_at: string
+          gender: string
+          id: string
+          impression_at: string | null
+          impression_cost_micro_usd: number
+          invalid_traffic_reason: string
+          ip_hash: string
+          issued_at: string
+          placement: string
+          token_secret: string
+          ua_hash: string
+          viewer_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          ad_account_id: string
+          ad_set_id: string
+          age_bucket?: string
+          campaign_id: string
+          clearing_cpm_micro_usd?: number
+          click_at?: string | null
+          click_cost_micro_usd?: number
+          country_code?: string
+          creative_id: string
+          device_type?: string
+          expires_at?: string
+          gender?: string
+          id?: string
+          impression_at?: string | null
+          impression_cost_micro_usd?: number
+          invalid_traffic_reason?: string
+          ip_hash?: string
+          issued_at?: string
+          placement: string
+          token_secret?: string
+          ua_hash?: string
+          viewer_id?: string | null
+        }
+        Update: {
+          ad_account_id?: string
+          ad_set_id?: string
+          age_bucket?: string
+          campaign_id?: string
+          clearing_cpm_micro_usd?: number
+          click_at?: string | null
+          click_cost_micro_usd?: number
+          country_code?: string
+          creative_id?: string
+          device_type?: string
+          expires_at?: string
+          gender?: string
+          id?: string
+          impression_at?: string | null
+          impression_cost_micro_usd?: number
+          invalid_traffic_reason?: string
+          ip_hash?: string
+          issued_at?: string
+          placement?: string
+          token_secret?: string
+          ua_hash?: string
+          viewer_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ad_delivery_tokens_ad_account_id_fkey"
+            columns: ["ad_account_id"]
+            isOneToOne: false
+            referencedRelation: "ad_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_delivery_tokens_ad_set_id_fkey"
+            columns: ["ad_set_id"]
+            isOneToOne: false
+            referencedRelation: "ad_sets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_delivery_tokens_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "ad_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_delivery_tokens_creative_id_fkey"
+            columns: ["creative_id"]
+            isOneToOne: false
+            referencedRelation: "ad_creatives"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_delivery_tokens_viewer_id_fkey"
+            columns: ["viewer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ad_impression_log: {
+        Row: {
+          ad_account_id: string
+          ad_set_id: string
+          campaign_id: string
+          cost_micro_usd: number
+          country_code: string
+          created_at: string
+          creative_id: string
+          device_type: string
+          dwell_ms: number
+          id: string
+          placement: string
+          token_id: string
+          viewer_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          ad_account_id: string
+          ad_set_id: string
+          campaign_id: string
+          cost_micro_usd: number
+          country_code?: string
+          created_at?: string
+          creative_id: string
+          device_type?: string
+          dwell_ms?: number
+          id?: string
+          placement: string
+          token_id: string
+          viewer_id?: string | null
+        }
+        Update: {
+          ad_account_id?: string
+          ad_set_id?: string
+          campaign_id?: string
+          cost_micro_usd?: number
+          country_code?: string
+          created_at?: string
+          creative_id?: string
+          device_type?: string
+          dwell_ms?: number
+          id?: string
+          placement?: string
+          token_id?: string
+          viewer_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ad_impression_log_ad_account_id_fkey"
+            columns: ["ad_account_id"]
+            isOneToOne: false
+            referencedRelation: "ad_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_impression_log_ad_set_id_fkey"
+            columns: ["ad_set_id"]
+            isOneToOne: false
+            referencedRelation: "ad_sets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_impression_log_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "ad_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_impression_log_creative_id_fkey"
+            columns: ["creative_id"]
+            isOneToOne: false
+            referencedRelation: "ad_creatives"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_impression_log_token_id_fkey"
+            columns: ["token_id"]
+            isOneToOne: true
+            referencedRelation: "ad_delivery_tokens"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_impression_log_viewer_id_fkey"
+            columns: ["viewer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ad_invoices: {
         Row: {
           ad_account_id: string
@@ -455,8 +1193,12 @@ export type Database = {
           id: string
           invoice_number: string
           owner_user_id: string
+          payment_intent_id: string | null
           payment_method_label: string
           status: string
+          subtotal_cents: number
+          tax_id: string
+          vat_cents: number
         }
         ComputedFields: never
         Insert: {
@@ -469,8 +1211,12 @@ export type Database = {
           id?: string
           invoice_number: string
           owner_user_id: string
+          payment_intent_id?: string | null
           payment_method_label?: string
           status?: string
+          subtotal_cents?: number
+          tax_id?: string
+          vat_cents?: number
         }
         Update: {
           ad_account_id?: string
@@ -482,8 +1228,12 @@ export type Database = {
           id?: string
           invoice_number?: string
           owner_user_id?: string
+          payment_intent_id?: string | null
           payment_method_label?: string
           status?: string
+          subtotal_cents?: number
+          tax_id?: string
+          vat_cents?: number
         }
         Relationships: [
           {
@@ -498,6 +1248,13 @@ export type Database = {
             columns: ["owner_user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_invoices_payment_intent_id_fkey"
+            columns: ["payment_intent_id"]
+            isOneToOne: false
+            referencedRelation: "ad_payment_intents"
             referencedColumns: ["id"]
           },
         ]
@@ -554,6 +1311,147 @@ export type Database = {
           },
         ]
       }
+      ad_moderation_decisions: {
+        Row: {
+          ad_account_id: string | null
+          campaign_id: string
+          created_at: string
+          decision: string
+          id: string
+          is_automated: boolean
+          note: string
+          policy_flags: string[]
+          reason_code: string
+          reviewer_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          ad_account_id?: string | null
+          campaign_id: string
+          created_at?: string
+          decision: string
+          id?: string
+          is_automated?: boolean
+          note?: string
+          policy_flags?: string[]
+          reason_code?: string
+          reviewer_id?: string | null
+        }
+        Update: {
+          ad_account_id?: string | null
+          campaign_id?: string
+          created_at?: string
+          decision?: string
+          id?: string
+          is_automated?: boolean
+          note?: string
+          policy_flags?: string[]
+          reason_code?: string
+          reviewer_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ad_moderation_decisions_ad_account_id_fkey"
+            columns: ["ad_account_id"]
+            isOneToOne: false
+            referencedRelation: "ad_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_moderation_decisions_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "ad_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_moderation_decisions_reviewer_id_fkey"
+            columns: ["reviewer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ad_payment_intents: {
+        Row: {
+          ad_account_id: string
+          amount_cents: number
+          checkout_url: string | null
+          created_at: string
+          currency: string
+          failure_reason: string
+          fawry_reference_code: string | null
+          id: string
+          idempotency_key: string
+          metadata: NonNullable<Json>
+          owner_user_id: string
+          provider: string
+          provider_intent_id: string | null
+          save_card: boolean
+          status: string
+          updated_at: string
+          usd_equivalent_cents: number
+          webhook_verified_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          ad_account_id: string
+          amount_cents: number
+          checkout_url?: string | null
+          created_at?: string
+          currency?: string
+          failure_reason?: string
+          fawry_reference_code?: string | null
+          id?: string
+          idempotency_key: string
+          metadata?: NonNullable<Json>
+          owner_user_id: string
+          provider: string
+          provider_intent_id?: string | null
+          save_card?: boolean
+          status?: string
+          updated_at?: string
+          usd_equivalent_cents: number
+          webhook_verified_at?: string | null
+        }
+        Update: {
+          ad_account_id?: string
+          amount_cents?: number
+          checkout_url?: string | null
+          created_at?: string
+          currency?: string
+          failure_reason?: string
+          fawry_reference_code?: string | null
+          id?: string
+          idempotency_key?: string
+          metadata?: NonNullable<Json>
+          owner_user_id?: string
+          provider?: string
+          provider_intent_id?: string | null
+          save_card?: boolean
+          status?: string
+          updated_at?: string
+          usd_equivalent_cents?: number
+          webhook_verified_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ad_payment_intents_ad_account_id_fkey"
+            columns: ["ad_account_id"]
+            isOneToOne: false
+            referencedRelation: "ad_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_payment_intents_owner_user_id_fkey"
+            columns: ["owner_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ad_payment_methods: {
         Row: {
           ad_account_id: string
@@ -568,6 +1466,7 @@ export type Database = {
           last4: string
           method_type: string
           owner_user_id: string
+          provider_token_ref: string
           status: string
         }
         ComputedFields: never
@@ -584,6 +1483,7 @@ export type Database = {
           last4?: string
           method_type: string
           owner_user_id: string
+          provider_token_ref?: string
           status?: string
         }
         Update: {
@@ -599,6 +1499,7 @@ export type Database = {
           last4?: string
           method_type?: string
           owner_user_id?: string
+          provider_token_ref?: string
           status?: string
         }
         Relationships: [
@@ -618,9 +1519,126 @@ export type Database = {
           },
         ]
       }
+      ad_pixel_events: {
+        Row: {
+          ad_account_id: string
+          attributed_ad_set_id: string | null
+          attributed_campaign_id: string | null
+          attributed_creative_id: string | null
+          consent_granted: boolean
+          created_at: string
+          currency: string
+          domain: string
+          egclid: string | null
+          event_id: string
+          event_name: string
+          id: string
+          ip_hash: string
+          is_valid: boolean
+          metadata: NonNullable<Json>
+          page_url: string
+          pixel_id: string
+          source: string
+          ua_hash: string
+          validation_error: string
+          value_cents: number
+        }
+        ComputedFields: never
+        Insert: {
+          ad_account_id: string
+          attributed_ad_set_id?: string | null
+          attributed_campaign_id?: string | null
+          attributed_creative_id?: string | null
+          consent_granted?: boolean
+          created_at?: string
+          currency?: string
+          domain?: string
+          egclid?: string | null
+          event_id: string
+          event_name: string
+          id?: string
+          ip_hash?: string
+          is_valid?: boolean
+          metadata?: NonNullable<Json>
+          page_url?: string
+          pixel_id: string
+          source?: string
+          ua_hash?: string
+          validation_error?: string
+          value_cents?: number
+        }
+        Update: {
+          ad_account_id?: string
+          attributed_ad_set_id?: string | null
+          attributed_campaign_id?: string | null
+          attributed_creative_id?: string | null
+          consent_granted?: boolean
+          created_at?: string
+          currency?: string
+          domain?: string
+          egclid?: string | null
+          event_id?: string
+          event_name?: string
+          id?: string
+          ip_hash?: string
+          is_valid?: boolean
+          metadata?: NonNullable<Json>
+          page_url?: string
+          pixel_id?: string
+          source?: string
+          ua_hash?: string
+          validation_error?: string
+          value_cents?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ad_pixel_events_ad_account_id_fkey"
+            columns: ["ad_account_id"]
+            isOneToOne: false
+            referencedRelation: "ad_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_pixel_events_attributed_ad_set_id_fkey"
+            columns: ["attributed_ad_set_id"]
+            isOneToOne: false
+            referencedRelation: "ad_sets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_pixel_events_attributed_campaign_id_fkey"
+            columns: ["attributed_campaign_id"]
+            isOneToOne: false
+            referencedRelation: "ad_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_pixel_events_attributed_creative_id_fkey"
+            columns: ["attributed_creative_id"]
+            isOneToOne: false
+            referencedRelation: "ad_creatives"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_pixel_events_egclid_fkey"
+            columns: ["egclid"]
+            isOneToOne: false
+            referencedRelation: "ad_delivery_tokens"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_pixel_events_pixel_id_fkey"
+            columns: ["pixel_id"]
+            isOneToOne: false
+            referencedRelation: "ad_pixels"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ad_pixels: {
         Row: {
           ad_account_id: string
+          capi_token_hash: string
           created_at: string
           domain: string
           events_count: number
@@ -629,11 +1647,13 @@ export type Database = {
           name: string
           owner_user_id: string
           pixel_code: string
+          require_consent: boolean
           status: string
         }
         ComputedFields: never
         Insert: {
           ad_account_id: string
+          capi_token_hash?: string
           created_at?: string
           domain?: string
           events_count?: number
@@ -642,10 +1662,12 @@ export type Database = {
           name: string
           owner_user_id: string
           pixel_code: string
+          require_consent?: boolean
           status?: string
         }
         Update: {
           ad_account_id?: string
+          capi_token_hash?: string
           created_at?: string
           domain?: string
           events_count?: number
@@ -654,6 +1676,7 @@ export type Database = {
           name?: string
           owner_user_id?: string
           pixel_code?: string
+          require_consent?: boolean
           status?: string
         }
         Relationships: [
@@ -673,9 +1696,58 @@ export type Database = {
           },
         ]
       }
+      ad_reach_dedup: {
+        Row: {
+          ad_set_id: string
+          campaign_id: string
+          creative_id: string
+          first_seen_date: string
+          viewer_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          ad_set_id: string
+          campaign_id: string
+          creative_id: string
+          first_seen_date?: string
+          viewer_key: string
+        }
+        Update: {
+          ad_set_id?: string
+          campaign_id?: string
+          creative_id?: string
+          first_seen_date?: string
+          viewer_key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ad_reach_dedup_ad_set_id_fkey"
+            columns: ["ad_set_id"]
+            isOneToOne: false
+            referencedRelation: "ad_sets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_reach_dedup_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "ad_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_reach_dedup_creative_id_fkey"
+            columns: ["creative_id"]
+            isOneToOne: false
+            referencedRelation: "ad_creatives"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ad_sets: {
         Row: {
           ad_account_id: string | null
+          age_max: number
+          age_min: number
           age_range: string
           attribution_setting: string
           audience_id: string | null
@@ -683,14 +1755,24 @@ export type Database = {
           budget_cents: number
           budget_type: string
           campaign_id: string
+          cities: string[]
+          clicks_count: number
+          conversions_count: number
+          conversions_value_cents: number
           countries: string[]
           created_at: string
           delivery_note: string
+          device_types: string[]
+          excluded_audience_ids: string[]
+          excluded_countries: string[]
+          frequency_cap_count: number
+          frequency_cap_window_hours: number
           gender: string
           id: string
           impressions_count: number
           interests: string
           name: string
+          optimization_goal: string
           owner_user_id: string
           placements: string[]
           reach_count: number
@@ -698,12 +1780,15 @@ export type Database = {
           schedule_end: string | null
           schedule_start: string
           spent_cents: number
+          spent_micro_usd: number
           status: string
           updated_at: string
         }
         ComputedFields: never
         Insert: {
           ad_account_id?: string | null
+          age_max?: number
+          age_min?: number
           age_range?: string
           attribution_setting?: string
           audience_id?: string | null
@@ -711,14 +1796,24 @@ export type Database = {
           budget_cents?: number
           budget_type?: string
           campaign_id: string
+          cities?: string[]
+          clicks_count?: number
+          conversions_count?: number
+          conversions_value_cents?: number
           countries?: string[]
           created_at?: string
           delivery_note?: string
+          device_types?: string[]
+          excluded_audience_ids?: string[]
+          excluded_countries?: string[]
+          frequency_cap_count?: number
+          frequency_cap_window_hours?: number
           gender?: string
           id?: string
           impressions_count?: number
           interests?: string
           name: string
+          optimization_goal?: string
           owner_user_id: string
           placements?: string[]
           reach_count?: number
@@ -726,11 +1821,14 @@ export type Database = {
           schedule_end?: string | null
           schedule_start?: string
           spent_cents?: number
+          spent_micro_usd?: number
           status?: string
           updated_at?: string
         }
         Update: {
           ad_account_id?: string | null
+          age_max?: number
+          age_min?: number
           age_range?: string
           attribution_setting?: string
           audience_id?: string | null
@@ -738,14 +1836,24 @@ export type Database = {
           budget_cents?: number
           budget_type?: string
           campaign_id?: string
+          cities?: string[]
+          clicks_count?: number
+          conversions_count?: number
+          conversions_value_cents?: number
           countries?: string[]
           created_at?: string
           delivery_note?: string
+          device_types?: string[]
+          excluded_audience_ids?: string[]
+          excluded_countries?: string[]
+          frequency_cap_count?: number
+          frequency_cap_window_hours?: number
           gender?: string
           id?: string
           impressions_count?: number
           interests?: string
           name?: string
+          optimization_goal?: string
           owner_user_id?: string
           placements?: string[]
           reach_count?: number
@@ -753,6 +1861,7 @@ export type Database = {
           schedule_end?: string | null
           schedule_start?: string
           spent_cents?: number
+          spent_micro_usd?: number
           status?: string
           updated_at?: string
         }
@@ -833,6 +1942,83 @@ export type Database = {
           {
             foreignKeyName: "ad_verified_views_viewer_id_fkey"
             columns: ["viewer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ad_wallet_transactions: {
+        Row: {
+          actor_user_id: string | null
+          ad_account_id: string
+          amount_cents: number
+          amount_micro_usd: number
+          balance_after_cents: number
+          created_at: string
+          currency: string
+          description: string
+          escrow_after_cents: number
+          id: string
+          idempotency_key: string
+          owner_user_id: string
+          reference_id: string
+          reference_type: string
+          tx_type: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_user_id?: string | null
+          ad_account_id: string
+          amount_cents: number
+          amount_micro_usd?: number
+          balance_after_cents: number
+          created_at?: string
+          currency?: string
+          description?: string
+          escrow_after_cents: number
+          id?: string
+          idempotency_key: string
+          owner_user_id: string
+          reference_id: string
+          reference_type: string
+          tx_type: string
+        }
+        Update: {
+          actor_user_id?: string | null
+          ad_account_id?: string
+          amount_cents?: number
+          amount_micro_usd?: number
+          balance_after_cents?: number
+          created_at?: string
+          currency?: string
+          description?: string
+          escrow_after_cents?: number
+          id?: string
+          idempotency_key?: string
+          owner_user_id?: string
+          reference_id?: string
+          reference_type?: string
+          tx_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ad_wallet_transactions_actor_user_id_fkey"
+            columns: ["actor_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_wallet_transactions_ad_account_id_fkey"
+            columns: ["ad_account_id"]
+            isOneToOne: false
+            referencedRelation: "ad_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_wallet_transactions_owner_user_id_fkey"
+            columns: ["owner_user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -1189,6 +2375,7 @@ export type Database = {
           bucket: string
           created_at: string
           delta_amount: number
+          delta_micro_usd: number
           description: string
           id: string
           idempotency_key: string
@@ -1201,6 +2388,7 @@ export type Database = {
           bucket: string
           created_at?: string
           delta_amount: number
+          delta_micro_usd?: number
           description: string
           id?: string
           idempotency_key: string
@@ -1212,6 +2400,7 @@ export type Database = {
           bucket?: string
           created_at?: string
           delta_amount?: number
+          delta_micro_usd?: number
           description?: string
           id?: string
           idempotency_key?: string
@@ -2280,13 +3469,17 @@ export type Database = {
       }
       profiles: {
         Row: {
+          ad_interests: string[]
           ad_rewards_enabled: boolean
           auto_subtitles: boolean
           avatar_url: string | null
           badges: string[]
           bio: string
+          birth_year: number | null
           category: string
+          city: string
           comments_control: string
+          country_code: string
           cover_url: string
           created_at: string
           deleted_at: string | null
@@ -2294,6 +3487,7 @@ export type Database = {
           followers_count: number
           following_count: number
           full_name: string
+          gender: string | null
           handle: string
           headline: string
           hidden_words: string[]
@@ -2305,6 +3499,8 @@ export type Database = {
           location: string
           mentions_control: string
           online_status_visible: boolean
+          personalized_ads_consent: boolean
+          personalized_ads_consented_at: string | null
           pinned_gift_id: string
           pinned_post_ids: string[]
           platform_role: string
@@ -2319,13 +3515,17 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          ad_interests?: string[]
           ad_rewards_enabled?: boolean
           auto_subtitles?: boolean
           avatar_url?: string | null
           badges?: string[]
           bio?: string
+          birth_year?: number | null
           category?: string
+          city?: string
           comments_control?: string
+          country_code?: string
           cover_url?: string
           created_at?: string
           deleted_at?: string | null
@@ -2333,6 +3533,7 @@ export type Database = {
           followers_count?: number
           following_count?: number
           full_name: string
+          gender?: string | null
           handle: string
           headline?: string
           hidden_words?: string[]
@@ -2344,6 +3545,8 @@ export type Database = {
           location?: string
           mentions_control?: string
           online_status_visible?: boolean
+          personalized_ads_consent?: boolean
+          personalized_ads_consented_at?: string | null
           pinned_gift_id?: string
           pinned_post_ids?: string[]
           platform_role?: string
@@ -2357,13 +3560,17 @@ export type Database = {
           verified?: boolean
         }
         Update: {
+          ad_interests?: string[]
           ad_rewards_enabled?: boolean
           auto_subtitles?: boolean
           avatar_url?: string | null
           badges?: string[]
           bio?: string
+          birth_year?: number | null
           category?: string
+          city?: string
           comments_control?: string
+          country_code?: string
           cover_url?: string
           created_at?: string
           deleted_at?: string | null
@@ -2371,6 +3578,7 @@ export type Database = {
           followers_count?: number
           following_count?: number
           full_name?: string
+          gender?: string | null
           handle?: string
           headline?: string
           hidden_words?: string[]
@@ -2382,6 +3590,8 @@ export type Database = {
           location?: string
           mentions_control?: string
           online_status_visible?: boolean
+          personalized_ads_consent?: boolean
+          personalized_ads_consented_at?: string | null
           pinned_gift_id?: string
           pinned_post_ids?: string[]
           platform_role?: string
@@ -3336,6 +4546,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      accept_ad_account_invitation: {
+        Args: { p_invite_token: string }
+        Returns: Json
+      }
+      accept_ad_account_terms: {
+        Args: { p_ad_account_id: string }
+        Returns: Json
+      }
       add_thread_topic: {
         Args: { p_slug: string; p_thread_id: string }
         Returns: Json
@@ -3347,6 +4565,10 @@ export type Database = {
           p_reason: string
           p_user_id: string
         }
+        Returns: Json
+      }
+      admin_get_ads_moderation_queue: {
+        Args: Record<PropertyKey, never>
         Returns: Json
       }
       admin_get_dashboard_snapshot: {
@@ -3361,8 +4583,21 @@ export type Database = {
         Args: { p_action: string; p_user_id: string; p_value?: string }
         Returns: Json
       }
+      admin_moderate_ad_campaign: {
+        Args: {
+          p_campaign_id: string
+          p_decision: string
+          p_note?: string
+          p_reason_code?: string
+        }
+        Returns: Json
+      }
       admin_moderate_post: {
         Args: { p_note?: string; p_post_id: string; p_removed: boolean }
+        Returns: Json
+      }
+      admin_resolve_ad_appeal: {
+        Args: { p_appeal_id: string; p_decision: string; p_note?: string }
         Returns: Json
       }
       admin_review_campaign: {
@@ -3384,6 +4619,10 @@ export type Database = {
       }
       admin_review_verification: {
         Args: { p_decision: string; p_note?: string; p_request_id: string }
+        Returns: Json
+      }
+      admin_set_ad_account_restriction: {
+        Args: { p_ad_account_id: string; p_reason?: string; p_status: string }
         Returns: Json
       }
       admin_toggle_verified: {
@@ -3433,12 +4672,24 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      can_manage_ad_account: {
+        Args: { p_account_id: string; p_user_id: string }
+        Returns: boolean
+      }
       can_post_in_thread: {
         Args: { p_thread_id: string; p_user_id: string }
         Returns: boolean
       }
       can_publish_as_page: {
         Args: { p_page_id: string; p_user_id: string }
+        Returns: boolean
+      }
+      can_read_ad_account: {
+        Args: { p_account_id: string; p_user_id: string }
+        Returns: boolean
+      }
+      can_write_ad_campaigns: {
+        Args: { p_account_id: string; p_user_id: string }
         Returns: boolean
       }
       check_handle_available: { Args: { p_handle: string }; Returns: boolean }
@@ -3483,12 +4734,57 @@ export type Database = {
           id: string
           invoice_number: string
           owner_user_id: string
+          payment_intent_id: string | null
           payment_method_label: string
           status: string
+          subtotal_cents: number
+          tax_id: string
+          vat_cents: number
         }
         SetofOptions: {
           from: "*"
           to: "ad_invoices"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      create_new_ad_account: {
+        Args: {
+          p_accept_terms?: boolean
+          p_business_name: string
+          p_country_code?: string
+          p_currency?: string
+          p_industry?: string
+          p_tax_id?: string
+          p_timezone?: string
+        }
+        Returns: {
+          account_code: string
+          ad_balance_cents: number
+          billing_threshold_cents: number
+          business_address: string
+          business_name: string
+          country_code: string
+          created_at: string
+          currency: string
+          escrow_reserved_cents: number
+          id: string
+          industry: string
+          onboarding_completed: boolean
+          opportunity_score: number
+          owner_user_id: string
+          restriction_reason: string
+          spend_cap_cents: number
+          status: string
+          tax_id: string
+          terms_accepted_at: string | null
+          timezone: string
+          updated_at: string
+          website_url: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "ad_accounts"
           isOneToOne: true
           isSetofReturn: false
         }
@@ -3524,6 +4820,10 @@ export type Database = {
         Args: { p_order_id: string; p_provider_order_id?: string }
         Returns: Json
       }
+      delete_draft_ad_campaign: {
+        Args: { p_campaign_id: string }
+        Returns: Json
+      }
       delete_my_account: { Args: Record<PropertyKey, never>; Returns: Json }
       ensure_my_ad_account: {
         Args: { p_business_name?: string }
@@ -3531,16 +4831,25 @@ export type Database = {
           account_code: string
           ad_balance_cents: number
           billing_threshold_cents: number
+          business_address: string
           business_name: string
+          country_code: string
           created_at: string
           currency: string
+          escrow_reserved_cents: number
           id: string
+          industry: string
+          onboarding_completed: boolean
           opportunity_score: number
           owner_user_id: string
+          restriction_reason: string
           spend_cap_cents: number
           status: string
+          tax_id: string
+          terms_accepted_at: string | null
           timezone: string
           updated_at: string
+          website_url: string
         }
         SetofOptions: {
           from: "*"
@@ -3548,6 +4857,20 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      estimate_target_audience_size: {
+        Args: {
+          p_age_max?: number
+          p_age_min?: number
+          p_cities?: string[]
+          p_countries?: string[]
+          p_gender?: string
+        }
+        Returns: Json
+      }
+      evaluate_ad_policy_violations: {
+        Args: { p_destination_url?: string; p_text: string; p_title: string }
+        Returns: string[]
       }
       find_nearby_people: {
         Args: {
@@ -3575,6 +4898,40 @@ export type Database = {
           handle: string
           id: string
         }[]
+      }
+      get_ad_account_role: {
+        Args: { p_account_id: string; p_user_id: string }
+        Returns: string
+      }
+      get_ad_currency_fx_rate: { Args: { p_currency: string }; Returns: number }
+      get_ads_analytics_report: {
+        Args: {
+          p_ad_account_id: string
+          p_breakdown?: string
+          p_end_date?: string
+          p_start_date?: string
+        }
+        Returns: Json
+      }
+      get_public_ad_render_meta: {
+        Args: { p_campaign_ids: string[] }
+        Returns: {
+          app_store_url: string
+          brand_domain: string
+          campaign_goal: string
+          cta_label: string
+          destination_url: string
+          id: string
+          lead_form_title: string
+        }[]
+      }
+      get_public_seo_entity: {
+        Args: { p_identifier: string; p_kind: string }
+        Returns: Json
+      }
+      get_public_seo_sitemap_batch: {
+        Args: { p_limit?: number; p_section?: string }
+        Returns: Json
       }
       get_ranked_feed: {
         Args: {
@@ -3607,6 +4964,32 @@ export type Database = {
           saved_by_me: boolean
         }[]
       }
+      ingest_pixel_event_service: {
+        Args: {
+          p_consent_granted?: boolean
+          p_currency?: string
+          p_domain?: string
+          p_egclid?: string
+          p_event_id: string
+          p_event_name: string
+          p_ip_hash?: string
+          p_metadata?: Json
+          p_page_url?: string
+          p_pixel_code: string
+          p_source?: string
+          p_ua_hash?: string
+          p_value_cents?: number
+        }
+        Returns: Json
+      }
+      invite_or_assign_ad_account_member: {
+        Args: { p_ad_account_id: string; p_identifier: string; p_role: string }
+        Returns: Json
+      }
+      is_campaign_deliverable: {
+        Args: { p_campaign_id: string }
+        Returns: boolean
+      }
       is_page_manager: {
         Args: { p_page_id: string; p_user_id: string }
         Returns: boolean
@@ -3620,6 +5003,7 @@ export type Database = {
         Args: { p_delta?: number; p_stream_id: string }
         Returns: number
       }
+      list_my_ad_accounts: { Args: Record<PropertyKey, never>; Returns: Json }
       publish_ad_campaign_drafts: {
         Args: { p_campaign_ids: string[] }
         Returns: Json
@@ -3633,6 +5017,10 @@ export type Database = {
           p_host_creator_id?: string
           p_view_duration_ms: number
         }
+        Returns: Json
+      }
+      remove_ad_account_member: {
+        Args: { p_ad_account_id: string; p_member_user_id: string }
         Returns: Json
       }
       report_thread_safety: {
@@ -3651,9 +5039,52 @@ export type Database = {
         Args: { p_combo_count?: number; p_gift_id: string; p_stream_id: string }
         Returns: Json
       }
+      serve_targeted_ads: {
+        Args: {
+          p_city?: string
+          p_country?: string
+          p_device?: string
+          p_include_self_for_test?: boolean
+          p_limit?: number
+          p_placement?: string
+        }
+        Returns: Json
+      }
+      settle_ad_delivery_event_service: {
+        Args: {
+          p_allow_sandbox_self?: boolean
+          p_event_type: string
+          p_ip_hash?: string
+          p_token_id: string
+          p_token_secret: string
+          p_ua_hash?: string
+          p_viewer_id: string
+        }
+        Returns: Json
+      }
+      settle_ad_payment_intent_service: {
+        Args: {
+          p_card_brand?: string
+          p_card_last4?: string
+          p_card_token_ref?: string
+          p_failure_reason?: string
+          p_intent_id: string
+          p_outcome: string
+          p_provider_tx_id?: string
+        }
+        Returns: Json
+      }
       start_direct_thread: {
         Args: { p_target_handle: string }
         Returns: string
+      }
+      stop_campaign_and_refund_escrow: {
+        Args: { p_campaign_id: string; p_target_status?: string }
+        Returns: Json
+      }
+      submit_ad_campaign_appeal: {
+        Args: { p_appeal_reason: string; p_campaign_id: string }
+        Returns: Json
       }
       submit_ad_lead: {
         Args: {
@@ -3676,7 +5107,56 @@ export type Database = {
         }
         Returns: Json
       }
+      toggle_ad_campaign_pause: {
+        Args: { p_campaign_id: string; p_paused: boolean }
+        Returns: Json
+      }
       unlock_star_message: { Args: { p_message_id: string }; Returns: Json }
+      update_ad_account_business_profile: {
+        Args: {
+          p_accept_terms?: boolean
+          p_ad_account_id: string
+          p_business_address?: string
+          p_business_name: string
+          p_country_code?: string
+          p_currency?: string
+          p_industry?: string
+          p_spend_cap_cents?: number
+          p_tax_id?: string
+          p_timezone?: string
+          p_website_url?: string
+        }
+        Returns: {
+          account_code: string
+          ad_balance_cents: number
+          billing_threshold_cents: number
+          business_address: string
+          business_name: string
+          country_code: string
+          created_at: string
+          currency: string
+          escrow_reserved_cents: number
+          id: string
+          industry: string
+          onboarding_completed: boolean
+          opportunity_score: number
+          owner_user_id: string
+          restriction_reason: string
+          spend_cap_cents: number
+          status: string
+          tax_id: string
+          terms_accepted_at: string | null
+          timezone: string
+          updated_at: string
+          website_url: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "ad_accounts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       update_my_nearby_presence: {
         Args: {
           p_area_label?: string
@@ -3709,6 +5189,7 @@ export type Database = {
         }
         Returns: Json
       }
+      upsert_ad_campaign_hierarchy: { Args: { p_payload: Json }; Returns: Json }
       vote_in_poll: {
         Args: { p_option_index: number; p_poll_id: string }
         Returns: Json

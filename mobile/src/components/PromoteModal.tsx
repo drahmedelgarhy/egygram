@@ -18,7 +18,7 @@ import { CloseIcon, MegaphoneIcon, ShieldIcon } from './Icons';
 type PromoteGoal = 'views' | 'followers' | 'messages' | 'visits';
 
 const GOALS: { id: PromoteGoal; label: string; desc: string }[] = [
-  { id: 'views', label: 'زيادة المشاهدات', desc: 'وصول أوسع في الخلاصة والريلز' },
+  { id: 'views', label: 'زيادة المشاهدات', desc: 'وصول أوسع في الخلاصة وكليبس' },
   { id: 'followers', label: 'زيادة المتابعين', desc: 'جذب متابعين جدد لحسابك أو صفحتك' },
   { id: 'messages', label: 'رسائل مباشرة', desc: 'تواصل فوري مع العملاء المهتمين' },
   { id: 'visits', label: 'زيارات الملف', desc: 'رفع التفاعل على ملفك ومتجرك' },
@@ -77,7 +77,7 @@ export const PromoteModal: React.FC = () => {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.title, { color: colors.textPrimary }]}>
-                  ترويج {promoteModal.targetKind === 'reel' ? 'الريلز' : 'المنشور'}
+                  ترويج {promoteModal.targetKind === 'reel' ? 'مقطع كليبس' : 'المنشور'}
                 </Text>
                 <Text
                   style={[styles.subtitle, { color: colors.textSecondary }]}

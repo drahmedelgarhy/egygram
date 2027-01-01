@@ -3,18 +3,23 @@ import {
   adjustUserWalletAdmin,
   adminFetchReportedThreadMessages,
   bootstrapSuperAdmin,
+  fetchAdminAdsModerationQueue,
   fetchAdminSnapshot,
   manageUserAdmin,
+  moderateAdCampaignAdmin,
   moderatePostAdmin,
+  resolveAdAppealAdmin,
   reviewCampaignAdmin,
   reviewPayoutAdmin,
   reviewReportAdmin,
   reviewVerificationAdmin,
+  setAdAccountRestrictionAdmin,
   toggleVerifiedAdmin,
   updatePlatformSettingsAdmin,
   updatePricingAndFlagsAdmin,
   upsertGiftAdmin,
 } from '../services/adminService';
+import type { AdminAdsModerationQueueBundle } from '../services/adminService';
 import type {
   AdCampaign,
   AdminPricingConfig,
@@ -95,15 +100,6 @@ const REASON_LABELS: Record<string, string> = {
   bot_fraud: 'تلاعب بوتات / إعلانات وهمية',
   copyright: 'انتهاك حقوق ملكية',
   other: 'مخالفة أخرى',
-};
-
-const GOAL_LABELS: Record<string, string> = {
-  conversions: 'المبيعات والتحويلات',
-  traffic: 'زيارات الموقع',
-  messages: 'الرسائل والمحادثات',
-  leads: 'تجميع العملاء (Leads)',
-  app_installs: 'تثبيت التطبيقات',
-  awareness: 'الانتشار والوصول',
 };
 
 const FEATURE_FLAG_ITEMS: { key: string; label: string; desc: string }[] = [
@@ -239,14 +235,28 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [giftTierDraft, setGiftTierDraft] = useState<'classic' | 'limited' | 'premium'>('limited');
   const [giftEditionDraft, setGiftEditionDraft] = useState('250');
 
+  // Enterprise Ads Moderation Queue, Appeals & Account Restrictions
+  const [adsQueue, setAdsQueue] = useState<AdminAdsModerationQueueBundle | null>(null);
+  const [adsModFilter, setAdsModFilter] = useState<'all' | 'pending_review' | 'active' | 'rejected'>('all');
+  const [modReasonByCamp, setModReasonByCamp] = useState<Record<string, string>>({});
+  const [modNoteByCamp, setModNoteByCamp] = useState<Record<string, string>>({});
+  const [appealNoteById, setAppealNoteById] = useState<Record<string, string>>({});
+  const [restrictReasonByAcc, setRestrictReasonByAcc] = useState<Record<string, string>>({});
+
   const isAdmin = personalRole === 'super_admin' || personalRole === 'moderator';
 
   const loadSnapshot = useCallback(async () => {
     if (!isCloudSession || !isAdmin) return;
     setLoadingCloud(true);
     setCloudError('');
-    const res = await fetchAdminSnapshot();
+    const [res, qRes] = await Promise.all([
+      fetchAdminSnapshot(),
+      fetchAdminAdsModerationQueue(),
+    ]);
     setLoadingCloud(false);
+    if (qRes.queue) {
+      setAdsQueue(qRes.queue);
+    }
     if (res.error) {
       setCloudError(res.error);
       return;
@@ -264,8 +274,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   useEffect(() => {
     if (!isCloudSession || !isAdmin) return;
     let active = true;
-    void fetchAdminSnapshot().then((res) => {
+    void Promise.all([fetchAdminSnapshot(), fetchAdminAdsModerationQueue()]).then(([res, qRes]) => {
       if (!active) return;
+      if (qRes.queue) {
+        setAdsQueue(qRes.queue);
+      }
       if (res.snapshot) {
         setCloudSnapshot(res.snapshot);
         setSettingsDraft(res.snapshot.platformSettings);
@@ -1292,65 +1305,390 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           </div>
         )}
 
-        {/* 4. ADS REVIEW, AUCTION & LEADS */}
+        {/* 4. ADS REVIEW, POLICY MODERATION, APPEALS & AD ACCOUNT GOVERNANCE */}
         {section === 'campaigns' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div className="metric-card">
-              <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>
-                إدارة واعتماد الحملات الإعلانية ({snapshot.campaigns.length})
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+                <div style={{ fontSize: 15, fontWeight: 700 }}>
+                  طابور مراجعة وسياسات الإعلانات ({adsQueue ? adsQueue.campaigns.length : snapshot.campaigns.length})
+                </div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {(
+                    [
+                      ['all', 'الكل'],
+                      ['pending_review', 'قيد المراجعة'],
+                      ['active', 'نشطة'],
+                      ['rejected', 'مرفوضة'],
+                    ] as const
+                  ).map(([fk, fl]) => (
+                    <button
+                      key={fk}
+                      type="button"
+                      className={`mood-chip ${adsModFilter === fk ? 'is-active' : ''}`}
+                      onClick={() => setAdsModFilter(fk)}
+                    >
+                      {fl}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {snapshot.campaigns.map((c) => (
-                  <div key={c.id} className="admin-row-card">
-                    <div style={{ flex: '1 1 260px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                        <strong>{c.title}</strong>
-                        <span className="pill-badge">{GOAL_LABELS[c.campaignGoal || 'traffic'] || c.placement}</span>
-                        <span className="pill-badge" style={{ color: c.status === 'active' ? 'var(--accent-green)' : 'var(--accent-gold)' }}>
-                          {c.status}
-                        </span>
+
+              {adsQueue ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  {adsQueue.campaigns
+                    .filter((c) => adsModFilter === 'all' || c.status === adsModFilter)
+                    .map((c) => (
+                      <div key={c.id} className="admin-row-card" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', gap: 12, flex: '1 1 300px' }}>
+                            {c.imageUrl && (
+                              <img
+                                src={c.imageUrl}
+                                alt={c.title}
+                                width={64}
+                                height={64}
+                                style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8, flexShrink: 0 }}
+                              />
+                            )}
+                            <div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                <strong>{c.title}</strong>
+                                <span className="pill-badge">{c.status}</span>
+                                <span className="pill-badge" dir="ltr">{c.accountCode}</span>
+                                {c.policyFlags.map((pf) => (
+                                  <span key={pf} className="pill-badge" style={{ color: 'var(--accent-red)' }} dir="ltr">
+                                    {pf}
+                                  </span>
+                                ))}
+                              </div>
+                              <div style={{ fontSize: 12.5, marginTop: 4 }}>{c.adText}</div>
+                              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
+                                {c.businessName} · <span dir="ltr">@{c.advertiserHandle}</span> · المواضع: {c.placements.join('، ')}
+                                {c.destinationUrl && (
+                                  <>
+                                    {' · '}
+                                    <a href={c.destinationUrl} target="_blank" rel="noopener noreferrer" dir="ltr">
+                                      {c.destinationUrl.slice(0, 46)}
+                                    </a>
+                                  </>
+                                )}
+                              </div>
+                              <div style={{ fontSize: 12, marginTop: 4 }} className="tabular-nums">
+                                الميزانية: <strong>{(c.budgetCents / 100).toFixed(2)}</strong> · الضمان المحجوز:{' '}
+                                <strong>{(c.escrowReservedCents / 100).toFixed(2)}</strong> · الظهور: {c.impressions} · النقرات: {c.clicks} · التحويلات: {c.conversions}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 260 }}>
+                            <div style={{ display: 'flex', gap: 6 }}>
+                              <select
+                                className="form-input"
+                                style={{ fontSize: 12, padding: '5px 8px' }}
+                                value={modReasonByCamp[c.id] || 'misleading_claim'}
+                                onChange={(e) =>
+                                  setModReasonByCamp((prev) => ({ ...prev, [c.id]: e.target.value }))
+                                }
+                              >
+                                <option value="approved_clean">مطابق للسياسات</option>
+                                <option value="misleading_claim">ادعاء مضلل أو مبالغ فيه</option>
+                                <option value="prohibited_product">منتج أو نشاط محظور</option>
+                                <option value="broken_landing_page">صفحة هبوط معطلة أو مخادعة</option>
+                                <option value="low_quality_creative">جودة تصميم أو نص غير مطابقة</option>
+                                <option value="trademark_copyright">حقوق ملكية وعلامة تجارية</option>
+                              </select>
+                              <input
+                                className="form-input"
+                                style={{ fontSize: 12, padding: '5px 8px' }}
+                                placeholder="ملاحظة للمعلن..."
+                                value={modNoteByCamp[c.id] || ''}
+                                onChange={(e) =>
+                                  setModNoteByCamp((prev) => ({ ...prev, [c.id]: e.target.value }))
+                                }
+                              />
+                            </div>
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                className="btn-primary"
+                                style={{ padding: '5px 10px', fontSize: 12 }}
+                                disabled={busyActionId === c.id}
+                                onClick={async () => {
+                                  setBusyActionId(c.id);
+                                  const r = await moderateAdCampaignAdmin({
+                                    campaignId: c.id,
+                                    decision: 'approve',
+                                    reasonCode: 'approved_clean',
+                                    note: modNoteByCamp[c.id] || '',
+                                  });
+                                  setBusyActionId(null);
+                                  if (r.error) onNotify(r.error);
+                                  else {
+                                    onNotify('تم اعتماد الحملة وتفعيلها في محرك التوزيع.');
+                                    await loadSnapshot();
+                                  }
+                                }}
+                              >
+                                اعتماد وتشغيل
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-secondary"
+                                style={{ padding: '5px 10px', fontSize: 12 }}
+                                disabled={busyActionId === c.id}
+                                onClick={async () => {
+                                  setBusyActionId(c.id);
+                                  const r = await moderateAdCampaignAdmin({
+                                    campaignId: c.id,
+                                    decision: 'request_changes',
+                                    reasonCode: modReasonByCamp[c.id] || 'low_quality_creative',
+                                    note: modNoteByCamp[c.id] || 'يرجى تعديل الإعلان وإعادة الإرسال',
+                                  });
+                                  setBusyActionId(null);
+                                  if (r.error) onNotify(r.error);
+                                  else {
+                                    onNotify('تم إرجاع الحملة كمسودة للمعلن مع تحرير الميزانية.');
+                                    await loadSnapshot();
+                                  }
+                                }}
+                              >
+                                طلب تعديل
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-secondary"
+                                style={{ padding: '5px 10px', fontSize: 12 }}
+                                disabled={busyActionId === c.id}
+                                onClick={async () => {
+                                  setBusyActionId(c.id);
+                                  const r = await moderateAdCampaignAdmin({
+                                    campaignId: c.id,
+                                    decision: 'suspend',
+                                    reasonCode: modReasonByCamp[c.id] || 'policy_pause',
+                                    note: modNoteByCamp[c.id] || '',
+                                  });
+                                  setBusyActionId(null);
+                                  if (r.error) onNotify(r.error);
+                                  else {
+                                    onNotify('تم تعليق الحملة مؤقتاً.');
+                                    await loadSnapshot();
+                                  }
+                                }}
+                              >
+                                تعليق
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-secondary"
+                                style={{ padding: '5px 10px', fontSize: 12, color: 'var(--accent-red)' }}
+                                disabled={busyActionId === c.id}
+                                onClick={async () => {
+                                  setBusyActionId(c.id);
+                                  const r = await moderateAdCampaignAdmin({
+                                    campaignId: c.id,
+                                    decision: 'reject',
+                                    reasonCode: modReasonByCamp[c.id] || 'misleading_claim',
+                                    note: modNoteByCamp[c.id] || 'رفض لمخالفة السياسات الإعلانية',
+                                  });
+                                  setBusyActionId(null);
+                                  if (r.error) onNotify(r.error);
+                                  else {
+                                    onNotify('تم رفض الحملة وإرجاع الميزانية المحجوزة لمحفظة المعلن.');
+                                    await loadSnapshot();
+                                  }
+                                }}
+                              >
+                                رفض وإرجاع الضمان
+                              </button>
+                            </div>
+                          </div>
+                        </div>
                       </div>
-                      <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
-                        {c.advertiserName} (<span dir="ltr">@{c.advertiserHandle}</span>) · <span dir="ltr">{c.brandDomain}</span>
+                    ))}
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {snapshot.campaigns.map((c) => (
+                    <div key={c.id} className="admin-row-card">
+                      <div>
+                        <strong>{c.title}</strong> · <span className="pill-badge">{c.status}</span>
                       </div>
-                      <div style={{ fontSize: 12.5, marginTop: 6 }} className="tabular-nums">
-                        الإنفاق: <strong dir="ltr">${c.spentUsd.toFixed(2)} / ${c.budgetUsd.toFixed(2)}</strong> ·{' '}
-                        <EyeIcon size={13} /> {c.humanViews.toLocaleString('en-US')} · نقرات: {c.clicksCount ?? 0} · عملاء Leads: {c.leadsCount ?? 0} · حظر: {c.blockedBots}
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <button type="button" className="btn-primary" onClick={() => void handleCampaignDecision(c.id, 'approve')}>
+                          اعتماد
+                        </button>
+                        <button type="button" className="btn-secondary" onClick={() => void handleCampaignDecision(c.id, 'pause')}>
+                          إيقاف
+                        </button>
+                        <button type="button" className="btn-secondary" onClick={() => void handleCampaignDecision(c.id, 'reject')}>
+                          رفض
+                        </button>
                       </div>
                     </div>
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                      <button
-                        type="button"
-                        className="btn-primary"
-                        style={{ padding: '5px 12px', fontSize: 12 }}
-                        disabled={busyActionId === c.id}
-                        onClick={() => void handleCampaignDecision(c.id, 'approve')}
-                      >
-                        اعتماد
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-secondary"
-                        style={{ padding: '5px 12px', fontSize: 12 }}
-                        disabled={busyActionId === c.id}
-                        onClick={() => void handleCampaignDecision(c.id, 'pause')}
-                      >
-                        إيقاف
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-secondary"
-                        style={{ padding: '5px 12px', fontSize: 12, color: 'var(--accent-red)' }}
-                        disabled={busyActionId === c.id}
-                        onClick={() => void handleCampaignDecision(c.id, 'reject')}
-                      >
-                        رفض
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
+
+            {/* Advertiser Appeals Review Queue */}
+            {adsQueue && (
+              <div className="metric-card">
+                <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>
+                  طلبات الطعون على الإعلانات المرفوضة (Ad Appeals: {adsQueue.appeals.length})
+                </div>
+                {adsQueue.appeals.length === 0 ? (
+                  <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>لا توجد طعون معلقة حالياً.</div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {adsQueue.appeals.map((ap) => (
+                      <div key={ap.id} className="admin-row-card">
+                        <div style={{ flex: 1 }}>
+                          <strong>{ap.campaignTitle}</strong>{' '}
+                          <span className="pill-badge" dir="ltr">{ap.accountCode}</span>{' '}
+                          <span className="pill-badge">{ap.status}</span>
+                          <div style={{ fontSize: 12.5, marginTop: 4 }}>نص الطعن: {ap.appealReason}</div>
+                          {ap.campaignRejectionReason && (
+                            <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                              سبب الرفض السابق: {ap.campaignRejectionReason}
+                            </div>
+                          )}
+                        </div>
+                        {ap.status === 'pending' && (
+                          <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                            <input
+                              className="form-input"
+                              style={{ fontSize: 12, padding: '5px 8px', width: 170 }}
+                              placeholder="رد المراجع..."
+                              value={appealNoteById[ap.id] || ''}
+                              onChange={(e) =>
+                                setAppealNoteById((prev) => ({ ...prev, [ap.id]: e.target.value }))
+                              }
+                            />
+                            <button
+                              type="button"
+                              className="btn-primary"
+                              style={{ padding: '5px 10px', fontSize: 12 }}
+                              onClick={async () => {
+                                const r = await resolveAdAppealAdmin({
+                                  appealId: ap.id,
+                                  decision: 'approved',
+                                  note: appealNoteById[ap.id] || 'تم قبول الطعن',
+                                });
+                                if (r.error) onNotify(r.error);
+                                else {
+                                  onNotify('تم قبول الطعن وإتاحة إعادة إرسال الحملة.');
+                                  await loadSnapshot();
+                                }
+                              }}
+                            >
+                              قبول الطعن
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              style={{ padding: '5px 10px', fontSize: 12, color: 'var(--accent-red)' }}
+                              onClick={async () => {
+                                const r = await resolveAdAppealAdmin({
+                                  appealId: ap.id,
+                                  decision: 'rejected',
+                                  note: appealNoteById[ap.id] || 'تأكيد قرار الرفض',
+                                });
+                                if (r.error) onNotify(r.error);
+                                else {
+                                  onNotify('تم رفض الطعن وتوثيق القرار.');
+                                  await loadSnapshot();
+                                }
+                              }}
+                            >
+                              رفض الطعن
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Ad Accounts Restriction Governance */}
+            {adsQueue && (
+              <div className="metric-card">
+                <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>
+                  حوكمة وتقييد الحسابات الإعلانية ({adsQueue.adAccounts.length})
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {adsQueue.adAccounts.map((ac) => (
+                    <div key={ac.id} className="admin-row-card">
+                      <div>
+                        <strong>{ac.businessName}</strong>{' '}
+                        <span className="pill-badge" dir="ltr">{ac.accountCode}</span>{' '}
+                        <span className="pill-badge">{ac.status}</span>
+                        <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }} className="tabular-nums">
+                          العملة: {ac.currency} · الرصيد المتاح: {(ac.adBalanceCents / 100).toFixed(2)} · المحجوز: {(ac.escrowReservedCents / 100).toFixed(2)}
+                          {ac.restrictionReason ? ` · سبب التقييد: ${ac.restrictionReason}` : ''}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                        {ac.status !== 'restricted' ? (
+                          <>
+                            <input
+                              className="form-input"
+                              style={{ fontSize: 12, padding: '4px 8px', width: 160 }}
+                              placeholder="سبب التقييد..."
+                              value={restrictReasonByAcc[ac.id] || ''}
+                              onChange={(e) =>
+                                setRestrictReasonByAcc((prev) => ({ ...prev, [ac.id]: e.target.value }))
+                              }
+                            />
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              style={{ padding: '5px 10px', fontSize: 12, color: 'var(--accent-red)' }}
+                              onClick={async () => {
+                                const r = await setAdAccountRestrictionAdmin({
+                                  adAccountId: ac.id,
+                                  status: 'restricted',
+                                  reason: restrictReasonByAcc[ac.id] || 'مخالفة متكررة لسياسات الإعلانات',
+                                });
+                                if (r.error) onNotify(r.error);
+                                else {
+                                  onNotify(`تم تقييد الحساب ${ac.accountCode} وإيقاف حملاته النشطة.`);
+                                  await loadSnapshot();
+                                }
+                              }}
+                            >
+                              تقييد الحساب
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn-primary"
+                            style={{ padding: '5px 10px', fontSize: 12 }}
+                            onClick={async () => {
+                              const r = await setAdAccountRestrictionAdmin({
+                                adAccountId: ac.id,
+                                status: 'active',
+                                reason: '',
+                              });
+                              if (r.error) onNotify(r.error);
+                              else {
+                                onNotify(`تمت إعادة تفعيل الحساب الإعلاني ${ac.accountCode}.`);
+                                await loadSnapshot();
+                              }
+                            }}
+                          >
+                            إعادة تفعيل الحساب
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {snapshot.recentLeads && snapshot.recentLeads.length > 0 && (
               <div className="metric-card">

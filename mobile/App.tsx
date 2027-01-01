@@ -173,7 +173,15 @@ const LiquidGlassDock: React.FC<BottomTabBarProps> = ({ state, navigation }) => 
           return (
             <Pressable
               key={route.key}
-              accessibilityLabel={route.name}
+              accessibilityLabel={
+                route.name === 'FeedTab'
+                  ? 'الرئيسية'
+                  : route.name === 'ReelsTab'
+                    ? 'كليبس'
+                    : route.name === 'VaultTab'
+                      ? 'خزنة أنا فقط'
+                      : 'الملف الشخصي'
+              }
               onPress={() => onPressTab(route.name, route.key, focused)}
               onLongPress={
                 route.name === 'ProfileTab'

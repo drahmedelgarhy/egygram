@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import type { ChatThread, ReportReason, StatusNoteItem, ThreadKind } from '../types/social';
 import { ChannelSettingsDrawer } from './ChannelSettingsDrawer';
+import { TargetedPlacementAdSlot } from './TargetedPlacementAdSlot';
 import {
   ChevronRightIcon,
   CloseIcon,
@@ -727,6 +728,12 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
 
             {/* Messages / Channel Broadcast Feed */}
             <div className="chat-messages-scroll">
+              {activeThread.kind !== 'direct' && (
+                <TargetedPlacementAdSlot
+                  placement={activeThread.kind === 'channel' ? 'channels' : 'groups'}
+                  compact
+                />
+              )}
               {visibleMessages.map((msg) => {
                 if (activeThread.kind === 'channel') {
                   const totalPollVotes = msg.poll

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { AUTHORITATIVE_SITELINKS } from '../lib/seo';
 import { EgygramLockup } from './BrandLogo';
 import type { LegalPageRoute } from './LegalPagesView';
 import {
@@ -37,6 +38,7 @@ interface AuthScreenProps {
   onLoginExisting: (handleOrEmail: string) => void;
   onRegisterUser: (payload: { name: string; handle: string; bio: string; goal: string }) => void;
   onCancelPreview?: () => void;
+  onNavigatePath?: (path: string) => void;
 }
 
 type AuthSubView = 'login' | 'signup' | 'forgot' | 'otp' | 'phone';
@@ -59,6 +61,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   onLoginExisting,
   onRegisterUser,
   onCancelPreview,
+  onNavigatePath,
 }) => {
   const [subView, setSubView] = useState<AuthSubView>('login');
 
@@ -316,7 +319,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             منصة التواصل المتكاملة: صفحتك، قنواتك، ومجتمعاتك في مكان واحد
           </h1>
           <p style={{ fontSize: 15, lineHeight: 1.55, color: 'var(--text-secondary)', margin: '0 0 18px' }}>
-            اجمع بين بساطة التصفح اليومي ووضوح الخط في المنشورات، وأطلق صفحات أعمال ومجموعات نقاش وقنوات بث حصرية ومقاطع ريلز سريعة.
+            اجمع بين بساطة التصفح اليومي ووضوح الخط في المنشورات، وأطلق صفحات أعمال ومجموعات نقاش وقنوات بث حصرية ومقاطع كليبس (Clips) سريعة.
           </p>
 
           <div className="auth-value-list">
@@ -897,51 +900,90 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         </section>
       </div>
 
-      {/* Compliance & Legal Footer (Clean SEO Routes for Google Sitelinks & App Stores) */}
-      <footer className="legal-footer-bar" aria-label="الروابط القانونية والدعم">
-        <a
-          href="/privacy"
-          onClick={(e) => {
-            if (!onOpenLegalPage) return;
-            e.preventDefault();
-            onOpenLegalPage('privacy');
+      {/* Compliance, Authoritative Sitelinks & Legal Footer (SEO / GEO / AEO / Sitelinks) */}
+      <footer
+        className="legal-footer-bar"
+        aria-label="أقسام المنصة والروابط القانونية"
+        style={{ flexDirection: 'column', gap: 6 }}
+      >
+        <nav
+          aria-label="أقسام إيجي غرام الرسمية"
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'center',
+            gap: '4px 12px',
           }}
         >
-          سياسة الخصوصية
-        </a>
-        <span aria-hidden="true">·</span>
-        <a
-          href="/terms"
-          onClick={(e) => {
-            if (!onOpenLegalPage) return;
-            e.preventDefault();
-            onOpenLegalPage('terms');
+          {AUTHORITATIVE_SITELINKS.map((item) => (
+            <a
+              key={item.path}
+              href={item.path}
+              onClick={(e) => {
+                if (!onNavigatePath) return;
+                if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                  e.preventDefault();
+                  onNavigatePath(item.path);
+                }
+              }}
+            >
+              {item.labelAr}
+            </a>
+          ))}
+        </nav>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'center',
+            alignItems: 'center',
+            gap: '4px 8px',
           }}
         >
-          شروط الاستخدام
-        </a>
-        <span aria-hidden="true">·</span>
-        <a
-          href="/refund-policy"
-          onClick={(e) => {
-            if (!onOpenLegalPage) return;
-            e.preventDefault();
-            onOpenLegalPage('refund-policy');
-          }}
-        >
-          سياسة النجوم والاسترجاع
-        </a>
-        <span aria-hidden="true">·</span>
-        <a
-          href="/contact"
-          onClick={(e) => {
-            if (!onOpenLegalPage) return;
-            e.preventDefault();
-            onOpenLegalPage('contact');
-          }}
-        >
-          الدعم والتواصل
-        </a>
+          <a
+            href="/privacy"
+            onClick={(e) => {
+              if (!onOpenLegalPage) return;
+              e.preventDefault();
+              onOpenLegalPage('privacy');
+            }}
+          >
+            سياسة الخصوصية
+          </a>
+          <span aria-hidden="true">·</span>
+          <a
+            href="/terms"
+            onClick={(e) => {
+              if (!onOpenLegalPage) return;
+              e.preventDefault();
+              onOpenLegalPage('terms');
+            }}
+          >
+            شروط الاستخدام
+          </a>
+          <span aria-hidden="true">·</span>
+          <a
+            href="/refund-policy"
+            onClick={(e) => {
+              if (!onOpenLegalPage) return;
+              e.preventDefault();
+              onOpenLegalPage('refund-policy');
+            }}
+          >
+            سياسة النجوم والاسترجاع
+          </a>
+          <span aria-hidden="true">·</span>
+          <a
+            href="/contact"
+            onClick={(e) => {
+              if (!onOpenLegalPage) return;
+              e.preventDefault();
+              onOpenLegalPage('contact');
+            }}
+          >
+            الدعم والتواصل
+          </a>
+        </div>
       </footer>
     </div>
   );

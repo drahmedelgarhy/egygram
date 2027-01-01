@@ -744,3 +744,231 @@ export async function adminFetchReportedThreadMessages(
     },
   };
 }
+
+export interface AdminAdModerationCampaign {
+  id: string;
+  adAccountId: string | null;
+  accountCode: string;
+  businessName: string;
+  accountStatus: string;
+  advertiserName: string;
+  advertiserHandle: string;
+  title: string;
+  adText: string;
+  imageUrl: string;
+  brandDomain: string;
+  ctaLabel: string;
+  campaignGoal: string;
+  budgetType: string;
+  budgetCents: number;
+  escrowReservedCents: number;
+  spentMicroUsd: number;
+  impressions: number;
+  reach: number;
+  clicks: number;
+  conversions: number;
+  status: string;
+  policyFlags: string[];
+  rejectionReason: string;
+  moderationNotes: string;
+  destinationUrl: string;
+  placements: string[];
+  targetCountries: string[];
+  creativeFormat: string;
+  creativeHeadline: string;
+  creativeMediaUrls: string[];
+  createdAt: string;
+  reviewedAt: string | null;
+}
+
+export interface AdminAdAppealRow {
+  id: string;
+  campaignId: string;
+  campaignTitle: string;
+  campaignRejectionReason: string;
+  accountCode: string;
+  businessName: string;
+  appealReason: string;
+  status: 'pending' | 'approved' | 'rejected';
+  resolutionNote: string;
+  createdAt: string;
+}
+
+export interface AdminAdAccountGovernanceRow {
+  id: string;
+  accountCode: string;
+  businessName: string;
+  countryCode: string;
+  currency: string;
+  adBalanceCents: number;
+  escrowReservedCents: number;
+  spendCapCents: number;
+  status: 'active' | 'paused' | 'restricted';
+  restrictionReason: string;
+  termsAccepted: boolean;
+  createdAt: string;
+}
+
+export interface AdminAdDecisionLogRow {
+  id: string;
+  campaignId: string;
+  campaignTitle: string;
+  isAutomated: boolean;
+  decision: string;
+  reasonCode: string;
+  note: string;
+  policyFlags: string[];
+  createdAt: string;
+}
+
+export interface AdminAdsModerationQueueBundle {
+  campaigns: AdminAdModerationCampaign[];
+  appeals: AdminAdAppealRow[];
+  adAccounts: AdminAdAccountGovernanceRow[];
+  decisions: AdminAdDecisionLogRow[];
+}
+
+export async function fetchAdminAdsModerationQueue(): Promise<{
+  queue?: AdminAdsModerationQueueBundle;
+  error?: string;
+}> {
+  if (!supabase) return { error: 'الاتصال السحابي غير مفعّل.' };
+  const { data, error } = await supabase.rpc('admin_get_ads_moderation_queue');
+  if (error || !data) return { error: error?.message || 'تعذر تحميل طابور مراجعة الإعلانات.' };
+
+  const raw = data as {
+    campaigns?: Record<string, unknown>[];
+    appeals?: Record<string, unknown>[];
+    ad_accounts?: Record<string, unknown>[];
+    decisions?: Record<string, unknown>[];
+  };
+
+  return {
+    queue: {
+      campaigns: (raw.campaigns || []).map((c) => ({
+        id: String(c.id || ''),
+        adAccountId: c.ad_account_id ? String(c.ad_account_id) : null,
+        accountCode: String(c.account_code || '—'),
+        businessName: String(c.business_name || '—'),
+        accountStatus: String(c.account_status || 'active'),
+        advertiserName: String(c.advertiser_name || ''),
+        advertiserHandle: String(c.advertiser_handle || ''),
+        title: String(c.title || ''),
+        adText: String(c.ad_text || ''),
+        imageUrl: String(c.image_url || ''),
+        brandDomain: String(c.brand_domain || ''),
+        ctaLabel: String(c.cta_label || ''),
+        campaignGoal: String(c.campaign_goal || 'traffic'),
+        budgetType: String(c.budget_type || 'lifetime'),
+        budgetCents: Number(c.budget_cents || 0),
+        escrowReservedCents: Number(c.escrow_reserved_cents || 0),
+        spentMicroUsd: Number(c.spent_micro_usd || 0),
+        impressions: Number(c.human_views_count || 0),
+        reach: Number(c.reach_count || 0),
+        clicks: Number(c.clicks_count || 0),
+        conversions: Number(c.conversions_count || 0),
+        status: String(c.status || 'draft'),
+        policyFlags: Array.isArray(c.policy_flags) ? c.policy_flags.map(String) : [],
+        rejectionReason: String(c.rejection_reason || ''),
+        moderationNotes: String(c.moderation_notes || ''),
+        destinationUrl: String(c.destination_url || ''),
+        placements: Array.isArray(c.placements) ? c.placements.map(String) : ['feed'],
+        targetCountries: Array.isArray(c.target_countries) ? c.target_countries.map(String) : ['EG'],
+        creativeFormat: String(c.creative_format || 'single_image'),
+        creativeHeadline: String(c.creative_headline || ''),
+        creativeMediaUrls: Array.isArray(c.creative_media_urls)
+          ? c.creative_media_urls.map(String)
+          : [],
+        createdAt: formatTimeAgo(String(c.created_at || new Date().toISOString())),
+        reviewedAt: c.reviewed_at ? formatTimeAgo(String(c.reviewed_at)) : null,
+      })),
+      appeals: (raw.appeals || []).map((a) => ({
+        id: String(a.id || ''),
+        campaignId: String(a.campaign_id || ''),
+        campaignTitle: String(a.campaign_title || 'حملة إعلانية'),
+        campaignRejectionReason: String(a.campaign_rejection_reason || ''),
+        accountCode: String(a.account_code || '—'),
+        businessName: String(a.business_name || '—'),
+        appealReason: String(a.appeal_reason || ''),
+        status:
+          a.status === 'approved' || a.status === 'rejected' ? a.status : 'pending',
+        resolutionNote: String(a.resolution_note || ''),
+        createdAt: formatTimeAgo(String(a.created_at || new Date().toISOString())),
+      })),
+      adAccounts: (raw.ad_accounts || []).map((ac) => ({
+        id: String(ac.id || ''),
+        accountCode: String(ac.account_code || ''),
+        businessName: String(ac.business_name || ''),
+        countryCode: String(ac.country_code || 'EG'),
+        currency: String(ac.currency || 'EGP'),
+        adBalanceCents: Number(ac.ad_balance_cents || 0),
+        escrowReservedCents: Number(ac.escrow_reserved_cents || 0),
+        spendCapCents: Number(ac.spend_cap_cents || 0),
+        status:
+          ac.status === 'paused' || ac.status === 'restricted' ? ac.status : 'active',
+        restrictionReason: String(ac.restriction_reason || ''),
+        termsAccepted: Boolean(ac.terms_accepted_at),
+        createdAt: formatTimeAgo(String(ac.created_at || new Date().toISOString())),
+      })),
+      decisions: (raw.decisions || []).map((d) => ({
+        id: String(d.id || ''),
+        campaignId: String(d.campaign_id || ''),
+        campaignTitle: String(d.campaign_title || 'حملة'),
+        isAutomated: Boolean(d.is_automated),
+        decision: String(d.decision || ''),
+        reasonCode: String(d.reason_code || ''),
+        note: String(d.note || ''),
+        policyFlags: Array.isArray(d.policy_flags) ? d.policy_flags.map(String) : [],
+        createdAt: formatTimeAgo(String(d.created_at || new Date().toISOString())),
+      })),
+    },
+  };
+}
+
+export async function moderateAdCampaignAdmin(params: {
+  campaignId: string;
+  decision: 'approve' | 'reject' | 'request_changes' | 'suspend';
+  reasonCode?: string;
+  note?: string;
+}): Promise<{ ok?: boolean; status?: string; refundedCents?: number; error?: string }> {
+  if (!supabase) return { error: 'الاتصال السحابي غير مفعّل.' };
+  const { data, error } = await supabase.rpc('admin_moderate_ad_campaign', {
+    p_campaign_id: params.campaignId,
+    p_decision: params.decision,
+    p_reason_code: sanitizeTextInput(params.reasonCode || params.decision, 80),
+    p_note: sanitizeTextInput(params.note || '', 350),
+  });
+  if (error) return { error: error.message };
+  const res = data as { status?: string; refunded_cents?: number } | null;
+  return { ok: true, status: res?.status, refundedCents: Number(res?.refunded_cents || 0) };
+}
+
+export async function resolveAdAppealAdmin(params: {
+  appealId: string;
+  decision: 'approved' | 'rejected';
+  note?: string;
+}): Promise<{ ok?: boolean; error?: string }> {
+  if (!supabase) return { error: 'الاتصال السحابي غير مفعّل.' };
+  const { error } = await supabase.rpc('admin_resolve_ad_appeal', {
+    p_appeal_id: params.appealId,
+    p_decision: params.decision,
+    p_note: sanitizeTextInput(params.note || '', 350),
+  });
+  if (error) return { error: error.message };
+  return { ok: true };
+}
+
+export async function setAdAccountRestrictionAdmin(params: {
+  adAccountId: string;
+  status: 'active' | 'paused' | 'restricted';
+  reason?: string;
+}): Promise<{ ok?: boolean; error?: string }> {
+  if (!supabase) return { error: 'الاتصال السحابي غير مفعّل.' };
+  const { error } = await supabase.rpc('admin_set_ad_account_restriction', {
+    p_ad_account_id: params.adAccountId,
+    p_status: params.status,
+    p_reason: sanitizeTextInput(params.reason || '', 300),
+  });
+  if (error) return { error: error.message };
+  return { ok: true };
+}

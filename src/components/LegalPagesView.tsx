@@ -107,7 +107,7 @@ export const LegalPagesView: React.FC<LegalPagesViewProps> = ({
                         <strong>معلومات Google Sign-In:</strong> نصل فقط إلى اسمك، بريدك الإلكتروني، وصورة ملفك الشخصي من حساب Google لإنشاء هويتك على إيجي غرام ومزامنة جلستك بأمان؛ ولا نصل إلى بريدك الوارد أو جهات اتصالك ولا نبيع بيانات Google لأي طرف ثالث.
                       </li>
                       <li>
-                        <strong>المحتوى والتفاعل:</strong> المنشورات، الصور، الريلز، القصص، الرسائل والمجموعات والقنوات، وحالة التفاعل داخل التطبيق.
+                        <strong>المحتوى والتفاعل:</strong> المنشورات، الصور، مقاطع كليبس (Clips)، القصص، الرسائل والمجموعات والقنوات، وحالة التفاعل داخل التطبيق.
                       </li>
                     </ul>
                   </section>
@@ -164,7 +164,7 @@ export const LegalPagesView: React.FC<LegalPagesViewProps> = ({
                         <strong>Google Sign-In Disclosure:</strong> When you sign in with Google, Egygram only requests your basic profile (name, email, avatar) to authenticate and provision your account. We never read your Gmail, Drive, or contacts, and we never sell Google user data.
                       </li>
                       <li>
-                        <strong>User Content:</strong> Posts, photos, Reels, 24-hour Stories/Notes, channel/group messages, and Pages you create.
+                        <strong>User Content:</strong> Posts, photos, Clips, 24-hour Stories/Notes, channel/group messages, and Pages you create.
                       </li>
                     </ul>
                   </section>
@@ -323,7 +323,7 @@ export const LegalPagesView: React.FC<LegalPagesViewProps> = ({
                         <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>Google Play Billing</span>.
                       </li>
                       <li>
-                        تُضاف النجوم أو يُفعّل ترويج المنشور/الريلز تلقائياً فور التحقق السيرفري من إيصال المتجر الرسمي.
+                        تُضاف النجوم أو يُفعّل ترويج المنشور/مقطع كليبس تلقائياً فور التحقق السيرفري من إيصال المتجر الرسمي.
                       </li>
                     </ul>
                   </section>

@@ -136,20 +136,20 @@ export const CreateScreen: React.FC<Props> = ({ route, navigation }) => {
         navigation.goBack();
       } else if (mode === 'reel') {
         if (!mediaUri) {
-          showToast('اختر فيديو أو صورة لنشر الريلز.');
+          showToast('اختر فيديو أو صورة لنشر مقطع كليبس.');
           return;
         }
         const isVideo = mediaMime.startsWith('video');
         const up = await uploadMediaNative('reels', userId, mediaUri, mediaMime);
         if (up.error || !up.url) {
-          showToast(up.error || 'تعذر رفع الريلز.');
+          showToast(up.error || 'تعذر رفع مقطع كليبس.');
           return;
         }
         const { error } = await supabase.from('reels').insert({
           author_type: authorType,
           author_id: activeIdentity.id,
           author_user_id: userId,
-          title: title.trim() || 'ريلز جديد على إيجي غرام',
+          title: title.trim() || 'مقطع كليبس جديد على إيجي غرام',
           caption: body.trim(),
           poster_url: up.url,
           video_url: isVideo ? up.url : null,
@@ -160,7 +160,7 @@ export const CreateScreen: React.FC<Props> = ({ route, navigation }) => {
           showToast(error.message);
           return;
         }
-        showToast('تم نشر الريلز بنجاح!');
+        showToast('تم نشر مقطع كليبس بنجاح!');
         navigation.goBack();
       }
     } finally {
@@ -176,7 +176,7 @@ export const CreateScreen: React.FC<Props> = ({ route, navigation }) => {
           {(
             [
               { id: 'post', label: 'منشور' },
-              { id: 'reel', label: 'ريلز' },
+              { id: 'reel', label: 'كليبس' },
               { id: 'story', label: 'قصة (24 ساعة)' },
             ] as const
           ).map((m) => (
@@ -218,7 +218,7 @@ export const CreateScreen: React.FC<Props> = ({ route, navigation }) => {
             <View style={[styles.dropBox, { borderColor: colors.borderHairline, backgroundColor: colors.bgPage }]}>
               <Text style={[styles.dropTitle, { color: colors.textPrimary }]}>
                 {mode === 'reel'
-                  ? 'اختر فيديو ريلز عمودي 9:16'
+                  ? 'اختر فيديو كليبس عمودي 9:16'
                   : mode === 'story'
                     ? 'اختر صورة لقصتك (24 ساعة)'
                     : 'أضف صورة من معرضك أو الكاميرا'}
@@ -246,7 +246,7 @@ export const CreateScreen: React.FC<Props> = ({ route, navigation }) => {
             <TextInput
               value={title}
               onChangeText={setTitle}
-              placeholder="عنوان الريلز..."
+              placeholder="عنوان مقطع كليبس..."
               placeholderTextColor={colors.textMuted}
               style={[styles.input, { backgroundColor: colors.bgElevated, color: colors.textPrimary }]}
             />
@@ -260,7 +260,7 @@ export const CreateScreen: React.FC<Props> = ({ route, navigation }) => {
               mode === 'story'
                 ? 'أضف تعليقاً على قصتك (اختياري)...'
                 : mode === 'reel'
-                  ? 'اكتب وصف الريلز والهاشتاجات...'
+                  ? 'اكتب وصف كليبس والهاشتاجات...'
                   : 'اكتب تعليقاً أو شارك فكرة مع متابعيك...'
             }
             placeholderTextColor={colors.textMuted}
@@ -287,7 +287,7 @@ export const CreateScreen: React.FC<Props> = ({ route, navigation }) => {
             <ActivityIndicator color={colors.bgSurface} />
           ) : (
             <Text style={[styles.publishBtnText, { color: colors.bgSurface }]}>
-              {mode === 'reel' ? 'نشر الريلز' : mode === 'story' ? 'مشاركة القصة' : 'مشاركة المنشور'}
+              {mode === 'reel' ? 'نشر في كليبس' : mode === 'story' ? 'مشاركة القصة' : 'مشاركة المنشور'}
             </Text>
           )}
         </Pressable>

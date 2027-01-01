@@ -765,8 +765,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {[
               {
                 key: 'adRewardsEnabled' as const,
-                title: 'حماية التجربة والحد من الإعلانات المزعجة',
-                desc: 'تخصيص تصفحك لإظهار العروض والإعلانات الموثّقة الملائمة لاهتماماتك فقط.',
+                title: 'الموافقة على تخصيص الإعلانات الملائمة (Personalized Ads Consent)',
+                desc: 'تفعيل اختيارك الصريح لعرض إعلانات مخصصة وفق اهتماماتك ومنطقتك الجغرافية مع إمكانية الإلغاء في أي وقت.',
               },
               {
                 key: 'twoFactorAuth' as const,
@@ -785,7 +785,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               },
               {
                 key: 'autoSubtitles' as const,
-                title: 'تفعيل الترجمة التلقائية في الريلز',
+                title: 'تفعيل الترجمة التلقائية في كليبس (Clips)',
                 desc: 'عرض النصوص التوضيحية التلقائية فوق مقاطع الفيديو القصيرة.',
               },
             ].map((opt) => (

@@ -108,7 +108,7 @@ export const PromoteModal: React.FC<PromoteModalProps> = ({
             <MegaphoneIcon size={19} />
             <div>
               <strong style={{ fontSize: 16 }}>
-                ترويج {targetKind === 'reel' ? 'فيديو الريلز' : 'المنشور'} (Promote)
+                ترويج {targetKind === 'reel' ? 'مقطع كليبس' : 'المنشور'} (Promote)
               </strong>
               <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
                 {targetTitle.slice(0, 68)}

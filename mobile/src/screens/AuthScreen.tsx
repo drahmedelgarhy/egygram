@@ -386,11 +386,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 عالمك الاجتماعي في مكان واحد
               </Text>
               <Text style={[styles.heroSub, { color: colors.textSecondary }]}>
-                ريلز 9:16، قنوات ومجموعات فورية، رادار القريبين، وهدايا ثلاثية الأبعاد.
+                كليبس 9:16، قنوات ومجموعات فورية، رادار القريبين، وهدايا ثلاثية الأبعاد.
               </Text>
 
               <View style={styles.featurePills}>
-                {['ريلز فورية', 'قنوات ومحادثات', 'هدايا 3D'].map((tag) => (
+                {['كليبس 9:16', 'قنوات ومحادثات', 'هدايا 3D'].map((tag) => (
                   <View
                     key={tag}
                     style={[

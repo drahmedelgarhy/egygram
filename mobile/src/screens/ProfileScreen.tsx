@@ -679,7 +679,7 @@ export const ProfileScreen: React.FC = () => {
             </View>
           ) : (
             <Text style={[styles.emptySubCenter, { color: colors.textSecondary }]}>
-              لا توجد مقاطع ريلز منشورة بعد
+              لا توجد مقاطع كليبس منشورة بعد
             </Text>
           )
         ) : subTab === 'reposts' ? (

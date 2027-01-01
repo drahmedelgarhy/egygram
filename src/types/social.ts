@@ -160,6 +160,14 @@ export interface StoryItem {
   likedByMe?: boolean;
   isCloud?: boolean;
   expiresAt?: string;
+  sponsoredAd?: {
+    deliveryTokenId: string;
+    deliveryTokenSecret: string;
+    campaignId: string;
+    ctaLabel: string;
+    destinationUrl: string;
+    brandDomain: string;
+  };
 }
 
 export interface PostComment {
@@ -496,6 +504,9 @@ export interface UserSettings {
   adRewardsEnabled: boolean;
   onlineStatusVisible: boolean;
   autoSubtitles: boolean;
+  personalizedAdsConsent?: boolean;
+  adCountryCode?: string;
+  adCity?: string;
 }
 
 export interface DiscoverPerson {

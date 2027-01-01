@@ -1,34 +1,54 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MEDIA } from '../data/media';
 import {
-  addAdPaymentMethodCloud,
-  createAdCreditInvoiceCloud,
-  createAdCreativeCloud,
-  createAdSetCloud,
+  serveTargetedAds,
+  type AdPlacementSlot,
+  type CarouselCardItem,
+  type ServedTargetedAd,
+} from '../services/adDeliveryService';
+import {
+  acceptAdAccountInvitationCloud,
+  acceptAdAccountTermsCloud,
+  archiveUnfundedDraftCampaignCloud,
+  capturePayPalAdIntentCloud,
+  createAdPaymentIntentCloud,
   createAudienceCloud,
+  createNewAdAccountCloud,
   createPixelCloud,
   deleteAudienceCloud,
+  estimateTargetAudienceCloud,
+  fetchAdsAnalyticsReportCloud,
   fetchAdsManagerBundle,
-  firePixelTestEventCloud,
+  fetchBillingGatewayConfigCloud,
+  inviteAdAccountMemberCloud,
   publishCampaignDraftsCloud,
+  removeAdAccountMemberCloud,
   removeAdPaymentMethodCloud,
+  sendLivePixelDiagnosticEvent,
+  settleSandboxPaymentIntentCloud,
+  stopAndRefundCampaignCloud,
+  submitCampaignAppealCloud,
   toggleAdCreativeStatusCloud,
   toggleAdSetStatusCloud,
-  updateAdAccountSettingsCloud,
+  toggleCampaignPauseCloud,
+  updateAdAccountBusinessProfileCloud,
+  updatePixelConsentModeCloud,
+  upsertCampaignHierarchyCloud,
+  verifyKashierAdIntentCloud,
 } from '../services/adsManagerService';
 import type {
   AdAccountRecord,
-  AdAudienceRecord,
+  AdAccountRole,
+  AdCampaignRecord,
   AdCreativeRecord,
   AdCurrency,
-  AdEntityStatus,
-  AdInvoiceRecord,
-  AdPaymentMethodRecord,
-  AdPaymentMethodType,
-  AdPixelRecord,
+  AdLifecycleStatus,
+  AdsAnalyticsReport,
+  AdsManagerBundle,
   AdSetRecord,
+  AudienceEstimateResult,
 } from '../services/adsManagerService';
-import type { AdCampaign, AdLeadItem, AdObjective, Identity } from '../types/social';
+import type { AdCampaign, AdLeadItem, AdObjective, Identity, PostItem } from '../types/social';
 import { EgygramLockup } from './BrandLogo';
 import {
   ChartBarIcon,
@@ -38,17 +58,16 @@ import {
   CopyIcon,
   DownloadIcon,
   EyeIcon,
-  GridIcon,
-  LinkIcon,
+  GlobeIcon,
   LockIcon,
   MegaphoneIcon,
+  MoonIcon,
   PlusSquareIcon,
   RefreshIcon,
   SearchIcon,
   SettingsIcon,
   ShieldCheckIcon,
-  SlidersIcon,
-  SparklesIcon,
+  SunIcon,
   TargetIcon,
   TrashIcon,
   UploadIcon,
@@ -56,6 +75,7 @@ import {
   VerifiedBadge,
   WalletIcon,
 } from './Icons';
+import { TargetedPlacementAdSlot } from './TargetedPlacementAdSlot';
 
 export interface SmartCampaignLaunchPayload
   extends Omit<AdCampaign, 'id' | 'spentUsd' | 'humanViews' | 'blockedBots' | 'status' | 'createdAt'> {
@@ -83,14 +103,18 @@ interface AdsManagerViewProps {
   starsBalance: number;
   viewerUsd: number;
   adLeads?: AdLeadItem[];
+  existingPosts?: PostItem[];
   cloudUserId?: string | null;
   isCloudSession?: boolean;
   usdToEgpRate?: number;
   theme?: 'light' | 'dark';
   onToggleCampaignStatus: (campaignId: string) => void;
-  onLaunchCampaign: (payload: SmartCampaignLaunchPayload) => Promise<string | null> | string | null | void;
+  onLaunchCampaign: (
+    payload: SmartCampaignLaunchPayload
+  ) => Promise<string | null> | string | null | void;
   onOpenWallet: () => void;
   onBackToApp?: () => void;
+  onOpenLandingPage?: () => void;
   onUploadCreative?: (file: File) => Promise<string | null>;
   onNotify?: (msg: string) => void;
 }
@@ -106,1326 +130,1135 @@ type BusinessSection =
 
 type HierarchyTab = 'campaigns' | 'adsets' | 'ads';
 type ColumnsPreset = 'performance' | 'engagement' | 'conversions';
-type BreakdownMode = 'none' | 'country' | 'age' | 'placement';
-type StatusFilter = 'all' | 'active' | 'draft' | 'paused';
-type SortField = 'name' | 'budget' | 'results' | 'cpr' | 'spent' | 'impressions' | 'reach';
+type BreakdownDimension = 'none' | 'placement' | 'country' | 'device' | 'age' | 'gender';
+type StatusFilter =
+  | 'all'
+  | 'active'
+  | 'pending_review'
+  | 'draft'
+  | 'paused'
+  | 'rejected'
+  | 'exhausted'
+  | 'completed';
+type SortField = 'name' | 'budget' | 'spent' | 'impressions' | 'reach' | 'clicks' | 'conversions';
 
-const OBJECTIVE_CARDS: {
+const OBJECTIVES: {
   id: AdObjective;
-  title: string;
-  subtitle: string;
-  ctaDefault: string;
-  resultLabel: string;
+  ar: string;
+  en: string;
+  ctaAr: string;
+  ctaEn: string;
 }[] = [
-  {
-    id: 'conversions',
-    title: 'المبيعات والتحويلات',
-    subtitle: 'تحفيز الشراء المباشر وتتبع الطلبات عبر Egygram Pixel',
-    ctaDefault: 'اشترِ الآن',
-    resultLabel: 'عملية شراء',
-  },
-  {
-    id: 'leads',
-    title: 'العملاء المحتملون (Leads)',
-    subtitle: 'جمع أرقام الهواتف والطلبات بنموذج فوري داخل إيجي غرام',
-    ctaDefault: 'سجّل الآن',
-    resultLabel: 'عميل محتمل',
-  },
-  {
-    id: 'messages',
-    title: 'التفاعل والرسائل',
-    subtitle: 'زيادة المحادثات المباشرة والتفاعل على منشوراتك وصفحتك',
-    ctaDefault: 'أرسل رسالة',
-    resultLabel: 'التفاعلات',
-  },
-  {
-    id: 'traffic',
-    title: 'الزيارات (Traffic)',
-    subtitle: 'جلب زوار مهتمين لموقعك أو صفحة الهبوط الخاصة بك',
-    ctaDefault: 'زيارة الموقع',
-    resultLabel: 'مشاهدة للصفحة',
-  },
-  {
-    id: 'app_installs',
-    title: 'ترويج التطبيقات',
-    subtitle: 'توجيه مباشر لتحميل تطبيقك من App Store و Google Play',
-    ctaDefault: 'ثبّت التطبيق',
-    resultLabel: 'تثبيت تطبيق',
-  },
-  {
-    id: 'awareness',
-    title: 'الوعي والريلز',
-    subtitle: 'أقصى وصول للعلامة التجارية عبر الريلز والقصص واللايف',
-    ctaDefault: 'اكتشف المزيد',
-    resultLabel: 'وصول مميز',
-  },
+  { id: 'conversions', ar: 'المبيعات والتحويلات', en: 'Sales & Conversions', ctaAr: 'اشترِ الآن', ctaEn: 'Shop Now' },
+  { id: 'leads', ar: 'العملاء المحتملون (Leads)', en: 'Lead Generation', ctaAr: 'سجّل الآن', ctaEn: 'Sign Up' },
+  { id: 'traffic', ar: 'زيارات الموقع (Traffic)', en: 'Website Traffic', ctaAr: 'زيارة الموقع', ctaEn: 'Learn More' },
+  { id: 'messages', ar: 'الرسائل والتفاعل', en: 'Messages & Engagement', ctaAr: 'تواصل معنا', ctaEn: 'Send Message' },
+  { id: 'app_installs', ar: 'تثبيت التطبيقات', en: 'App Installs', ctaAr: 'حمّل التطبيق', ctaEn: 'Install App' },
+  { id: 'awareness', ar: 'الوعي بالعلامة والانتشار', en: 'Brand Awareness', ctaAr: 'اكتشف المزيد', ctaEn: 'Discover' },
 ];
 
-const COUNTRY_CHIPS = [
-  { code: 'EG', label: 'مصر' },
-  { code: 'SA', label: 'السعودية' },
-  { code: 'AE', label: 'الإمارات' },
-  { code: 'KW', label: 'الكويت' },
-  { code: 'QA', label: 'قطر' },
-  { code: 'JO', label: 'الأردن' },
-  { code: 'MA', label: 'المغرب' },
+const COUNTRIES = [
+  { code: 'EG', ar: 'مصر', en: 'Egypt' },
+  { code: 'SA', ar: 'السعودية', en: 'Saudi Arabia' },
+  { code: 'AE', ar: 'الإمارات', en: 'UAE' },
+  { code: 'KW', ar: 'الكويت', en: 'Kuwait' },
+  { code: 'QA', ar: 'قطر', en: 'Qatar' },
+  { code: 'JO', ar: 'الأردن', en: 'Jordan' },
+  { code: 'MA', ar: 'المغرب', en: 'Morocco' },
 ];
 
-const EGYPT_CITIES = ['القاهرة', 'الجيزة', 'الإسكندرية', 'المنصورة', 'الشيخ زايد', 'التجمع الخامس', 'الساحل الشمالي'];
-
-const PLACEMENT_OPTIONS = [
-  { id: 'feed', label: 'الخلاصة الرئيسية (Feed)' },
-  { id: 'reels', label: 'فيديوهات الريلز 9:16' },
-  { id: 'stories', label: 'القصص (Stories)' },
-  { id: 'live', label: 'إيجي غرام لايف (LIVE)' },
-  { id: 'explore', label: 'الاستكشاف والبحث' },
-  { id: 'channels', label: 'القنوات والمجموعات' },
+const EGYPT_GOVERNORATES = [
+  'القاهرة',
+  'الجيزة',
+  'الإسكندرية',
+  'الدقهلية',
+  'الشرقية',
+  'الغربية',
+  'أسيوط',
+  'أسوان',
 ];
 
-const ATTRIBUTION_OPTIONS = [
-  'النقر خلال 7 أيام أو العرض خلال يوم',
-  'النقر خلال يوم واحد',
-  'النقر خلال 7 أيام',
+const PLACEMENTS: { id: AdPlacementSlot; ar: string; en: string }[] = [
+  { id: 'feed', ar: 'الخلاصة الرئيسية (Feed)', en: 'Home Feed' },
+  { id: 'stories', ar: 'القصص (Stories)', en: 'Stories 9:16' },
+  { id: 'reels', ar: 'كليبس (Clips 9:16)', en: 'Clips 9:16' },
+  { id: 'explore', ar: 'استكشاف وبحث (Explore)', en: 'Explore' },
+  { id: 'channels', ar: 'القنوات العامة (Channels)', en: 'Public Channels' },
+  { id: 'groups', ar: 'المجموعات (Groups)', en: 'Community Groups' },
 ];
 
-const IMAGE_PRESETS = [
-  { label: 'مكتب تصميم حديث', url: MEDIA.postDesk },
-  { label: 'قهوة مختصة', url: MEDIA.postCoffee },
-  { label: 'غروب النيل', url: MEDIA.postNile },
-  { label: 'الساحل الشمالي', url: MEDIA.reelCoast },
+const DEVICES = [
+  { id: 'mobile', ar: 'هاتف ذكي (Mobile)', en: 'Mobile' },
+  { id: 'desktop', ar: 'حاسوب (Desktop)', en: 'Desktop' },
+  { id: 'tablet', ar: 'جهاز لوحي (Tablet)', en: 'Tablet' },
 ];
 
-const PAYMENT_TYPE_META: Record<
-  AdPaymentMethodType,
-  { label: string; badge: string; provider: AdPaymentMethodRecord['gatewayProvider']; isCard: boolean }
-> = {
-  visa: { label: 'بطاقة Visa', badge: 'VISA', provider: 'kashier', isCard: true },
-  mastercard: { label: 'بطاقة Mastercard', badge: 'MC', provider: 'kashier', isCard: true },
-  meeza: { label: 'بطاقة ميزة (Meeza)', badge: 'MEEZA', provider: 'kashier', isCard: true },
-  instapay: { label: 'إنستاباي (InstaPay)', badge: 'INSTAPAY', provider: 'instapay', isCard: false },
-  vodafone_cash: { label: 'محفظة إلكترونية (فودافون / اتصالات كاش)', badge: 'WALLET', provider: 'paymob', isCard: false },
-  fawry: { label: 'فوري (Fawry Pay)', badge: 'FAWRY', provider: 'paymob', isCard: false },
-  paypal: { label: 'PayPal للأعمال', badge: 'PAYPAL', provider: 'paypal', isCard: false },
-};
-
-function sanitizeCsvCell(value: string | number): string {
-  const str = String(value ?? '');
-  const neutralized = /^[=+\-@]/.test(str) ? `'${str}` : str;
-  return `"${neutralized.replace(/"/g, '""')}"`;
+function formatMoneyMinor(cents: number, currency: AdCurrency): string {
+  const major = (Number(cents || 0) / 100).toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return currency === 'USD' ? `$${major}` : `${major} EGP`;
 }
 
-function getGoalResultLabel(goal?: AdObjective): string {
-  return OBJECTIVE_CARDS.find((c) => c.id === goal)?.resultLabel || 'التفاعلات';
+function computeDeltaLabel(curr: number, prev: number): { text: string; dir: 'up' | 'down' | 'flat' } {
+  if (prev <= 0) {
+    return { text: curr > 0 ? 'جديد / New' : '—', dir: 'flat' };
+  }
+  const pct = ((curr - prev) / prev) * 100;
+  if (Math.abs(pct) < 0.05) return { text: '0.0%', dir: 'flat' };
+  return {
+    text: `${pct > 0 ? '+' : ''}${pct.toFixed(1)}%`,
+    dir: pct > 0 ? 'up' : 'down',
+  };
+}
+
+function statusLabel(status: AdLifecycleStatus, isAr: boolean): string {
+  const map: Record<AdLifecycleStatus, { ar: string; en: string }> = {
+    draft: { ar: 'مسودة', en: 'Draft' },
+    pending_review: { ar: 'قيد المراجعة', en: 'Pending Review' },
+    active: { ar: 'نشطة', en: 'Active' },
+    paused: { ar: 'متوقفة مؤقتاً', en: 'Paused' },
+    rejected: { ar: 'مرفوضة', en: 'Rejected' },
+    exhausted: { ar: 'استُنفدت الميزانية', en: 'Budget Exhausted' },
+    completed: { ar: 'مكتملة', en: 'Completed' },
+    archived: { ar: 'مؤرشفة', en: 'Archived' },
+  };
+  const item = map[status] || map.draft;
+  return isAr ? item.ar : item.en;
+}
+
+function downloadCsvFile(filename: string, headers: string[], rows: (string | number)[][]) {
+  const escapeCell = (v: string | number) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const csv =
+    '\uFEFF' +
+    [headers.map(escapeCell).join(','), ...rows.map((r) => r.map(escapeCell).join(','))].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(link.href);
 }
 
 export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
-  campaigns,
   identities,
   activeIdentity,
-  starsBalance,
-  adLeads = [],
-  cloudUserId = null,
+  existingPosts = [],
+  cloudUserId,
   isCloudSession = false,
-  usdToEgpRate = 50,
-  theme = 'light',
-  onToggleCampaignStatus,
-  onLaunchCampaign,
-  onOpenWallet,
   onBackToApp,
+  onOpenLandingPage,
   onUploadCreative,
   onNotify,
 }) => {
-  const notify = (msg: string) => {
-    if (onNotify) onNotify(msg);
-  };
+  const [lang, setLang] = useState<'ar' | 'en'>('ar');
+  const [surface, setSurface] = useState<'dark' | 'light'>('dark');
+  const isAr = lang === 'ar';
 
-  // Business Navigation & Meta View State
-  const [section, setSection] = useState<BusinessSection>('campaigns');
+  const [section, setSection] = useState<BusinessSection>('overview');
   const [hierarchyTab, setHierarchyTab] = useState<HierarchyTab>('campaigns');
+  const [selectedAccountId, setSelectedAccountId] = useState<string>('');
+  const [bundle, setBundle] = useState<AdsManagerBundle | null>(null);
+  const [analytics, setAnalytics] = useState<AdsAnalyticsReport | null>(null);
+  const [kashierConfigured, setKashierConfigured] = useState<boolean>(false);
+  const [paypalConfigured, setPaypalConfigured] = useState<boolean>(false);
+  const [paypalClientId, setPaypalClientId] = useState<string>('');
+  const [paypalSdkFallbackHint, setPaypalSdkFallbackHint] = useState<string>('');
+  const paypalButtonsRef = useRef<HTMLDivElement | null>(null);
+  const [inlineCheckoutSession, setInlineCheckoutSession] = useState<{
+    mode: 'kashier_inline' | 'paypal_inline';
+    intentId: string;
+    embedUrl: string;
+    paypalOrderId?: string;
+    paypalClientId?: string;
+    amountMajorLabel: string;
+  } | null>(null);
+  const [loadingBundle, setLoadingBundle] = useState<boolean>(true);
+  const [busyKey, setBusyKey] = useState<string>('');
+
+  // Filters, Date Range & Drill-down
+  const [dateDays, setDateDays] = useState<7 | 14 | 30 | 90>(30);
+  const [breakdownDim, setBreakdownDim] = useState<BreakdownDimension>('placement');
+  const [searchQuery, setSearchQuery] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [dateRange, setDateRange] = useState<'7d' | '30d' | 'month' | 'all'>('30d');
   const [columnsPreset, setColumnsPreset] = useState<ColumnsPreset>('performance');
-  const [breakdown, setBreakdown] = useState<BreakdownMode>('none');
   const [sortField, setSortField] = useState<SortField>('spent');
-  const [sortAsc, setSortAsc] = useState(false);
+  const [sortAsc, setSortAsc] = useState<boolean>(false);
+  const [drillCampaignId, setDrillCampaignId] = useState<string>('');
+  const [drillAdSetId, setDrillAdSetId] = useState<string>('');
 
-  // Selected Row Checkboxes (for Duplicate / Edit / A/B Test / Cascade Filtering)
-  const [selectedCampaignIds, setSelectedCampaignIds] = useState<string[]>([]);
-  const [selectedAdSetIds, setSelectedAdSetIds] = useState<string[]>([]);
-  const [selectedCreativeIds, setSelectedCreativeIds] = useState<string[]>([]);
+  // Live Placement Delivery Test Bench
+  const [testPlacement, setTestPlacement] = useState<AdPlacementSlot>('feed');
+  const [testServedAd, setTestServedAd] = useState<ServedTargetedAd | null>(null);
+  const [testLogMsg, setTestLogMsg] = useState<string>('');
+  const [testingServe, setTestingServe] = useState<boolean>(false);
 
-  // Cloud / Local State for Meta Business Entities
-  const [account, setAccount] = useState<AdAccountRecord>({
-    id: 'local-ad-acc',
-    accountCode: 'EGY-AD-21690539',
-    businessName: activeIdentity.name || 'حساب إعلانات إيجي غرام',
-    currency: 'EGP',
-    timezone: 'Africa/Cairo',
-    adBalanceUsd: 0,
-    spendCapUsd: 2000,
-    billingThresholdUsd: 20,
-    opportunityScore: 92,
-    status: 'active',
-  });
-  const [localDraftCampaigns, setLocalDraftCampaigns] = useState<AdCampaign[]>([]);
-  const [adSets, setAdSets] = useState<AdSetRecord[]>([]);
-  const [creatives, setCreatives] = useState<AdCreativeRecord[]>([]);
-  const [audiences, setAudiences] = useState<AdAudienceRecord[]>([]);
-  const [pixels, setPixels] = useState<AdPixelRecord[]>([]);
-  const [paymentMethods, setPaymentMethods] = useState<AdPaymentMethodRecord[]>([]);
-  const [invoices, setInvoices] = useState<AdInvoiceRecord[]>([]);
-  const [loadingBundle, setLoadingBundle] = useState(false);
-  const [lastRefreshedAt, setLastRefreshedAt] = useState<string>('الآن');
+  // Create New Ad Account Modal
+  const [newAccOpen, setNewAccOpen] = useState<boolean>(false);
+  const [newAccName, setNewAccName] = useState<string>('');
+  const [newAccCountry, setNewAccCountry] = useState<string>('EG');
+  const [newAccCurrency, setNewAccCurrency] = useState<AdCurrency>('EGP');
+  const [newAccTimezone, setNewAccTimezone] = useState<string>('Africa/Cairo');
+  const [newAccIndustry, setNewAccIndustry] = useState<string>('ecommerce');
+  const [newAccTaxId, setNewAccTaxId] = useState<string>('');
+  const [newAccTerms, setNewAccTerms] = useState<boolean>(true);
 
-  // 3-Tier Slide-Over Creation / Edit Drawer
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [drawerStep, setDrawerStep] = useState<'campaign' | 'adset' | 'ad'>('campaign');
-  const [editingNote, setEditingNote] = useState<string>('');
-  const [previewPlacement, setPreviewPlacement] = useState<'feed' | 'reels'>('feed');
-  const [uploadingCreative, setUploadingCreative] = useState(false);
-  const [savingCampaign, setSavingCampaign] = useState(false);
+  // Appeal Modal
+  const [appealTarget, setAppealTarget] = useState<AdCampaignRecord | null>(null);
+  const [appealReason, setAppealReason] = useState<string>('');
 
-  // Drawer Form Fields
-  const [advertiserId, setAdvertiserId] = useState(
-    identities.find((i) => i.kind === 'page')?.id || activeIdentity.id
-  );
-  const [campaignName, setCampaignName] = useState('');
-  const [campaignGoal, setCampaignGoal] = useState<AdObjective>('messages');
-  const [budgetStrategy, setBudgetStrategy] = useState<'cbo' | 'abo'>('abo');
-  const [abTestEnabled, setAbTestEnabled] = useState(false);
+  // 3-Tier Campaign -> Ad Set -> Ad Drawer State
+  const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
+  const [drawerStep, setDrawerStep] = useState<1 | 2 | 3>(1);
+  const [editCampaignId, setEditCampaignId] = useState<string>('');
+  const [editAdSetId, setEditAdSetId] = useState<string>('');
+  const [editCreativeId, setEditCreativeId] = useState<string>('');
+  const [draftIdentityId, setDraftIdentityId] = useState<string>(activeIdentity.id);
+  const [draftTitle, setDraftTitle] = useState<string>('');
+  const [draftGoal, setDraftGoal] = useState<AdObjective>('traffic');
+  const [draftBudgetStrategy, setDraftBudgetStrategy] = useState<'abo' | 'cbo'>('abo');
+  const [draftBudgetType, setDraftBudgetType] = useState<'daily' | 'lifetime'>('lifetime');
+  const [draftBudgetMajor, setDraftBudgetMajor] = useState<string>('250');
+  const [draftBidStrategy, setDraftBidStrategy] = useState<'auto_lowest_cost' | 'cost_cap' | 'bid_cap'>('auto_lowest_cost');
+  const [draftStartAt, setDraftStartAt] = useState<string>(() => new Date().toISOString().slice(0, 16));
+  const [draftEndAt, setDraftEndAt] = useState<string>('');
+  const [draftAdSetName, setDraftAdSetName] = useState<string>('المجموعة الإعلانية الرئيسية');
+  const [draftAudienceId, setDraftAudienceId] = useState<string>('');
+  const [draftExcludedAudienceIds, setDraftExcludedAudienceIds] = useState<string[]>([]);
+  const [draftCountries, setDraftCountries] = useState<string[]>(['EG']);
+  const [draftCities, setDraftCities] = useState<string[]>([]);
+  const [draftExcludedCountries, setDraftExcludedCountries] = useState<string[]>([]);
+  const [draftAgeMin, setDraftAgeMin] = useState<number>(18);
+  const [draftAgeMax, setDraftAgeMax] = useState<number>(55);
+  const [draftGender, setDraftGender] = useState<'all' | 'male' | 'female'>('all');
+  const [draftInterests, setDraftInterests] = useState<string>('تسوق، تقنية، أعمال');
+  const [draftPlacements, setDraftPlacements] = useState<AdPlacementSlot[]>(['feed', 'stories', 'reels']);
+  const [draftDevices, setDraftDevices] = useState<string[]>(['mobile', 'desktop']);
+  const [draftFreqCount, setDraftFreqCount] = useState<number>(3);
+  const [draftFreqHours, setDraftFreqHours] = useState<number>(24);
+  const [draftAdName, setDraftAdName] = useState<string>('الإعلان الرئيسي 1');
+  const [draftPixelId, setDraftPixelId] = useState<string>('');
+  const [draftExistingPostId, setDraftExistingPostId] = useState<string>('');
+  const [draftFormat, setDraftFormat] = useState<'single_image' | 'video' | 'carousel'>('single_image');
+  const [draftPrimaryText, setDraftPrimaryText] = useState<string>('');
+  const [draftHeadline, setDraftHeadline] = useState<string>('');
+  const [draftDescription, setDraftDescription] = useState<string>('');
+  const [draftMediaUrl, setDraftMediaUrl] = useState<string>('');
+  const [draftCarouselCards, setDraftCarouselCards] = useState<CarouselCardItem[]>([
+    { headline: 'العرض الأول', description: '', imageUrl: '' },
+    { headline: 'العرض الثاني', description: '', imageUrl: '' },
+  ]);
+  const [draftBrandDomain, setDraftBrandDomain] = useState<string>('egygram.com');
+  const [draftCta, setDraftCta] = useState<string>('زيارة الموقع');
+  const [draftDestUrl, setDraftDestUrl] = useState<string>('https://egygram.com');
+  const [draftLeadFormTitle, setDraftLeadFormTitle] = useState<string>('سجّل بياناتك ليتواصل معك فريقنا');
+  const [previewPlacement, setPreviewPlacement] = useState<'feed' | 'stories' | 'reels' | 'channels'>('feed');
+  const [uploadingMedia, setUploadingMedia] = useState<boolean>(false);
+  const [audienceEstimate, setAudienceEstimate] = useState<AudienceEstimateResult | null>(null);
 
-  const [adSetName, setAdSetName] = useState('المجموعة الإعلانية الأولى · مصر والخليج');
-  const [selectedAudienceId, setSelectedAudienceId] = useState('');
-  const [budgetType, setBudgetType] = useState<'daily' | 'lifetime'>('daily');
-  const [budgetDisplayAmount, setBudgetDisplayAmount] = useState<number>(1500); // EGP default (~$30)
-  const [bidStrategy, setBidStrategy] = useState<'auto_lowest_cost' | 'cost_cap' | 'bid_cap'>('auto_lowest_cost');
-  const [attributionSetting, setAttributionSetting] = useState(ATTRIBUTION_OPTIONS[0]);
-  const [targetCountries, setTargetCountries] = useState<string[]>(['EG', 'SA']);
-  const [ageRange, setAgeRange] = useState('18-45');
-  const [genderTarget, setGenderTarget] = useState<'all' | 'male' | 'female'>('all');
-  const [audienceInterest, setAudienceInterest] = useState('التجارة الإلكترونية وريادة الأعمال');
-  const [placements, setPlacements] = useState<string[]>(['feed', 'reels', 'stories', 'explore']);
-
-  const [adName, setAdName] = useState('إعلان رئيسي 1');
-  const [adFormat, setAdFormat] = useState<'single_image' | 'video' | 'carousel'>('single_image');
-  const [adText, setAdText] = useState('');
-  const [headline, setHeadline] = useState('');
-  const [brandDomain, setBrandDomain] = useState('egygram.com');
-  const [destinationUrl, setDestinationUrl] = useState('https://egygram.com');
-  const [leadFormTitle, setLeadFormTitle] = useState('سجّل بياناتك الآن وسيتواصل معك فريقنا فوراً');
-  const [ctaLabel, setCtaLabel] = useState('أرسل رسالة');
-  const [previewImage, setPreviewImage] = useState(MEDIA.postDesk);
-  const [selectedPixelId, setSelectedPixelId] = useState('');
-
-  // Billing Modals (Add Payment Method + Add Ad Credit)
-  const [addCardModalOpen, setAddCardModalOpen] = useState(false);
-  const [newMethodType, setNewMethodType] = useState<AdPaymentMethodType>('visa');
-  const [cardHolder, setCardHolder] = useState(activeIdentity.name || '');
-  const [cardLast4Input, setCardLast4Input] = useState('');
-  const [cardExpMonth, setCardExpMonth] = useState('08');
-  const [cardExpYear, setCardExpYear] = useState('2029');
-  const [walletIdentifier, setWalletIdentifier] = useState('');
-  const [makeDefaultMethod, setMakeDefaultMethod] = useState(true);
-
-  const [topupModalOpen, setTopupModalOpen] = useState(false);
-  const [topupAmountDisplay, setTopupAmountDisplay] = useState('1000');
-
-  // New Audience Form
-  const [audName, setAudName] = useState('');
-  const [audType, setAudType] = useState<'saved' | 'custom' | 'lookalike'>('saved');
+  // Audiences Tab Form
+  const [audName, setAudName] = useState<string>('');
+  const [audType, setAudType] = useState<'saved' | 'custom'>('saved');
   const [audCountries, setAudCountries] = useState<string[]>(['EG']);
-  const [audCities, setAudCities] = useState<string[]>(['القاهرة', 'الجيزة']);
-  const [audAgeMin, setAudAgeMin] = useState(20);
-  const [audAgeMax, setAudAgeMax] = useState(44);
+  const [audCities, setAudCities] = useState<string[]>([]);
+  const [audExclCountries, setAudExclCountries] = useState<string[]>([]);
+  const [audAgeMin, setAudAgeMin] = useState<number>(18);
+  const [audAgeMax, setAudAgeMax] = useState<number>(50);
   const [audGender, setAudGender] = useState<'all' | 'male' | 'female'>('all');
-  const [audInterests, setAudInterests] = useState('التسوق، العقارات، التقنية');
+  const [audInterests, setAudInterests] = useState<string>('تجارة إلكترونية، عقارات');
 
-  // New Pixel Form
-  const [pixelName, setPixelName] = useState('');
-  const [pixelDomain, setPixelDomain] = useState('');
+  // Events Manager / Pixel Form
+  const [pxName, setPxName] = useState<string>('');
+  const [pxDomain, setPxDomain] = useState<string>('egygram.com');
+  const [pxRequireConsent, setPxRequireConsent] = useState<boolean>(false);
+  const [diagEventName, setDiagEventName] = useState<string>('Purchase');
+  const [diagValueMajor, setDiagValueMajor] = useState<string>('450');
+  const [diagEventId, setDiagEventId] = useState<string>(() => `ord_${Date.now().toString(36)}`);
+  const [diagEgclid, setDiagEgclid] = useState<string>('');
 
-  // Account Settings Draft
-  const [settingsBusinessName, setSettingsBusinessName] = useState(account.businessName);
-  const [settingsCurrency, setSettingsCurrency] = useState<AdCurrency>(account.currency);
-  const [settingsTimezone, setSettingsTimezone] = useState(account.timezone);
-  const [settingsSpendCap, setSettingsSpendCap] = useState(String(Math.round(account.spendCapUsd * usdToEgpRate)));
-  const [settingsThreshold, setSettingsThreshold] = useState(String(Math.round(account.billingThresholdUsd * usdToEgpRate)));
+  // Billing Tab Form
+  const [topupAmountMajor, setTopupAmountMajor] = useState<string>('500');
+  const [topupMethod, setTopupMethod] = useState<
+    'kashier_card' | 'kashier_wallet' | 'paypal' | 'sandbox'
+  >('sandbox');
+  const [topupSaveCard, setTopupSaveCard] = useState<boolean>(true);
+  const [sandboxCardBrand, setSandboxCardBrand] = useState<'visa' | 'mastercard'>('visa');
+  const [sandboxCardLast4, setSandboxCardLast4] = useState<string>('4242');
 
-  // Currency Formatter (EGP ج.م. or USD $)
-  const fx = Math.max(1, usdToEgpRate || 50);
-  const formatMoneyFromUsd = (usd: number): string => {
-    if (account.currency === 'EGP') {
-      const egp = usd * fx;
-      return `${egp.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج.م.`;
-    }
-    return `$${usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  };
+  // Settings & Team RBAC Form
+  const [bizNameDraft, setBizNameDraft] = useState<string>('');
+  const [bizCountryDraft, setBizCountryDraft] = useState<string>('EG');
+  const [bizCurrencyDraft, setBizCurrencyDraft] = useState<AdCurrency>('EGP');
+  const [bizTzDraft, setBizTzDraft] = useState<string>('Africa/Cairo');
+  const [bizIndustryDraft, setBizIndustryDraft] = useState<string>('general');
+  const [bizTaxDraft, setBizTaxDraft] = useState<string>('');
+  const [bizAddrDraft, setBizAddrDraft] = useState<string>('');
+  const [bizWebDraft, setBizWebDraft] = useState<string>('');
+  const [bizSpendCapDraft, setBizSpendCapDraft] = useState<string>('0');
+  const [inviteHandle, setInviteHandle] = useState<string>('');
+  const [inviteRole, setInviteRole] = useState<'admin' | 'advertiser' | 'analyst'>('advertiser');
+  const [acceptTokenDraft, setAcceptTokenDraft] = useState<string>('');
 
-  const formatMoneyFromCents = (cents: number, currency: AdCurrency): string => {
-    const val = cents / 100;
-    if (currency === 'EGP') {
-      return `${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج.م.`;
-    }
-    return `$${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  };
+  const notify = useCallback(
+    (msg: string) => {
+      onNotify?.(msg);
+    },
+    [onNotify]
+  );
 
-  // Load Ads Manager Bundle from Supabase
-  const loadCloudBundle = async () => {
-    if (!isCloudSession || !cloudUserId) return;
-    setLoadingBundle(true);
-    const bundle = await fetchAdsManagerBundle(cloudUserId, activeIdentity.name);
-    if (bundle) {
-      setAccount(bundle.account);
-      setSettingsBusinessName(bundle.account.businessName);
-      setSettingsCurrency(bundle.account.currency);
-      setSettingsTimezone(bundle.account.timezone);
-      setSettingsSpendCap(
-        String(
-          Math.round(
-            bundle.account.currency === 'EGP'
-              ? bundle.account.spendCapUsd * fx
-              : bundle.account.spendCapUsd
-          )
-        )
-      );
-      setSettingsThreshold(
-        String(
-          Math.round(
-            bundle.account.currency === 'EGP'
-              ? bundle.account.billingThresholdUsd * fx
-              : bundle.account.billingThresholdUsd
-          )
-        )
-      );
-      setAdSets(bundle.adSets);
-      setCreatives(bundle.creatives);
-      setAudiences(bundle.audiences);
-      setPixels(bundle.pixels);
-      setPaymentMethods(bundle.paymentMethods);
-      setInvoices(bundle.invoices);
-      setLastRefreshedAt(
-        new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })
-      );
-    }
-    setLoadingBundle(false);
-  };
+  const [anchorEpochMs] = useState<number>(() => Date.now());
+
+  const dateRangeStrings = useMemo(() => {
+    const endDate = new Date(anchorEpochMs).toISOString().slice(0, 10);
+    const startDate = new Date(anchorEpochMs - (dateDays - 1) * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    return {
+      startDate,
+      endDate,
+    };
+  }, [anchorEpochMs, dateDays]);
+
+  const reloadPlatformData = useCallback(
+    async (targetAccId?: string) => {
+      if (!isCloudSession || !cloudUserId) {
+        setLoadingBundle(false);
+        return;
+      }
+      setLoadingBundle(true);
+      const [bRes, gwRes] = await Promise.all([
+        fetchAdsManagerBundle(
+          cloudUserId,
+          activeIdentity.name,
+          targetAccId || selectedAccountId || undefined
+        ),
+        fetchBillingGatewayConfigCloud(),
+      ]);
+
+      setKashierConfigured(gwRes.kashierConfigured);
+      setPaypalConfigured(gwRes.paypalConfigured);
+      setPaypalClientId(gwRes.paypalClientId);
+
+      if (bRes) {
+        setBundle(bRes);
+        setSelectedAccountId(bRes.account.id);
+        setBizNameDraft(bRes.account.businessName);
+        setBizCountryDraft(bRes.account.countryCode);
+        setBizCurrencyDraft(bRes.account.currency);
+        setBizTzDraft(bRes.account.timezone);
+        setBizIndustryDraft(bRes.account.industry);
+        setBizTaxDraft(bRes.account.taxId);
+        setBizAddrDraft(bRes.account.businessAddress);
+        setBizWebDraft(bRes.account.websiteUrl);
+        setBizSpendCapDraft(
+          bRes.account.spendCapCents > 0 ? String(bRes.account.spendCapMajor) : '0'
+        );
+
+        const rep = await fetchAdsAnalyticsReportCloud({
+          adAccountId: bRes.account.id,
+          startDate: dateRangeStrings.startDate,
+          endDate: dateRangeStrings.endDate,
+          breakdown: breakdownDim,
+        });
+        setAnalytics(rep);
+      }
+      setLoadingBundle(false);
+    },
+    [
+      activeIdentity.name,
+      breakdownDim,
+      cloudUserId,
+      dateRangeStrings.endDate,
+      dateRangeStrings.startDate,
+      isCloudSession,
+      selectedAccountId,
+    ]
+  );
 
   useEffect(() => {
+    let cancelled = false;
     if (!isCloudSession || !cloudUserId) return;
-    let alive = true;
-    void fetchAdsManagerBundle(cloudUserId, activeIdentity.name).then((bundle) => {
-      if (!alive || !bundle) return;
-      setAccount(bundle.account);
-      setSettingsBusinessName(bundle.account.businessName);
-      setSettingsCurrency(bundle.account.currency);
-      setSettingsTimezone(bundle.account.timezone);
-      setSettingsSpendCap(
-        String(
-          Math.round(
-            bundle.account.currency === 'EGP'
-              ? bundle.account.spendCapUsd * fx
-              : bundle.account.spendCapUsd
-          )
-        )
+    void fetchAdsManagerBundle(
+      cloudUserId,
+      activeIdentity.name,
+      selectedAccountId || undefined
+    ).then(async (bRes) => {
+      if (cancelled || !bRes) {
+        if (!cancelled) setLoadingBundle(false);
+        return;
+      }
+      const [gwRes, rep] = await Promise.all([
+        fetchBillingGatewayConfigCloud(),
+        fetchAdsAnalyticsReportCloud({
+          adAccountId: bRes.account.id,
+          startDate: dateRangeStrings.startDate,
+          endDate: dateRangeStrings.endDate,
+          breakdown: breakdownDim,
+        }),
+      ]);
+      if (cancelled) return;
+      setKashierConfigured(gwRes.kashierConfigured);
+      setPaypalConfigured(gwRes.paypalConfigured);
+      setPaypalClientId(gwRes.paypalClientId);
+      setBundle(bRes);
+      setSelectedAccountId(bRes.account.id);
+      setBizNameDraft(bRes.account.businessName);
+      setBizCountryDraft(bRes.account.countryCode);
+      setBizCurrencyDraft(bRes.account.currency);
+      setBizTzDraft(bRes.account.timezone);
+      setBizIndustryDraft(bRes.account.industry);
+      setBizTaxDraft(bRes.account.taxId);
+      setBizAddrDraft(bRes.account.businessAddress);
+      setBizWebDraft(bRes.account.websiteUrl);
+      setBizSpendCapDraft(
+        bRes.account.spendCapCents > 0 ? String(bRes.account.spendCapMajor) : '0'
       );
-      setSettingsThreshold(
-        String(
-          Math.round(
-            bundle.account.currency === 'EGP'
-              ? bundle.account.billingThresholdUsd * fx
-              : bundle.account.billingThresholdUsd
-          )
-        )
-      );
-      setAdSets(bundle.adSets);
-      setCreatives(bundle.creatives);
-      setAudiences(bundle.audiences);
-      setPixels(bundle.pixels);
-      setPaymentMethods(bundle.paymentMethods);
-      setInvoices(bundle.invoices);
+      setAnalytics(rep);
+      setLoadingBundle(false);
     });
     return () => {
-      alive = false;
+      cancelled = true;
     };
-  }, [activeIdentity.name, cloudUserId, fx, isCloudSession]);
+  }, [
+    activeIdentity.name,
+    breakdownDim,
+    cloudUserId,
+    dateRangeStrings.endDate,
+    dateRangeStrings.startDate,
+    isCloudSession,
+    selectedAccountId,
+  ]);
 
-  // Unified Campaigns List (Cloud + Local Drafts)
-  const allCampaigns = useMemo(() => {
-    const map = new Map<string, AdCampaign>();
-    for (const d of localDraftCampaigns) map.set(d.id, d);
-    for (const c of campaigns) map.set(c.id, c);
-    return Array.from(map.values());
-  }, [campaigns, localDraftCampaigns]);
+  // Auto-handle PayPal In-Context Capture or Kashier Inline 3DS Return URL parameters
+  useEffect(() => {
+    if (!isCloudSession || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const ppCapture = params.get('paypal_ads_capture') === '1';
+    const kashierDone = params.get('kashier_ads_done') === '1';
+    const returnedIntentId = (params.get('intent_id') || '').trim();
+    const ppToken = (params.get('token') || '').trim();
+    if ((!ppCapture && !kashierDone) || !returnedIntentId) return;
 
-  // Synthesize Level 2 (Ad Sets) & Level 3 (Ads) for legacy campaigns that don't have child rows yet
-  const allAdSets = useMemo<AdSetRecord[]>(() => {
-    const byCampaign = new Set(adSets.map((s) => s.campaignId));
-    const derived: AdSetRecord[] = allCampaigns
-      .filter((c) => !byCampaign.has(c.id))
-      .map((c) => ({
-        id: `set-${c.id}`,
-        campaignId: c.id,
-        name: `مجموعة إعلانية · ${c.audienceLocation || 'مصر والخليج'}`,
-        status: c.status,
-        deliveryNote: c.deliveryNote || '',
-        budgetType: c.budgetStrategy === 'cbo' ? 'cbo' : c.budgetType || 'daily',
-        budgetUsd: c.budgetUsd,
-        spentUsd: c.spentUsd,
-        bidStrategy: c.bidStrategy || 'auto_lowest_cost',
-        attributionSetting: c.attributionSetting || ATTRIBUTION_OPTIONS[0],
-        countries: c.targetCountries?.length ? c.targetCountries : ['EG'],
-        ageRange: c.ageRange || '18-45',
-        gender: c.genderTarget || 'all',
-        interests: c.audienceInterest || 'عام',
-        placements: c.placements?.length ? c.placements : [c.placement || 'feed'],
-        impressions: c.humanViews,
-        reach: c.reachCount ?? Math.round(c.humanViews * 0.78),
-        resultsCount: (c.leadsCount || 0) + (c.clicksCount || 0) + (c.conversionsCount || 0),
-        createdAt: c.createdAt,
-      }));
-    return [...adSets, ...derived];
-  }, [adSets, allCampaigns]);
+    const cleanUrl = window.location.origin + window.location.pathname;
+    window.history.replaceState({}, '', cleanUrl);
 
-  const allCreatives = useMemo<AdCreativeRecord[]>(() => {
-    const byCampaign = new Set(creatives.map((a) => a.campaignId));
-    const derived: AdCreativeRecord[] = allCampaigns
-      .filter((c) => !byCampaign.has(c.id))
-      .map((c) => ({
-        id: `ad-${c.id}`,
-        campaignId: c.id,
-        adSetId: `set-${c.id}`,
-        name: `إعلان · ${c.title}`,
-        status: c.status,
-        deliveryNote: c.deliveryNote || '',
-        format: 'single_image',
-        identityName: c.advertiserName,
-        identityHandle: c.advertiserHandle,
-        identityAvatar: c.advertiserAvatar,
-        primaryText: c.adText,
-        headline: c.title,
-        description: c.brandDomain,
-        mediaUrl: c.image || MEDIA.postDesk,
-        ctaLabel: c.ctaLabel,
-        destinationUrl: c.destinationUrl || 'https://egygram.com',
-        leadFormTitle: c.leadFormTitle || '',
-        impressions: c.humanViews,
-        clicks: c.clicksCount || 0,
-        resultsCount: (c.leadsCount || 0) + (c.clicksCount || 0) + (c.conversionsCount || 0),
-        spentUsd: c.spentUsd,
-        createdAt: c.createdAt,
-      }));
-    return [...creatives, ...derived];
-  }, [allCampaigns, creatives]);
+    let cancelled = false;
+    if (ppCapture) {
+      void capturePayPalAdIntentCloud({
+        intentId: returnedIntentId,
+        paypalOrderId: ppToken || undefined,
+      }).then(async (cap) => {
+        if (cancelled) return;
+        setSection('billing');
+        setInlineCheckoutSession(null);
+        if (cap.ok) {
+          notify(
+            isAr
+              ? `تم تحصيل دفعة PayPal وشحن الرصيد الإعلاني بنجاح (${cap.invoiceNumber || ''})!`
+              : `PayPal payment captured and wallet credited (${cap.invoiceNumber || ''})!`
+          );
+        } else if (cap.error) {
+          notify(cap.error);
+        }
+        await reloadPlatformData(selectedAccountId || undefined);
+      });
+    } else if (kashierDone) {
+      void verifyKashierAdIntentCloud({ intentId: returnedIntentId })
+        .then(async (ver) => {
+          if (cancelled) return;
+          setSection('billing');
+          setInlineCheckoutSession(null);
+          if (ver.ok && ver.paid) {
+            notify(
+              isAr
+                ? `تم التحقق من دفعة Kashier وشحن المحفظة الإعلانية (${ver.invoiceNumber || ''})!`
+                : `Kashier payment verified and wallet credited (${ver.invoiceNumber || ''})!`
+            );
+          } else {
+            notify(
+              isAr
+                ? 'اكتملت خطوة التحقق البنكي 3DS — تم تحديث حالة المحفظة الإعلانية.'
+                : 'Completed 3D Secure verification — refreshed wallet status.'
+            );
+          }
+          await reloadPlatformData(selectedAccountId || undefined);
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [isAr, isCloudSession, notify, reloadPlatformData, selectedAccountId]);
+
+  // Listen to official Kashier embedded iframe postMessage events (matching Goldprice.day inline UX)
+  useEffect(() => {
+    if (!inlineCheckoutSession || inlineCheckoutSession.mode !== 'kashier_inline') return;
+    const activeIntentId = inlineCheckoutSession.intentId;
+
+    const onMessage = (event: MessageEvent) => {
+      if (
+        event.origin !== 'https://checkout.kashier.io' &&
+        event.origin !== 'https://payments.kashier.io'
+      ) {
+        return;
+      }
+      const msg = event.data as { message?: string } | null;
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.message === 'closeIframe') {
+        setInlineCheckoutSession(null);
+      } else if (msg.message === 'paymentSuccess') {
+        void verifyKashierAdIntentCloud({ intentId: activeIntentId }).then(async (ver) => {
+          if (ver.ok && ver.paid) {
+            setInlineCheckoutSession(null);
+            notify(
+              isAr
+                ? `تم تأكيد الدفع البنكي وشحن الرصيد الإعلاني فوراً (${ver.invoiceNumber || ''})!`
+                : `Card payment verified and wallet credited (${ver.invoiceNumber || ''})!`
+            );
+            await reloadPlatformData(selectedAccountId || undefined);
+          }
+        });
+      }
+    };
+
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [inlineCheckoutSession, isAr, notify, reloadPlatformData, selectedAccountId]);
+
+  // Mount official PayPal JS SDK Buttons directly inside the Dark Navy Billing Panel
+  useEffect(() => {
+    if (
+      !inlineCheckoutSession ||
+      inlineCheckoutSession.mode !== 'paypal_inline' ||
+      !inlineCheckoutSession.paypalOrderId
+    ) {
+      return;
+    }
+    const resolvedClientId = inlineCheckoutSession.paypalClientId || paypalClientId;
+    if (!resolvedClientId) return;
+
+    let cancelled = false;
+    const activeIntentId = inlineCheckoutSession.intentId;
+    const activeOrderId = inlineCheckoutSession.paypalOrderId;
+
+    const mountButtons = async () => {
+      const container = paypalButtonsRef.current;
+      if (!container) return;
+      container.innerHTML = '';
+
+      const scriptId = 'egygram-ads-paypal-sdk';
+      const sdkSrc = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(
+        resolvedClientId
+      )}&currency=USD&intent=capture`;
+
+      type PayPalNamespace = {
+        Buttons: (opts: {
+          style?: Record<string, string>;
+          createOrder: () => Promise<string>;
+          onApprove: (data: { orderID?: string }) => Promise<void>;
+          onError?: (err: unknown) => void;
+        }) => { render: (el: HTMLElement) => Promise<void> };
+      };
+
+      const loadSdk = (): Promise<PayPalNamespace> =>
+        new Promise((resolve, reject) => {
+          const win = window as unknown as { paypal?: PayPalNamespace };
+          if (win.paypal?.Buttons) {
+            resolve(win.paypal);
+            return;
+          }
+          const existing = document.getElementById(scriptId) as HTMLScriptElement | null;
+          if (existing && existing.src !== sdkSrc) {
+            existing.remove();
+          }
+          const script = document.createElement('script');
+          script.id = scriptId;
+          script.src = sdkSrc;
+          script.async = true;
+          script.onload = () => {
+            const loaded = (window as unknown as { paypal?: PayPalNamespace }).paypal;
+            if (loaded?.Buttons) resolve(loaded);
+            else reject(new Error('PayPal Buttons unavailable'));
+          };
+          script.onerror = () => reject(new Error('تعذر تحميل PayPal SDK المدمج.'));
+          document.body.appendChild(script);
+        });
+
+      try {
+        const pp = await loadSdk();
+        if (cancelled || !paypalButtonsRef.current) return;
+        setPaypalSdkFallbackHint('');
+        await pp
+          .Buttons({
+            style: { layout: 'vertical', color: 'blue', shape: 'rect', label: 'paypal' },
+            createOrder: async () => activeOrderId,
+            onApprove: async (data) => {
+              const cap = await capturePayPalAdIntentCloud({
+                intentId: activeIntentId,
+                paypalOrderId: data.orderID || activeOrderId,
+              });
+              if (cap.ok) {
+                setInlineCheckoutSession(null);
+                notify(
+                  isAr
+                    ? `تم تحصيل دفعة PayPal وشحن المحفظة الإعلانية فوراً (${cap.invoiceNumber || ''})!`
+                    : `PayPal payment captured and wallet credited (${cap.invoiceNumber || ''})!`
+                );
+                await reloadPlatformData(selectedAccountId || undefined);
+              } else if (cap.error) {
+                notify(cap.error);
+              }
+            },
+            onError: () => {
+              if (!cancelled) {
+                setPaypalSdkFallbackHint(
+                  isAr
+                    ? 'يمكنك أيضاً إتمام الموافقة من الزر الاحتياطي أدناه.'
+                    : 'You can also approve via the fallback button below.'
+                );
+              }
+            },
+          })
+          .render(paypalButtonsRef.current);
+      } catch (err) {
+        if (!cancelled) {
+          setPaypalSdkFallbackHint(
+            err instanceof Error ? err.message : 'PayPal SDK blocked by browser extension'
+          );
+        }
+      }
+    };
+
+    void mountButtons();
+    return () => {
+      cancelled = true;
+    };
+  }, [inlineCheckoutSession, isAr, notify, paypalClientId, reloadPlatformData, selectedAccountId]);
+
+  // Live Audience Size Estimator inside Drawer
+  useEffect(() => {
+    if (!drawerOpen || !isCloudSession) return;
+    let cancelled = false;
+    void estimateTargetAudienceCloud({
+      countries: draftCountries,
+      cities: draftCities,
+      ageMin: draftAgeMin,
+      ageMax: draftAgeMax,
+      gender: draftGender,
+    }).then((est) => {
+      if (!cancelled) setAudienceEstimate(est);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [drawerOpen, isCloudSession, draftCountries, draftCities, draftAgeMin, draftAgeMax, draftGender]);
+
+  const account: AdAccountRecord | null = bundle?.account || null;
+  const currency: AdCurrency = account?.currency || 'EGP';
+  const myRole: AdAccountRole = account?.myRole || 'analyst';
+  const canWriteCampaigns =
+    (myRole === 'owner' || myRole === 'admin' || myRole === 'advertiser') &&
+    account?.status === 'active';
+  const canManageBillingAndTeam = myRole === 'owner' || myRole === 'admin';
+
+  const campaigns = useMemo(() => bundle?.campaigns ?? [], [bundle?.campaigns]);
+  const adSets = useMemo(() => bundle?.adSets ?? [], [bundle?.adSets]);
+  const creatives = useMemo(() => bundle?.creatives ?? [], [bundle?.creatives]);
+  const audiences = bundle?.audiences || [];
+  const pixels = bundle?.pixels || [];
+  const pixelEvents = bundle?.pixelEvents || [];
+  const paymentMethods = bundle?.paymentMethods || [];
+  const paymentIntents = bundle?.paymentIntents || [];
+  const walletTransactions = bundle?.walletTransactions || [];
+  const invoices = bundle?.invoices || [];
+  const leads = bundle?.leads || [];
+  const members = bundle?.members || [];
+  const invitations = bundle?.invitations || [];
+  const auditLogs = bundle?.auditLogs || [];
 
   const draftCampaigns = useMemo(
-    () => allCampaigns.filter((c) => c.status === 'draft'),
-    [allCampaigns]
+    () => campaigns.filter((c) => c.status === 'draft'),
+    [campaigns]
   );
 
-  // Compute primary result count per campaign cleanly
-  const getCampaignResults = (c: AdCampaign): number => {
-    const goal = c.campaignGoal || 'traffic';
-    if (goal === 'leads') return c.leadsCount || 0;
-    if (goal === 'conversions') return c.conversionsCount || 0;
-    if (goal === 'awareness') return c.humanViews || 0;
-    return (c.clicksCount || 0) + (c.leadsCount || 0) + Math.round((c.humanViews || 0) * 0.04);
-  };
-
-  // Filtered & Sorted Campaigns
+  // Filtered & Sorted Campaigns / Ad Sets / Creatives
   const filteredCampaigns = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const list = allCampaigns.filter((c) => {
+    const list = campaigns.filter((c) => {
+      if (c.status === 'archived') return false;
       if (statusFilter !== 'all' && c.status !== statusFilter) return false;
-      if (!q) return true;
-      return (
-        c.title.toLowerCase().includes(q) ||
-        c.advertiserName.toLowerCase().includes(q) ||
-        c.audienceLocation.toLowerCase().includes(q) ||
-        c.id.toLowerCase().includes(q)
-      );
-    });
-    return [...list].sort((a, b) => {
-      const mul = sortAsc ? 1 : -1;
-      switch (sortField) {
-        case 'name':
-          return a.title.localeCompare(b.title, 'ar') * mul;
-        case 'budget':
-          return (a.budgetUsd - b.budgetUsd) * mul;
-        case 'results':
-          return (getCampaignResults(a) - getCampaignResults(b)) * mul;
-        case 'impressions':
-          return (a.humanViews - b.humanViews) * mul;
-        case 'reach':
-          return ((a.reachCount ?? a.humanViews * 0.78) - (b.reachCount ?? b.humanViews * 0.78)) * mul;
-        case 'cpr': {
-          const ra = getCampaignResults(a);
-          const rb = getCampaignResults(b);
-          const ca = ra > 0 ? a.spentUsd / ra : 99999;
-          const cb = rb > 0 ? b.spentUsd / rb : 99999;
-          return (ca - cb) * mul;
-        }
-        default:
-          return (a.spentUsd - b.spentUsd) * mul;
+      if (q && !`${c.title} ${c.advertiserName} ${c.brandDomain}`.toLowerCase().includes(q)) {
+        return false;
       }
+      return true;
     });
-  }, [allCampaigns, searchQuery, sortAsc, sortField, statusFilter]);
+
+    return [...list].sort((a, b) => {
+      let diff = 0;
+      if (sortField === 'name') diff = a.title.localeCompare(b.title);
+      else if (sortField === 'budget') diff = a.budgetCents - b.budgetCents;
+      else if (sortField === 'spent') diff = a.spentCents - b.spentCents;
+      else if (sortField === 'impressions') diff = a.impressions - b.impressions;
+      else if (sortField === 'reach') diff = a.reach - b.reach;
+      else if (sortField === 'clicks') diff = a.clicks - b.clicks;
+      else if (sortField === 'conversions') diff = a.conversions - b.conversions;
+      return sortAsc ? diff : -diff;
+    });
+  }, [campaigns, searchQuery, sortAsc, sortField, statusFilter]);
 
   const filteredAdSets = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return allAdSets.filter((s) => {
-      if (selectedCampaignIds.length > 0 && !selectedCampaignIds.includes(s.campaignId)) return false;
+    return adSets.filter((s) => {
+      if (s.status === 'archived') return false;
+      if (drillCampaignId && s.campaignId !== drillCampaignId) return false;
       if (statusFilter !== 'all' && s.status !== statusFilter) return false;
-      if (!q) return true;
-      return s.name.toLowerCase().includes(q) || s.interests.toLowerCase().includes(q);
+      if (q && !`${s.name} ${s.interests}`.toLowerCase().includes(q)) return false;
+      return true;
     });
-  }, [allAdSets, searchQuery, selectedCampaignIds, statusFilter]);
+  }, [adSets, drillCampaignId, searchQuery, statusFilter]);
 
   const filteredCreatives = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return allCreatives.filter((a) => {
-      if (selectedCampaignIds.length > 0 && !selectedCampaignIds.includes(a.campaignId)) return false;
-      if (selectedAdSetIds.length > 0 && !selectedAdSetIds.includes(a.adSetId)) return false;
-      if (statusFilter !== 'all' && a.status !== statusFilter) return false;
-      if (!q) return true;
-      return a.name.toLowerCase().includes(q) || a.headline.toLowerCase().includes(q);
+    return creatives.filter((cr) => {
+      if (cr.status === 'archived') return false;
+      if (drillCampaignId && cr.campaignId !== drillCampaignId) return false;
+      if (drillAdSetId && cr.adSetId !== drillAdSetId) return false;
+      if (statusFilter !== 'all' && cr.status !== statusFilter) return false;
+      if (q && !`${cr.name} ${cr.headline} ${cr.primaryText}`.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
     });
-  }, [allCreatives, searchQuery, selectedAdSetIds, selectedCampaignIds, statusFilter]);
+  }, [creatives, drillAdSetId, drillCampaignId, searchQuery, statusFilter]);
 
-  // Aggregate Totals
-  const totals = useMemo(() => {
-    const totalSpent = filteredCampaigns.reduce((s, c) => s + c.spentUsd, 0);
-    const totalBudget = filteredCampaigns.reduce((s, c) => s + c.budgetUsd, 0);
-    const totalImpressions = filteredCampaigns.reduce((s, c) => s + c.humanViews, 0);
-    const totalReach = filteredCampaigns.reduce(
-      (s, c) => s + (c.reachCount ?? Math.round(c.humanViews * 0.78)),
-      0
-    );
-    const totalResults = filteredCampaigns.reduce((s, c) => s + getCampaignResults(c), 0);
-    const totalClicks = filteredCampaigns.reduce((s, c) => s + (c.clicksCount || 0), 0);
-    const activeCount = allCampaigns.filter((c) => c.status === 'active').length;
-    return {
-      totalSpent,
-      totalBudget,
-      totalImpressions,
-      totalReach,
-      totalResults,
-      totalClicks,
-      activeCount,
-      avgCprUsd: totalResults > 0 ? totalSpent / totalResults : 0,
-      avgCpmUsd: totalImpressions > 0 ? (totalSpent / totalImpressions) * 1000 : 0,
-      avgCtr: totalImpressions > 0 ? (totalClicks / totalImpressions) * 100 : 0,
-    };
-  }, [allCampaigns, filteredCampaigns]);
-
-  // Helpers for Drawer & Actions
-  const selectedAdvertiser = identities.find((i) => i.id === advertiserId) || activeIdentity;
-
-  const openNewCampaignDrawer = (presetGoal?: AdObjective) => {
-    const goal = presetGoal || 'messages';
-    const meta = OBJECTIVE_CARDS.find((o) => o.id === goal) || OBJECTIVE_CARDS[0];
-    setCampaignGoal(goal);
-    setCtaLabel(meta.ctaDefault);
-    setCampaignName(`حملة ${meta.title} · ${new Date().toLocaleDateString('ar-EG')}`);
-    setAdSetName('مجموعة الجمهور الأساسي · مصر والسعودية');
-    setAdName('إعلان 1 · التصميم الرئيسي');
-    setAdText('');
-    setHeadline('');
-    setEditingNote('');
-    setDrawerStep('campaign');
-    setDrawerOpen(true);
-  };
-
-  const openEditCampaignDrawer = (camp: AdCampaign) => {
-    setCampaignName(camp.title);
-    setCampaignGoal(camp.campaignGoal || 'messages');
-    setBudgetStrategy(camp.budgetStrategy || 'abo');
-    setAbTestEnabled(Boolean(camp.abTestEnabled));
-    setBudgetType(camp.budgetType || 'daily');
-    setBudgetDisplayAmount(
-      Math.round(account.currency === 'EGP' ? camp.budgetUsd * fx : camp.budgetUsd)
-    );
-    setAttributionSetting(camp.attributionSetting || ATTRIBUTION_OPTIONS[0]);
-    setTargetCountries(camp.targetCountries?.length ? camp.targetCountries : ['EG']);
-    setAgeRange(camp.ageRange || '18-45');
-    setGenderTarget(camp.genderTarget || 'all');
-    setAudienceInterest(camp.audienceInterest || 'عام');
-    setPlacements(camp.placements?.length ? camp.placements : ['feed', 'reels']);
-    setAdText(camp.adText);
-    setHeadline(camp.title);
-    setBrandDomain(camp.brandDomain || 'egygram.com');
-    setDestinationUrl(camp.destinationUrl || 'https://egygram.com');
-    setCtaLabel(camp.ctaLabel || 'اكتشف المزيد');
-    setPreviewImage(camp.image || MEDIA.postDesk);
-    setEditingNote(`نسخة معدّلة من: ${camp.title}`);
-    setDrawerStep('campaign');
-    setDrawerOpen(true);
-  };
-
-  const handleDuplicateSelected = (singleCamp?: AdCampaign) => {
-    const targets = singleCamp
-      ? [singleCamp]
-      : allCampaigns.filter((c) => selectedCampaignIds.includes(c.id));
-    if (targets.length === 0) {
-      notify('حدد حملة واحدة على الأقل لتكرارها');
-      return;
-    }
-    const clones: AdCampaign[] = targets.map((c, idx) => ({
-      ...c,
-      id: `draft-${Date.now()}-${idx}`,
-      title: `${c.title} — نسخة`,
-      status: 'draft',
-      spentUsd: 0,
-      humanViews: 0,
-      reachCount: 0,
-      clicksCount: 0,
-      leadsCount: 0,
-      conversionsCount: 0,
-      createdAt: 'مسودة الآن',
-      isCloud: false,
-    }));
-    setLocalDraftCampaigns((prev) => [...clones, ...prev]);
-    notify(`تم تكرار ${clones.length} حملة كمسودة — اضغط «مراجعة ونشر» عند الجاهزية`);
-  };
-
-  const handleCreateAbTest = () => {
-    const base = allCampaigns.find((c) => selectedCampaignIds.includes(c.id)) || allCampaigns[0];
-    if (!base) {
-      openNewCampaignDrawer('conversions');
-      setAbTestEnabled(true);
-      return;
-    }
-    const variantB: AdCampaign = {
-      ...base,
-      id: `draft-ab-${Date.now()}`,
-      title: `${base.title} [اختبار A/B — النسخة B]`,
-      abTestEnabled: true,
-      status: 'draft',
-      spentUsd: 0,
-      humanViews: 0,
-      reachCount: 0,
-      clicksCount: 0,
-      leadsCount: 0,
-      conversionsCount: 0,
-      createdAt: 'مسودة اختبار A/B',
-      isCloud: false,
-    };
-    setLocalDraftCampaigns((prev) => [variantB, ...prev]);
-    notify('تم إنشاء نسخة اختبار A/B كمسودة لمقارنة الأداء والتكلفة لكل نتيجة');
-  };
-
-  const handlePublishAllDrafts = async () => {
-    if (draftCampaigns.length === 0) return;
-    setSavingCampaign(true);
-    try {
-      const cloudDraftIds = draftCampaigns.filter((d) => d.isCloud).map((d) => d.id);
-      if (cloudDraftIds.length > 0 && isCloudSession) {
-        await publishCampaignDraftsCloud(cloudDraftIds);
-      }
-      const localDrafts = localDraftCampaigns.filter((d) => d.status === 'draft');
-      for (const draft of localDrafts) {
-        await onLaunchCampaign({
-          advertiserId: draft.advertiserId,
-          advertiserName: draft.advertiserName,
-          advertiserHandle: draft.advertiserHandle,
-          advertiserAvatar: draft.advertiserAvatar,
-          title: draft.title,
-          adText: draft.adText,
-          image: draft.image,
-          brandDomain: draft.brandDomain,
-          ctaLabel: draft.ctaLabel,
-          objective: draft.campaignGoal || 'traffic',
-          campaignGoal: draft.campaignGoal || 'traffic',
-          budgetType: draft.budgetType || 'daily',
-          bidStrategy: draft.bidStrategy || 'auto_lowest_cost',
-          audienceLocation: draft.audienceLocation,
-          targetCountries: draft.targetCountries || ['EG'],
-          ageRange: draft.ageRange || '18-45',
-          genderTarget: draft.genderTarget || 'all',
-          deviceTarget: draft.deviceTarget || 'all',
-          audienceInterest: draft.audienceInterest,
-          placement: draft.placement || 'feed',
-          placements: draft.placements || ['feed', 'reels'],
-          destinationUrl: draft.destinationUrl || 'https://egygram.com',
-          appStoreUrl: draft.appStoreUrl || 'https://apps.apple.com',
-          leadFormTitle: draft.leadFormTitle || '',
-          budgetUsd: draft.budgetUsd,
-          viewerRewardUsd: 0.00005,
-          budgetStrategy: draft.budgetStrategy || 'abo',
-          abTestEnabled: draft.abTestEnabled,
-          attributionSetting: draft.attributionSetting,
-        });
-      }
-      setLocalDraftCampaigns([]);
-      notify(`تمت مراجعة ونشر ${draftCampaigns.length} مسودة بنجاح!`);
-      await loadCloudBundle();
-    } finally {
-      setSavingCampaign(false);
-    }
-  };
-
-  const handleDiscardDrafts = () => {
-    setLocalDraftCampaigns([]);
-    notify('تم تجاهل جميع المسودات غير المنشورة');
-  };
-
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (onUploadCreative) {
-      setUploadingCreative(true);
-      const url = await onUploadCreative(file);
-      setUploadingCreative(false);
-      if (url) setPreviewImage(url);
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') setPreviewImage(reader.result);
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleSubmitDrawer = async (asDraft: boolean) => {
-    if (savingCampaign) return;
-    const finalTitle = campaignName.trim() || `حملة ${OBJECTIVE_CARDS.find((o) => o.id === campaignGoal)?.title || 'إعلانية'}`;
-    const finalText = adText.trim() || headline.trim() || 'اكتشف أحدث عروضنا الحصرية على إيجي غرام الآن.';
-    const budgetUsdVal = Math.max(
-      10,
-      +(account.currency === 'EGP' ? budgetDisplayAmount / fx : budgetDisplayAmount).toFixed(2)
-    );
-    const locationLabel = COUNTRY_CHIPS.filter((c) => targetCountries.includes(c.code))
-      .map((c) => c.label)
-      .join('، ');
-    const primaryPlacement: 'feed' | 'reels' | 'channels' =
-      placements.includes('reels') && !placements.includes('feed')
-        ? 'reels'
-        : placements.includes('channels') && !placements.includes('feed')
-          ? 'channels'
-          : 'feed';
-
-    if (asDraft) {
-      const draftId = `draft-${Date.now()}`;
-      const newDraft: AdCampaign = {
-        id: draftId,
-        advertiserId: selectedAdvertiser.id,
-        advertiserName: selectedAdvertiser.name,
-        advertiserHandle: selectedAdvertiser.handle,
-        advertiserAvatar: selectedAdvertiser.avatar,
-        title: finalTitle,
-        adText: finalText,
-        image: previewImage,
-        brandDomain: brandDomain.trim() || 'egygram.com',
-        ctaLabel: ctaLabel.trim() || 'اكتشف المزيد',
-        objective: campaignGoal,
-        campaignGoal,
-        budgetType,
-        bidStrategy,
-        budgetStrategy,
-        abTestEnabled,
-        attributionSetting,
-        audienceLocation: locationLabel || 'مصر',
-        targetCountries,
-        ageRange,
-        genderTarget,
-        deviceTarget: 'all',
-        audienceInterest,
-        placement: primaryPlacement,
-        placements,
-        destinationUrl: destinationUrl.trim() || 'https://egygram.com',
-        leadFormTitle: leadFormTitle.trim(),
-        budgetUsd: budgetUsdVal,
-        spentUsd: 0,
-        humanViews: 0,
-        reachCount: 0,
-        blockedBots: 0,
-        viewerRewardUsd: 0.00005,
-        status: 'draft',
-        createdAt: 'مسودة الآن',
-        isCloud: false,
-      };
-      setLocalDraftCampaigns((prev) => [newDraft, ...prev]);
-      setDrawerOpen(false);
-      notify(`تم حفظ "${finalTitle}" كمسودة — اضغط «مراجعة ونشر» لتفعيلها`);
-      return;
-    }
-
-    setSavingCampaign(true);
-    try {
-      const createdId = await onLaunchCampaign({
-        advertiserId: selectedAdvertiser.id,
-        advertiserName: selectedAdvertiser.name,
-        advertiserHandle: selectedAdvertiser.handle,
-        advertiserAvatar: selectedAdvertiser.avatar,
-        title: finalTitle,
-        adText: finalText,
-        image: previewImage,
-        brandDomain: brandDomain.trim() || 'egygram.com',
-        ctaLabel: ctaLabel.trim() || 'اكتشف المزيد',
-        objective: campaignGoal,
-        campaignGoal,
-        budgetType,
-        bidStrategy,
-        budgetStrategy,
-        abTestEnabled,
-        attributionSetting,
-        audienceLocation: locationLabel || 'مصر',
-        targetCountries,
-        ageRange,
-        genderTarget,
-        deviceTarget: 'all',
-        audienceInterest,
-        placement: primaryPlacement,
-        placements,
-        destinationUrl: destinationUrl.trim() || 'https://egygram.com',
-        appStoreUrl: 'https://apps.apple.com',
-        leadFormTitle: leadFormTitle.trim(),
-        budgetUsd: budgetUsdVal,
-        viewerRewardUsd: 0.00005,
-      });
-
-      // Persist linked Level-2 Ad Set + Level-3 Ad Creative on Supabase!
-      if (createdId && isCloudSession && cloudUserId && account.id !== 'local-ad-acc') {
-        const setRes = await createAdSetCloud({
-          ownerUserId: cloudUserId,
-          adAccountId: account.id,
-          campaignId: createdId,
-          audienceId: selectedAudienceId || undefined,
-          name: adSetName.trim() || `مجموعة · ${locationLabel || 'مصر'}`,
-          status: 'active',
-          budgetType: budgetStrategy === 'cbo' ? 'cbo' : budgetType,
-          budgetUsd: budgetUsdVal,
-          bidStrategy,
-          attributionSetting,
-          countries: targetCountries,
-          ageRange,
-          gender: genderTarget,
-          interests: audienceInterest,
-          placements,
-        });
-        if (setRes.adSet) {
-          setAdSets((prev) => [setRes.adSet!, ...prev]);
-          const adRes = await createAdCreativeCloud({
-            ownerUserId: cloudUserId,
-            adAccountId: account.id,
-            campaignId: createdId,
-            adSetId: setRes.adSet.id,
-            pixelId: selectedPixelId || undefined,
-            name: adName.trim() || `إعلان · ${finalTitle}`,
-            status: 'active',
-            format: adFormat,
-            identityName: selectedAdvertiser.name,
-            identityHandle: selectedAdvertiser.handle,
-            identityAvatar: selectedAdvertiser.avatar,
-            primaryText: finalText,
-            headline: headline.trim() || finalTitle,
-            description: brandDomain.trim(),
-            mediaUrl: previewImage,
-            ctaLabel: ctaLabel.trim() || 'اكتشف المزيد',
-            destinationUrl: destinationUrl.trim() || 'https://egygram.com',
-            leadFormTitle: leadFormTitle.trim(),
-          });
-          if (adRes.creative) {
-            setCreatives((prev) => [adRes.creative!, ...prev]);
-          }
-        }
-      }
-      setDrawerOpen(false);
-    } finally {
-      setSavingCampaign(false);
-    }
-  };
-
-  // Toggle AdSet / Ad Status
-  const handleToggleAdSet = async (setRow: AdSetRecord) => {
-    const next = setRow.status === 'active' ? 'paused' : 'active';
-    setAdSets((prev) => prev.map((s) => (s.id === setRow.id ? { ...s, status: next } : s)));
-    if (isCloudSession && !setRow.id.startsWith('set-')) {
-      await toggleAdSetStatusCloud(setRow.id, next);
-    } else {
-      onToggleCampaignStatus(setRow.campaignId);
-    }
-  };
-
-  const handleToggleCreative = async (adRow: AdCreativeRecord) => {
-    const next = adRow.status === 'active' ? 'paused' : 'active';
-    setCreatives((prev) => prev.map((a) => (a.id === adRow.id ? { ...a, status: next } : a)));
-    if (isCloudSession && !adRow.id.startsWith('ad-')) {
-      await toggleAdCreativeStatusCloud(adRow.id, next);
-    } else {
-      onToggleCampaignStatus(adRow.campaignId);
-    }
-  };
-
-  // CSV Exports
-  const exportCampaignsCsv = () => {
-    const headers = [
-      'Campaign Name',
-      'Status',
-      'Objective',
-      'Attribution',
-      'Budget',
-      'Spent',
-      'Results',
-      'Cost Per Result',
-      'Impressions',
-      'Reach',
-    ];
-    const rows = filteredCampaigns.map((c) => {
-      const res = getCampaignResults(c);
-      const cpr = res > 0 ? c.spentUsd / res : 0;
-      return [
-        c.title,
-        c.status,
-        c.campaignGoal || c.objective,
-        c.attributionSetting || ATTRIBUTION_OPTIONS[0],
-        formatMoneyFromUsd(c.budgetUsd),
-        formatMoneyFromUsd(c.spentUsd),
-        res,
-        res > 0 ? formatMoneyFromUsd(cpr) : '-',
-        c.humanViews,
-        c.reachCount ?? Math.round(c.humanViews * 0.78),
-      ]
-        .map(sanitizeCsvCell)
-        .join(',');
-    });
-    const csv = `\uFEFF${headers.map(sanitizeCsvCell).join(',')}\n${rows.join('\n')}`;
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `egygram-ads-report-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    notify('تم تصدير تقرير الحملات بصيغة CSV بنجاح');
-  };
-
-  const exportLeadsCsv = () => {
-    if (adLeads.length === 0) return;
-    const headers = ['الاسم', 'الهاتف', 'البريد الإلكتروني', 'الحملة', 'ملاحظات', 'التاريخ'];
-    const rows = adLeads.map((l) =>
-      [l.leadName, l.leadPhone, l.leadEmail, l.campaignTitle, l.leadNote, l.createdAt]
-        .map(sanitizeCsvCell)
-        .join(',')
-    );
-    const csv = `\uFEFF${headers.map(sanitizeCsvCell).join(',')}\n${rows.join('\n')}`;
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `egygram-leads-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    notify('تم تحميل ملف العملاء المحتملين (Leads CSV)');
-  };
-
-  // Save Audience
-  const handleSaveAudience = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!audName.trim()) return;
-    const interestsArr = audInterests
-      .split(/[،,]/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const estSize = Math.round(audCountries.length * 480000 * ((audAgeMax - audAgeMin) / 25));
-
-    if (isCloudSession && cloudUserId && account.id !== 'local-ad-acc') {
-      const res = await createAudienceCloud({
-        ownerUserId: cloudUserId,
-        adAccountId: account.id,
-        name: audName,
-        audienceType: audType,
-        countries: audCountries,
-        cities: audCities,
-        ageMin: audAgeMin,
-        ageMax: audAgeMax,
-        gender: audGender,
-        interests: interestsArr,
-        estimatedSize: estSize,
-      });
-      if (res.error || !res.audience) {
-        notify(res.error || 'تعذر حفظ الجمهور');
-        return;
-      }
-      setAudiences((prev) => [res.audience!, ...prev]);
-    } else {
-      setAudiences((prev) => [
-        {
-          id: `aud-${Date.now()}`,
-          name: audName.trim(),
-          audienceType: audType,
-          countries: audCountries,
-          cities: audCities,
-          ageMin: audAgeMin,
-          ageMax: audAgeMax,
-          gender: audGender,
-          interests: interestsArr,
-          estimatedSize: estSize,
-          createdAt: 'الآن',
-        },
-        ...prev,
-      ]);
-    }
-    setAudName('');
-    notify('تم حفظ الجمهور المستهدف ويمكنك اختياره في أي مجموعة إعلانية');
-  };
-
-  // Create Pixel
-  const handleCreatePixel = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!pixelName.trim()) return;
-    if (isCloudSession && cloudUserId && account.id !== 'local-ad-acc') {
-      const res = await createPixelCloud({
-        ownerUserId: cloudUserId,
-        adAccountId: account.id,
-        name: pixelName,
-        domain: pixelDomain,
-      });
-      if (res.error || !res.pixel) {
-        notify(res.error || 'تعذر إنشاء Egygram Pixel');
-        return;
-      }
-      setPixels((prev) => [res.pixel!, ...prev]);
-    } else {
-      setPixels((prev) => [
-        {
-          id: `px-${Date.now()}`,
-          pixelCode: `EGY-PX-${Math.floor(100000000 + Math.random() * 899999999)}`,
-          name: pixelName.trim(),
-          domain: pixelDomain.trim() || 'mystore.com',
-          status: 'active',
-          eventsCount: 0,
-          createdAt: 'الآن',
-        },
-        ...prev,
-      ]);
-    }
-    setPixelName('');
-    setPixelDomain('');
-    notify('تم إنشاء Egygram Pixel بنجاح! انسخ الكود وأضفه في متجرك.');
-  };
-
-  // Add PCI-Safe Payment Method
-  const handleAddPaymentMethod = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const meta = PAYMENT_TYPE_META[newMethodType];
-    const cleanLast4 = meta.isCard
-      ? cardLast4Input.replace(/\D/g, '').slice(-4)
-      : walletIdentifier.replace(/\s+/g, '').slice(-4);
-    if (meta.isCard && cleanLast4.length !== 4) {
-      notify('أدخل آخر 4 أرقام للبطاقة فقط للتحقق الآمن عبر البوابة');
-      return;
-    }
-    if (!meta.isCard && walletIdentifier.trim().length < 4) {
-      notify('أدخل معرّف المحفظة أو إنستاباي الصحيح');
-      return;
-    }
-    const label = meta.isCard
-      ? `${meta.label} •••• ${cleanLast4}`
-      : `${meta.label} · ${walletIdentifier.trim()}`;
-
-    if (isCloudSession && cloudUserId && account.id !== 'local-ad-acc') {
-      const res = await addAdPaymentMethodCloud({
-        ownerUserId: cloudUserId,
-        adAccountId: account.id,
-        methodType: newMethodType,
-        label,
-        last4: cleanLast4,
-        expMonth: meta.isCard ? Number(cardExpMonth) : undefined,
-        expYear: meta.isCard ? Number(cardExpYear) : undefined,
-        holderName: cardHolder.trim() || activeIdentity.name,
-        gatewayProvider: meta.provider,
-        isDefault: makeDefaultMethod,
-      });
-      if (res.error || !res.method) {
-        notify(res.error || 'تعذر حفظ وسيلة الدفع');
-        return;
-      }
-      setPaymentMethods((prev) =>
-        makeDefaultMethod
-          ? [res.method!, ...prev.map((m) => ({ ...m, isDefault: false }))]
-          : [res.method!, ...prev]
-      );
-    } else {
-      const localM: AdPaymentMethodRecord = {
-        id: `pm-${Date.now()}`,
-        adAccountId: account.id,
-        methodType: newMethodType,
-        label,
-        last4: cleanLast4,
-        expMonth: meta.isCard ? Number(cardExpMonth) : undefined,
-        expYear: meta.isCard ? Number(cardExpYear) : undefined,
-        holderName: cardHolder.trim() || activeIdentity.name,
-        gatewayProvider: meta.provider,
-        isDefault: makeDefaultMethod,
-        status: 'verified',
-        createdAt: 'الآن',
-      };
-      setPaymentMethods((prev) =>
-        makeDefaultMethod ? [localM, ...prev.map((m) => ({ ...m, isDefault: false }))] : [localM, ...prev]
-      );
-    }
-    setCardLast4Input('');
-    setWalletIdentifier('');
-    setAddCardModalOpen(false);
-    notify('تم ربط وسيلة الدفع بحسابك الإعلاني بشكل آمن ومشفّر (PCI-DSS)');
-  };
-
-  // Top-Up Ad Credit Invoice
-  const handleTopupAdCredit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const numericVal = Number(topupAmountDisplay);
-    if (!Number.isFinite(numericVal) || numericVal < 5) return;
-    const defaultPm = paymentMethods.find((m) => m.isDefault) || paymentMethods[0];
-    const pmLabel = defaultPm?.label || 'بطاقة بنكية (بوابة الويب المباشرة)';
-    const amountCents = Math.round(numericVal * 100);
-
-    if (isCloudSession && cloudUserId) {
-      const res = await createAdCreditInvoiceCloud({
-        amountCents,
-        currency: account.currency,
-        paymentMethodLabel: pmLabel,
-      });
-      if (res.error || !res.invoice) {
-        notify(res.error || 'تعذر إنشاء طلب شحن الرصيد الإعلاني');
-        return;
-      }
-      setInvoices((prev) => [res.invoice!, ...prev]);
-    } else {
-      setInvoices((prev) => [
-        {
-          id: `inv-${Date.now()}`,
-          invoiceNumber: `INV-EGY-${Date.now().toString().slice(-6)}`,
-          entryType: 'credit_topup',
-          amountCents,
-          currency: account.currency,
-          paymentMethodLabel: pmLabel,
-          campaignTitle: 'شحن رصيد الحساب الإعلاني (الويب المباشر)',
-          status: 'pending',
-          createdAt: 'الآن',
-        },
-        ...prev,
-      ]);
-    }
-    setTopupModalOpen(false);
-    notify('تم إصدار فاتورة شحن الرصيد الإعلاني — ستتفعّل فوراً عند ربط مفاتيح بوابة الدفع الحية (Kashier / Paymob)');
-  };
-
-  // Save Account Settings
-  const handleSaveAccountSettings = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const capNumeric = Math.max(50, Number(settingsSpendCap) || 1000);
-    const thrNumeric = Math.max(10, Number(settingsThreshold) || 20);
-    const capUsd = settingsCurrency === 'EGP' ? capNumeric / fx : capNumeric;
-    const thrUsd = settingsCurrency === 'EGP' ? thrNumeric / fx : thrNumeric;
-
-    if (isCloudSession && account.id !== 'local-ad-acc') {
-      const res = await updateAdAccountSettingsCloud(account.id, {
-        businessName: settingsBusinessName,
-        currency: settingsCurrency,
-        timezone: settingsTimezone,
-        spendCapUsd: capUsd,
-        billingThresholdUsd: thrUsd,
-      });
-      if (!res.ok) {
-        notify(res.error || 'تعذر حفظ الإعدادات');
-        return;
-      }
-    }
-    setAccount((prev) => ({
-      ...prev,
-      businessName: settingsBusinessName.trim() || prev.businessName,
-      currency: settingsCurrency,
-      timezone: settingsTimezone,
-      spendCapUsd: +capUsd.toFixed(2),
-      billingThresholdUsd: +thrUsd.toFixed(2),
-    }));
-    notify('تم حفظ إعدادات الحساب الإعلاني بنجاح');
-  };
-
-  const handleSortClick = (field: SortField) => {
-    if (sortField === field) {
-      setSortAsc((prev) => !prev);
-    } else {
-      setSortField(field);
+  const toggleSort = (f: SortField) => {
+    if (sortField === f) setSortAsc((p) => !p);
+    else {
+      setSortField(f);
       setSortAsc(false);
     }
   };
 
-  const renderDeliveryCell = (status: AdEntityStatus, note?: string) => {
-    if (status === 'active') {
-      return (
-        <span className="eg-ads-delivery">
-          <span className="eg-ads-dot is-active" />
-          <span>نشطة</span>
-        </span>
-      );
-    }
-    if (status === 'draft') {
-      return (
-        <span className="eg-ads-delivery">
-          <span className="eg-ads-dot is-draft" />
-          <span>مسودة</span>
-        </span>
-      );
-    }
-    if (status === 'error') {
-      return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span className="eg-ads-delivery">
-            <span className="eg-ads-dot is-error" />
-            <span>لا يتم عرضه</span>
-          </span>
-          <span className="eg-ads-error-pill">{note || 'خطأ في الإعلان'}</span>
-        </div>
-      );
-    }
-    return (
-      <span className="eg-ads-delivery">
-        <span className="eg-ads-dot is-paused" />
-        <span>متوقف</span>
-      </span>
-    );
+  // Open Drawer for New Campaign OR Edit Existing Campaign
+  const openCreateDrawer = () => {
+    setEditCampaignId('');
+    setEditAdSetId('');
+    setEditCreativeId('');
+    setDraftIdentityId(activeIdentity.id);
+    setDraftTitle('');
+    setDraftGoal('traffic');
+    setDraftBudgetStrategy('abo');
+    setDraftBudgetType('lifetime');
+    setDraftBudgetMajor(currency === 'EGP' ? '300' : '25');
+    setDraftBidStrategy('auto_lowest_cost');
+    setDraftStartAt(new Date().toISOString().slice(0, 16));
+    setDraftEndAt('');
+    setDraftAdSetName(isAr ? 'المجموعة الإعلانية الرئيسية' : 'Primary Ad Set');
+    setDraftAudienceId('');
+    setDraftExcludedAudienceIds([]);
+    setDraftCountries(['EG']);
+    setDraftCities([]);
+    setDraftExcludedCountries([]);
+    setDraftAgeMin(18);
+    setDraftAgeMax(55);
+    setDraftGender('all');
+    setDraftInterests('تسوق، تقنية، أعمال');
+    setDraftPlacements(['feed', 'stories', 'reels']);
+    setDraftDevices(['mobile', 'desktop']);
+    setDraftFreqCount(3);
+    setDraftFreqHours(24);
+    setDraftAdName(isAr ? 'الإعلان الرئيسي 1' : 'Primary Ad 1');
+    setDraftPixelId(pixels[0]?.id || '');
+    setDraftExistingPostId('');
+    setDraftFormat('single_image');
+    setDraftPrimaryText('');
+    setDraftHeadline('');
+    setDraftDescription('');
+    setDraftMediaUrl('');
+    setDraftBrandDomain('egygram.com');
+    setDraftCta(isAr ? 'زيارة الموقع' : 'Learn More');
+    setDraftDestUrl('https://egygram.com');
+    setDraftLeadFormTitle(isAr ? 'سجّل بياناتك للتواصل السريع' : 'Leave your contact details');
+    setDrawerStep(1);
+    setDrawerOpen(true);
   };
 
-  // Breakdown segments for visual drill-down inside table
-  const getBreakdownSlices = (c: AdCampaign) => {
-    if (breakdown === 'country') {
-      const codes = c.targetCountries?.length ? c.targetCountries : ['EG', 'SA'];
-      return codes.map((code, idx) => ({
-        label: COUNTRY_CHIPS.find((x) => x.code === code)?.label || code,
-        ratio: idx === 0 ? 0.62 : 0.38 / Math.max(1, codes.length - 1),
-      }));
+  const openEditDrawer = (camp: AdCampaignRecord) => {
+    const linkedSet: AdSetRecord | undefined = adSets.find((s) => s.campaignId === camp.id);
+    const linkedCr: AdCreativeRecord | undefined = creatives.find((cr) => cr.campaignId === camp.id);
+
+    setEditCampaignId(camp.id);
+    setEditAdSetId(linkedSet?.id || '');
+    setEditCreativeId(linkedCr?.id || '');
+    setDraftIdentityId(camp.advertiserId);
+    setDraftTitle(camp.title);
+    setDraftGoal(camp.campaignGoal);
+    setDraftBudgetStrategy(camp.budgetStrategy);
+    setDraftBudgetType(camp.budgetType);
+    setDraftBudgetMajor(String(camp.budgetMajor));
+    setDraftBidStrategy(camp.bidStrategy);
+    setDraftStartAt(camp.startAt ? camp.startAt.slice(0, 16) : new Date().toISOString().slice(0, 16));
+    setDraftEndAt(camp.endAt ? camp.endAt.slice(0, 16) : '');
+
+    setDraftAdSetName(linkedSet?.name || 'المجموعة الإعلانية الرئيسية');
+    setDraftAudienceId(linkedSet?.audienceId || '');
+    setDraftExcludedAudienceIds(linkedSet?.excludedAudienceIds || []);
+    setDraftCountries(linkedSet?.countries || camp.targetCountries || ['EG']);
+    setDraftCities(linkedSet?.cities || []);
+    setDraftExcludedCountries(linkedSet?.excludedCountries || []);
+    setDraftAgeMin(linkedSet?.ageMin || 18);
+    setDraftAgeMax(linkedSet?.ageMax || 55);
+    setDraftGender(linkedSet?.gender || camp.genderTarget || 'all');
+    setDraftInterests(linkedSet?.interests || 'عام');
+    setDraftPlacements((linkedSet?.placements || camp.placements || ['feed']) as AdPlacementSlot[]);
+    setDraftDevices(linkedSet?.deviceTypes || ['mobile', 'desktop']);
+    setDraftFreqCount(linkedSet?.frequencyCapCount || 3);
+    setDraftFreqHours(linkedSet?.frequencyCapWindowHours || 24);
+
+    setDraftAdName(linkedCr?.name || 'الإعلان الرئيسي 1');
+    setDraftPixelId(linkedCr?.pixelId || '');
+    setDraftExistingPostId(linkedCr?.existingPostId || '');
+    setDraftFormat(linkedCr?.format || 'single_image');
+    setDraftPrimaryText(linkedCr?.primaryText || camp.adText);
+    setDraftHeadline(linkedCr?.headline || camp.title);
+    setDraftDescription(linkedCr?.description || '');
+    setDraftMediaUrl(linkedCr?.mediaUrl || camp.imageUrl || '');
+    if (linkedCr?.carouselCards && linkedCr.carouselCards.length >= 2) {
+      setDraftCarouselCards(linkedCr.carouselCards);
     }
-    if (breakdown === 'age') {
-      return [
-        { label: '18 — 24 سنة', ratio: 0.28 },
-        { label: '25 — 34 سنة', ratio: 0.46 },
-        { label: '35 — 44 سنة', ratio: 0.26 },
-      ];
-    }
-    if (breakdown === 'placement') {
-      const pls = c.placements?.length ? c.placements : ['feed', 'reels'];
-      return pls.map((p, idx) => ({
-        label: PLACEMENT_OPTIONS.find((x) => x.id === p)?.label || p,
-        ratio: idx === 0 ? 0.55 : 0.45 / Math.max(1, pls.length - 1),
-      }));
-    }
-    return [];
+    setDraftBrandDomain(camp.brandDomain || 'egygram.com');
+    setDraftCta(linkedCr?.ctaLabel || camp.ctaLabel || 'زيارة الموقع');
+    setDraftDestUrl(linkedCr?.destinationUrl || camp.destinationUrl || 'https://egygram.com');
+    setDraftLeadFormTitle(linkedCr?.leadFormTitle || camp.leadFormTitle || '');
+    setDrawerStep(1);
+    setDrawerOpen(true);
   };
 
-  const toggleAllRows = (checked: boolean) => {
-    if (hierarchyTab === 'campaigns') {
-      setSelectedCampaignIds(checked ? filteredCampaigns.map((c) => c.id) : []);
-    } else if (hierarchyTab === 'adsets') {
-      setSelectedAdSetIds(checked ? filteredAdSets.map((s) => s.id) : []);
+  const handleCreativeFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const allowedMime = /^(image\/(jpeg|png|webp|gif)|video\/(mp4|webm))$/i;
+    if (!allowedMime.test(file.type)) {
+      notify(isAr ? 'نوع الملف غير مدعوم. ارفع JPG/PNG/WebP أو فيديو MP4/WebM.' : 'Unsupported file type. Use JPG/PNG/WebP or MP4/WebM.');
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      notify(isAr ? 'حجم الملف يتجاوز الحد الأقصى (25 ميجابايت).' : 'File exceeds 25MB limit.');
+      return;
+    }
+    if (!onUploadCreative) {
+      notify(isAr ? 'يرجى تسجيل الدخول السحابي لرفع الوسائط.' : 'Sign in to upload media.');
+      return;
+    }
+    setUploadingMedia(true);
+    const uploadedUrl = await onUploadCreative(file);
+    setUploadingMedia(false);
+    if (uploadedUrl) {
+      setDraftMediaUrl(uploadedUrl);
+      if (file.type.startsWith('video/')) setDraftFormat('video');
+      notify(isAr ? 'تم رفع وسائط الإعلان والتحقق منها بنجاح.' : 'Creative media uploaded and verified.');
+    }
+  };
+
+  const isValidHttpsDest = useMemo(() => {
+    const u = draftDestUrl.trim();
+    if (!u) return draftGoal === 'leads';
+    return /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}/i.test(u) && !/(javascript:|data:)/i.test(u);
+  }, [draftDestUrl, draftGoal]);
+
+  const handleSaveOrSubmitCampaign = async (submitForReview: boolean) => {
+    if (!account) return;
+    if (draftTitle.trim().length < 2 || draftPrimaryText.trim().length < 2) {
+      notify(isAr ? 'يرجى إدخال اسم الحملة والنص الأساسي للإعلان.' : 'Please enter campaign title and primary ad text.');
+      return;
+    }
+    if (!isValidHttpsDest) {
+      notify(isAr ? 'رابط الوجهة يجب أن يبدأ بـ https:// لنطاق صالح.' : 'Destination URL must be a valid https:// address.');
+      return;
+    }
+    if (draftPlacements.length === 0) {
+      notify(isAr ? 'اختر موضع عرض واحداً على الأقل.' : 'Select at least one placement.');
+      return;
+    }
+
+    const budgetMajorNum = Number(draftBudgetMajor);
+    if (!Number.isFinite(budgetMajorNum) || budgetMajorNum < 10) {
+      notify(isAr ? 'الحد الأدنى للميزانية هو 10 وحدات عملة.' : 'Minimum budget is 10.00.');
+      return;
+    }
+    const budgetCents = Math.round(budgetMajorNum * 100);
+
+    if (submitForReview && !account.termsAcceptedAt) {
+      notify(isAr ? 'يجب قبول شروط وسياسات الإعلانات أولاً قبل إرسال الحملة للمراجعة.' : 'Accept Advertising Terms first before submitting for review.');
+      return;
+    }
+
+    const chosenIdentity =
+      identities.find((i) => i.id === draftIdentityId) || activeIdentity;
+
+    const mediaUrls =
+      draftFormat === 'carousel'
+        ? draftCarouselCards.map((c) => c.imageUrl.trim()).filter(Boolean)
+        : draftMediaUrl.trim()
+          ? [draftMediaUrl.trim()]
+          : [];
+
+    setBusyKey('save-campaign');
+    const res = await upsertCampaignHierarchyCloud({
+      adAccountId: account.id,
+      campaignId: editCampaignId || undefined,
+      adSetId: editAdSetId || undefined,
+      creativeId: editCreativeId || undefined,
+      submitForReview,
+      advertiserType: chosenIdentity.kind === 'page' ? 'page' : 'profile',
+      advertiserId: chosenIdentity.id,
+      advertiserName: chosenIdentity.name,
+      advertiserHandle: chosenIdentity.handle,
+      advertiserAvatar: chosenIdentity.avatar,
+      title: draftTitle.trim(),
+      adSetName: draftAdSetName.trim() || 'Primary Ad Set',
+      adName: draftAdName.trim() || 'Primary Ad',
+      adText: draftPrimaryText.trim(),
+      headline: draftHeadline.trim() || draftTitle.trim(),
+      description: draftDescription.trim(),
+      imageUrl: mediaUrls[0] || '',
+      mediaUrls,
+      carouselCards: draftFormat === 'carousel' ? draftCarouselCards : [],
+      format: draftFormat,
+      brandDomain: draftBrandDomain.trim() || 'egygram.com',
+      ctaLabel: draftCta.trim() || 'اكتشف المزيد',
+      campaignGoal: draftGoal,
+      budgetType: draftBudgetType,
+      budgetStrategy: draftBudgetStrategy,
+      bidStrategy: draftBidStrategy,
+      budgetCents,
+      countries: draftCountries,
+      cities: draftCities,
+      excludedCountries: draftExcludedCountries,
+      excludedAudienceIds: draftExcludedAudienceIds,
+      ageMin: Math.max(18, draftAgeMin),
+      ageMax: Math.max(18, draftAgeMax),
+      gender: draftGender,
+      interests: draftInterests.trim() || 'عام',
+      placements: draftPlacements,
+      devices: draftDevices,
+      frequencyCapCount: draftFreqCount,
+      frequencyCapHours: draftFreqHours,
+      destinationUrl: draftDestUrl.trim(),
+      leadFormTitle: draftGoal === 'leads' ? draftLeadFormTitle.trim() : '',
+      startAt: draftStartAt ? new Date(draftStartAt).toISOString() : new Date().toISOString(),
+      endAt: draftEndAt ? new Date(draftEndAt).toISOString() : null,
+      pixelId: draftPixelId || undefined,
+      audienceId: draftAudienceId || undefined,
+      existingPostId: draftExistingPostId || undefined,
+    });
+    setBusyKey('');
+
+    if (!res.ok) {
+      if (res.error?.includes('INSUFFICIENT_AD_BALANCE')) {
+        notify(
+          isAr
+            ? 'رصيد المحفظة الإعلانية غير كافٍ لحجز ميزانية الحملة — اشحن الرصيد أولاً أو احفظها كمسودة.'
+            : 'Insufficient Ad Wallet balance to reserve campaign escrow — top up first or save as draft.'
+        );
+      } else {
+        notify(res.error || (isAr ? 'تعذر حفظ الحملة.' : 'Failed to save campaign.'));
+      }
+      return;
+    }
+
+    setDrawerOpen(false);
+    if (res.status === 'rejected') {
+      notify(
+        isAr
+          ? 'تم رفض الحملة تلقائياً لمخالفة سياسات المحتوى الإعلاني دون خصم أي رصيد.'
+          : 'Campaign auto-rejected by policy scanner with zero escrow deduction.'
+      );
+    } else if (submitForReview) {
+      notify(
+        isAr
+          ? 'تم حجز الميزانية في الضمان (Escrow) وإرسال الحملة إلى طابور المراجعة.'
+          : 'Budget reserved in Escrow and campaign submitted to moderation queue.'
+      );
     } else {
-      setSelectedCreativeIds(checked ? filteredCreatives.map((a) => a.id) : []);
+      notify(isAr ? 'تم حفظ المسودة في قاعدة البيانات.' : 'Draft saved to database.');
     }
+    await reloadPlatformData(account.id);
   };
+
+  // Real KPI Rollup Metrics from Analytics Cube
+  const kpiMetrics = (() => {
+    const curr = analytics?.current || {
+      impressions: 0,
+      reach: 0,
+      clicks: 0,
+      leads: 0,
+      conversions: 0,
+      conversionValueCents: 0,
+      spentMicroUsd: 0,
+      spentNativeCents: 0,
+    };
+    const prev = analytics?.previous || {
+      impressions: 0,
+      reach: 0,
+      clicks: 0,
+      leads: 0,
+      conversions: 0,
+      conversionValueCents: 0,
+      spentMicroUsd: 0,
+      spentNativeCents: 0,
+    };
+
+    const ctr = curr.impressions > 0 ? (curr.clicks / curr.impressions) * 100 : 0;
+    const prevCtr = prev.impressions > 0 ? (prev.clicks / prev.impressions) * 100 : 0;
+    const freq = curr.reach > 0 ? curr.impressions / curr.reach : 0;
+    const cpcCents = curr.clicks > 0 ? Math.round(curr.spentNativeCents / curr.clicks) : 0;
+    const cpmCents =
+      curr.impressions > 0 ? Math.round((curr.spentNativeCents * 1000) / curr.impressions) : 0;
+    const cpaCents =
+      curr.conversions > 0 ? Math.round(curr.spentNativeCents / curr.conversions) : 0;
+    const roas =
+      curr.spentNativeCents > 0 ? curr.conversionValueCents / curr.spentNativeCents : 0;
+
+    return {
+      curr,
+      prev,
+      ctr,
+      prevCtr,
+      freq,
+      cpcCents,
+      cpmCents,
+      cpaCents,
+      roas,
+    };
+  })();
+
+  // SVG Daily Trend Polyline points
+  const chartPoints = useMemo(() => {
+    const pts = analytics?.dailySeries || [];
+    if (pts.length === 0) return { impPath: '', clickPath: '', maxImp: 0 };
+    const maxImp = Math.max(1, ...pts.map((p) => p.impressions));
+    const maxClk = Math.max(1, ...pts.map((p) => p.clicks));
+    const w = 680;
+    const h = 150;
+    const stepX = pts.length > 1 ? w / (pts.length - 1) : w;
+
+    const impPath = pts
+      .map((p, idx) => {
+        const x = +(idx * stepX).toFixed(1);
+        const y = +(h - (p.impressions / maxImp) * (h - 20) - 10).toFixed(1);
+        return `${x},${y}`;
+      })
+      .join(' ');
+
+    const clickPath = pts
+      .map((p, idx) => {
+        const x = +(idx * stepX).toFixed(1);
+        const y = +(h - (p.clicks / maxClk) * (h - 20) - 10).toFixed(1);
+        return `${x},${y}`;
+      })
+      .join(' ');
+
+    return { impPath, clickPath, maxImp };
+  }, [analytics]);
+
+  if (!isCloudSession || !cloudUserId) {
+    return (
+      <div className="eg-ads-shell" dir={isAr ? 'rtl' : 'ltr'} data-ads-surface={surface}>
+        <div style={{ margin: 'auto', maxWidth: 460, padding: 24 }} className="eg-ads-panel">
+          <EgygramLockup size="sm" theme="dark" />
+          <h2 style={{ fontSize: 19, fontWeight: 800, margin: '14px 0 8px' }}>
+            {isAr ? 'تسجيل الدخول مطلوب لإدارة الحسابات الإعلانية' : 'Sign In Required for Ads Manager'}
+          </h2>
+          <p style={{ fontSize: 13.5, color: 'var(--ads-text-sub)', lineHeight: 1.6 }}>
+            {isAr
+              ? 'ترتبط لوحة Egygram Ads Manager بمحفظة الضمان السحابية وسجلات الفوترة وصلاحيات المعلنين على الخادم.'
+              : 'Egygram Ads Manager requires an authenticated account for server-isolated ad accounts, escrow wallets, and analytics.'}
+          </p>
+          {onBackToApp && (
+            <button type="button" className="eg-ads-btn is-publish" style={{ marginTop: 14 }} onClick={onBackToApp}>
+              {isAr ? 'الانتقال لبوابة الدخول' : 'Go to Sign In'}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="eg-ads-shell">
-      {/* ==================== RIGHT RTL BUSINESS SIDEBAR ==================== */}
-      <aside className="eg-ads-sidebar" aria-label="قائمة مدير إعلانات إيجي غرام">
+    <div className="eg-ads-shell" dir={isAr ? 'rtl' : 'ltr'} data-ads-surface={surface}>
+      {/* Sidebar */}
+      <aside className="eg-ads-sidebar" aria-label={isAr ? 'قائمة مدير الإعلانات' : 'Ads Manager Navigation'}>
         <div>
           <div className="eg-ads-brand-box">
             <div className="eg-ads-brand-row">
-              <EgygramLockup size="sm" theme={theme} />
-              <span className="eg-ads-brand-sub">للأعمال</span>
-            </div>
-            <div className="eg-ads-brand-title">مدير الإعلانات</div>
-            <div className="eg-ads-account-pill">
-              <img
-                src={activeIdentity.avatar}
-                alt={activeIdentity.name}
-                className="avatar-circle"
-                style={{ width: 28, height: 28 }}
-              />
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div style={{ fontSize: 12, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {account.businessName}
-                </div>
-                <div style={{ fontSize: 10.5, color: 'var(--text-secondary)' }} dir="ltr">
-                  <span style={{ unicodeBidi: 'isolate' }}>{account.accountCode}</span>
-                </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <EgygramLockup size="sm" theme={surface === 'dark' ? 'dark' : 'light'} />
               </div>
+              <span className="eg-ads-brand-sub">Ads Manager</span>
             </div>
+
+            {/* Multi-Account Switcher */}
+            {bundle && (
+              <>
+                <select
+                  className="eg-ads-account-switcher"
+                  value={account?.id || ''}
+                  aria-label={isAr ? 'تبديل الحساب الإعلاني' : 'Switch Ad Account'}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    if (nextId === '__new__') {
+                      setNewAccOpen(true);
+                      return;
+                    }
+                    setSelectedAccountId(nextId);
+                  }}
+                >
+                  {bundle.accounts.map((acc) => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.businessName} ({acc.accountCode} · {acc.currency})
+                    </option>
+                  ))}
+                  <option value="__new__">
+                    {isAr ? '+ إنشاء حساب إعلاني جديد...' : '+ Create New Ad Account...'}
+                  </option>
+                </select>
+
+                <div className="eg-ads-account-meta">
+                  <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                    {account?.accountCode}
+                  </span>
+                  <span className="eg-ads-role-badge">{myRole}</span>
+                </div>
+              </>
+            )}
           </div>
 
           <nav className="eg-ads-nav">
-            <button
-              type="button"
-              className={`eg-ads-nav-btn ${section === 'overview' ? 'is-active' : ''}`}
-              onClick={() => setSection('overview')}
-            >
-              <ChartBarIcon size={18} active={section === 'overview'} />
-              <span>نظرة عامة على الحساب</span>
-            </button>
-
-            <button
-              type="button"
-              className={`eg-ads-nav-btn ${section === 'campaigns' ? 'is-active' : ''}`}
-              onClick={() => setSection('campaigns')}
-            >
-              <GridIcon size={18} />
-              <span>الحملات الإعلانية</span>
-              <span className="eg-ads-nav-badge tabular-nums">{allCampaigns.length}</span>
-            </button>
-
-            <button
-              type="button"
-              className={`eg-ads-nav-btn ${section === 'reports' ? 'is-active' : ''}`}
-              onClick={() => setSection('reports')}
-            >
-              <MegaphoneIcon size={18} />
-              <span>تقارير الإعلانات والعملاء</span>
-              {adLeads.length > 0 ? (
-                <span className="eg-ads-nav-badge tabular-nums">{adLeads.length}</span>
-              ) : null}
-            </button>
-
-            <button
-              type="button"
-              className={`eg-ads-nav-btn ${section === 'audiences' ? 'is-active' : ''}`}
-              onClick={() => setSection('audiences')}
-            >
-              <UsersIcon size={18} />
-              <span>الجماهير</span>
-              {audiences.length > 0 ? (
-                <span className="eg-ads-nav-badge tabular-nums">{audiences.length}</span>
-              ) : null}
-            </button>
-
-            <button
-              type="button"
-              className={`eg-ads-nav-btn ${section === 'events' ? 'is-active' : ''}`}
-              onClick={() => setSection('events')}
-            >
-              <TargetIcon size={18} />
-              <span>مدير الأحداث (Pixel)</span>
-              {pixels.length > 0 ? (
-                <span className="eg-ads-nav-badge tabular-nums">{pixels.length}</span>
-              ) : null}
-            </button>
-
-            <button
-              type="button"
-              className={`eg-ads-nav-btn ${section === 'billing' ? 'is-active' : ''}`}
-              onClick={() => setSection('billing')}
-            >
-              <WalletIcon size={18} active={section === 'billing'} />
-              <span>الفوترة وعمليات الدفع</span>
-            </button>
-
-            <button
-              type="button"
-              className={`eg-ads-nav-btn ${section === 'settings' ? 'is-active' : ''}`}
-              onClick={() => setSection('settings')}
-            >
-              <SettingsIcon size={18} active={section === 'settings'} />
-              <span>إعدادات الإعلانات</span>
-            </button>
+            {(
+              [
+                ['overview', isAr ? 'نظرة عامة والتأهيل' : 'Overview & Onboarding', <ChartBarIcon key="ov" size={16} />, undefined],
+                ['campaigns', isAr ? 'الحملات الإعلانية' : 'Campaigns', <MegaphoneIcon key="cp" size={16} />, campaigns.filter((c) => c.status !== 'archived').length],
+                ['reports', isAr ? 'التقارير والتحليلات' : 'Analytics & Reports', <EyeIcon key="rp" size={16} />, undefined],
+                ['audiences', isAr ? 'الجماهير والاستهداف' : 'Audiences', <UsersIcon key="au" size={16} />, audiences.length],
+                ['events', isAr ? 'مدير الأحداث (Pixel)' : 'Events & Pixel', <TargetIcon key="ev" size={16} />, pixels.length],
+                ['billing', isAr ? 'المحفظة والفوترة' : 'Wallet & Billing', <WalletIcon key="bl" size={16} />, invoices.length],
+                ['settings', isAr ? 'إعدادات الحساب والفريق' : 'Account & Team RBAC', <SettingsIcon key="st" size={16} />, members.length],
+              ] as const
+            ).map(([id, label, icon, badge]) => (
+              <button
+                key={id}
+                type="button"
+                className={`eg-ads-nav-btn ${section === id ? 'is-active' : ''}`}
+                onClick={() => setSection(id)}
+              >
+                {icon}
+                <span>{label}</span>
+                {typeof badge === 'number' && (
+                  <span className="eg-ads-nav-badge tabular-nums">{badge}</span>
+                )}
+              </button>
+            ))}
           </nav>
         </div>
 
@@ -1433,698 +1266,941 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
           <button
             type="button"
             className="eg-ads-btn"
-            style={{ width: '100%', justifyContent: 'space-between' }}
-            onClick={onOpenWallet}
+            style={{ width: '100%' }}
+            onClick={() => setNewAccOpen(true)}
           >
-            <span>رصيد النجوم 3D</span>
-            <span className="tabular-nums" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-              {starsBalance.toLocaleString('en-US')} ★
-            </span>
+            <PlusSquareIcon size={14} />
+            <span>{isAr ? 'حساب إعلاني جديد' : 'New Ad Account'}</span>
           </button>
-          {onBackToApp ? (
+
+          {onOpenLandingPage && (
+            <button
+              type="button"
+              className="eg-ads-btn"
+              style={{ width: '100%' }}
+              onClick={onOpenLandingPage}
+            >
+              <span>{isAr ? 'صفحة إعلانات الأعمال /ads' : 'Ads Landing (/ads)'}</span>
+            </button>
+          )}
+
+          {onBackToApp && (
             <button
               type="button"
               className="eg-ads-btn"
               style={{ width: '100%' }}
               onClick={onBackToApp}
             >
-              <ChevronRightIcon size={15} />
-              <span>العودة إلى إيجي غرام</span>
+              <ChevronRightIcon size={14} />
+              <span>{isAr ? 'العودة لتطبيق إيجي غرام' : 'Back to Egygram'}</span>
             </button>
-          ) : null}
+          )}
         </div>
       </aside>
 
-      {/* ==================== MAIN BUSINESS STAGE ==================== */}
+      {/* Main Content */}
       <div className="eg-ads-main">
-        {/* Global Top Business Action Bar */}
+        {/* Sticky Topbar */}
         <header className="eg-ads-topbar">
           <div className="eg-ads-topbar-group">
-            {onBackToApp ? (
-              <button
-                type="button"
-                className="eg-ads-btn"
-                onClick={onBackToApp}
-                title="العودة إلى المنصة"
-              >
-                <ChevronRightIcon size={15} />
-                <span>الرئيسية</span>
-              </button>
-            ) : null}
-
-            <div className="eg-ads-score-pill" title="مؤشر جودة إعداد الحساب الإعلاني">
-              <span className="eg-ads-score-ring tabular-nums">{account.opportunityScore}</span>
-              <span>مجموع نقاط الفرص</span>
-            </div>
-
             <button
               type="button"
-              className="eg-ads-btn"
-              onClick={() =>
-                setAccount((prev) => ({
-                  ...prev,
-                  currency: prev.currency === 'EGP' ? 'USD' : 'EGP',
-                }))
+              className="eg-ads-btn is-create"
+              disabled={!canWriteCampaigns}
+              title={
+                !canWriteCampaigns
+                  ? isAr
+                    ? 'متاح فقط لأدوار Owner / Admin / Advertiser على حساب نشط'
+                    : 'Requires Owner, Admin, or Advertiser role on an active account'
+                  : undefined
               }
-              title="تبديل عملة العرض بين الجنيه المصري والدولار"
+              onClick={openCreateDrawer}
             >
-              <span>العملة:</span>
-              <span dir="ltr" style={{ unicodeBidi: 'isolate', color: 'var(--accent-blue)' }}>
-                {account.currency === 'EGP' ? 'EGP (ج.م.)' : 'USD ($)'}
-              </span>
+              <PlusSquareIcon size={15} />
+              <span>{isAr ? 'إنشاء حملة' : 'Create Campaign'}</span>
             </button>
-          </div>
 
-          <div className="eg-ads-topbar-group">
-            <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-              آخر تحديث: {lastRefreshedAt}
-            </span>
+            {draftCampaigns.length > 0 && canWriteCampaigns && (
+              <button
+                type="button"
+                className="eg-ads-btn is-publish"
+                disabled={busyKey === 'pub-drafts'}
+                onClick={async () => {
+                  if (!account) return;
+                  if (!account.termsAcceptedAt) {
+                    notify(isAr ? 'اقبل شروط الإعلانات أولاً قبل إرسال المسودات للمراجعة.' : 'Accept Advertising Terms first.');
+                    return;
+                  }
+                  setBusyKey('pub-drafts');
+                  const res = await publishCampaignDraftsCloud(draftCampaigns.map((d) => d.id));
+                  setBusyKey('');
+                  if (!res.ok) {
+                    notify(res.error || (isAr ? 'تعذر إرسال المسودات للمراجعة (تحقق من الرصيد).' : 'Failed to submit drafts (check wallet balance).'));
+                    return;
+                  }
+                  notify(
+                    isAr
+                      ? `تم حجز الميزانية وإرسال ${res.publishedCount} مسودة للمراجعة.`
+                      : `Reserved escrow and submitted ${res.publishedCount} draft(s) for review.`
+                  );
+                  await reloadPlatformData(account.id);
+                }}
+              >
+                <span>
+                  {isAr
+                    ? `مراجعة ونشر المسودات (${draftCampaigns.length})`
+                    : `Submit Drafts (${draftCampaigns.length})`}
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
               className="eg-ads-btn"
               disabled={loadingBundle}
-              onClick={() => void loadCloudBundle()}
-              title="تحديث البيانات من السحابة"
+              onClick={() => void reloadPlatformData(account?.id)}
+              title={isAr ? 'تحديث البيانات من السحابة' : 'Refresh live data'}
             >
               <RefreshIcon size={14} />
-              <span>{loadingBundle ? 'جاري التحديث...' : 'تحديث'}</span>
+              <span>{loadingBundle ? (isAr ? 'جارٍ التحديث...' : 'Syncing...') : isAr ? 'تحديث' : 'Refresh'}</span>
             </button>
-            {draftCampaigns.length > 0 ? (
-              <>
-                <button
-                  type="button"
-                  className="eg-ads-btn is-danger"
-                  onClick={handleDiscardDrafts}
-                >
-                  <TrashIcon size={14} />
-                  <span>تجاهل المسودات</span>
-                </button>
-                <button
-                  type="button"
-                  className="eg-ads-btn is-publish"
-                  disabled={savingCampaign}
-                  onClick={() => void handlePublishAllDrafts()}
-                >
-                  <CheckCircleIcon size={14} />
-                  <span>مراجعة ونشر ({draftCampaigns.length})</span>
-                </button>
-              </>
-            ) : (
+          </div>
+
+          <div className="eg-ads-topbar-group">
+            {/* Wallet Balance & Escrow Pill */}
+            {account && (
               <button
                 type="button"
-                className="eg-ads-btn is-create"
-                onClick={() => openNewCampaignDrawer()}
+                className="eg-ads-score-pill"
+                style={{ cursor: 'pointer' }}
+                onClick={() => setSection('billing')}
               >
-                <PlusSquareIcon size={15} />
-                <span>إنشاء حملة جديدة</span>
+                <WalletIcon size={14} />
+                <span>{isAr ? 'الرصيد:' : 'Balance:'}</span>
+                <strong dir="ltr" style={{ unicodeBidi: 'isolate', color: '#4ADE80' }}>
+                  {formatMoneyMinor(account.adBalanceCents, currency)}
+                </strong>
+                {account.escrowReservedCents > 0 && (
+                  <span style={{ fontSize: 11, color: 'var(--ads-text-sub)' }}>
+                    ({isAr ? 'محجوز:' : 'Escrow:'}{' '}
+                    <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                      {formatMoneyMinor(account.escrowReservedCents, currency)}
+                    </span>
+                    )
+                  </span>
+                )}
               </button>
             )}
+
+            {/* Real Computed Account Readiness Score */}
+            <div className="eg-ads-score-pill">
+              <span className="eg-ads-score-ring tabular-nums">
+                {analytics?.opportunityScore ?? 20}
+              </span>
+              <span>{isAr ? 'جاهزية الحساب' : 'Readiness'}</span>
+            </div>
+
+            {/* Period Selector */}
+            <select
+              className="eg-ads-toolbar-select"
+              value={dateDays}
+              onChange={(e) => setDateDays(Number(e.target.value) as 7 | 14 | 30 | 90)}
+              aria-label={isAr ? 'الفترة الزمنية' : 'Date range'}
+            >
+              <option value={7}>{isAr ? 'آخر 7 أيام' : 'Last 7 days'}</option>
+              <option value={14}>{isAr ? 'آخر 14 يوماً' : 'Last 14 days'}</option>
+              <option value={30}>{isAr ? 'آخر 30 يوماً' : 'Last 30 days'}</option>
+              <option value={90}>{isAr ? 'آخر 90 يوماً' : 'Last 90 days'}</option>
+            </select>
+
+            {/* Surface Dark Navy / Light Slate */}
+            <button
+              type="button"
+              className="eg-ads-btn"
+              onClick={() => setSurface((s) => (s === 'dark' ? 'light' : 'dark'))}
+              title={isAr ? 'تبديل مظهر لوحة الأعمال' : 'Toggle dark/light workspace'}
+            >
+              {surface === 'dark' ? <SunIcon size={14} /> : <MoonIcon size={14} />}
+            </button>
+
+            {/* RTL / LTR Bilingual Switch */}
+            <button
+              type="button"
+              className="eg-ads-btn"
+              onClick={() => setLang((l) => (l === 'ar' ? 'en' : 'ar'))}
+            >
+              <GlobeIcon size={14} />
+              <span>{isAr ? 'EN' : 'عربي'}</span>
+            </button>
           </div>
         </header>
 
-        <div className="eg-ads-body">
-          {/* ==================== SECTION 1: ACCOUNT OVERVIEW ==================== */}
-          {section === 'overview' && (
+        <main className="eg-ads-body">
+          {/* Actionable Account Restriction or Onboarding Prerequisite Blockers */}
+          {account?.status === 'restricted' && (
+            <div className="eg-ads-blocker-banner is-restricted">
+              <div>
+                <strong>
+                  {isAr ? 'هذا الحساب الإعلاني مقيّد حالياً من النشر:' : 'Ad Account Restricted:'}
+                </strong>{' '}
+                <span>{account.restrictionReason || (isAr ? 'مخالفة سياسات المنصة الإعلانية' : 'Policy restriction')}</span>
+              </div>
+            </div>
+          )}
+
+          {account && !account.termsAcceptedAt && (
+            <div className="eg-ads-blocker-banner">
+              <div>
+                <strong>
+                  {isAr ? 'خطوة مطلوبة قبل تفعيل الحملات:' : 'Action Required Before Launching Ads:'}
+                </strong>{' '}
+                <span>
+                  {isAr
+                    ? 'يجب قبول شروط وسياسات الإعلانات وحماية خصوصية المستخدمين لتتمكن من إرسال الحملات للمراجعة.'
+                    : 'Please accept Egygram Advertising Policies & User Privacy Standards to submit campaigns for review.'}
+                </span>
+              </div>
+              {canManageBillingAndTeam && (
+                <button
+                  type="button"
+                  className="eg-ads-btn is-publish"
+                  disabled={busyKey === 'accept-terms'}
+                  onClick={async () => {
+                    setBusyKey('accept-terms');
+                    const res = await acceptAdAccountTermsCloud(account.id);
+                    setBusyKey('');
+                    if (res.ok) {
+                      notify(isAr ? 'تم توثيق قبول شروط وسياسات الإعلانات.' : 'Advertising Terms accepted.');
+                      await reloadPlatformData(account.id);
+                    } else {
+                      notify(res.error || 'Error');
+                    }
+                  }}
+                >
+                  <CheckCircleIcon size={14} />
+                  <span>{isAr ? 'الموافقة على الشروط الآن' : 'Accept Advertising Terms'}</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {myRole === 'analyst' && (
+            <div className="eg-ads-blocker-banner">
+              <span>
+                {isAr
+                  ? 'أنت تتصفح هذا الحساب بصلاحية محلل (Analyst — قراءة وتقارير فقط). لا يمكنك تعديل الحملات أو الفوترة.'
+                  : 'You have Analyst (Read-Only) access on this Ad Account. Campaign edits and billing actions are disabled.'}
+              </span>
+            </div>
+          )}
+
+          {/* ================================================================
+              1. OVERVIEW, GUIDED ONBOARDING & LIVE PLACEMENT TEST BENCH
+             ================================================================ */}
+          {section === 'overview' && account && (
             <>
-              <div className="eg-ads-kpi-grid">
-                <div className="eg-ads-kpi-card">
-                  <span className="eg-ads-kpi-label">إجمالي المبلغ الذي تم إنفاقه</span>
-                  <span className="eg-ads-kpi-value tabular-nums" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-                    {formatMoneyFromUsd(totals.totalSpent)}
-                  </span>
-                  <span className="eg-ads-cell-sub">من إجمالي ميزانيات {formatMoneyFromUsd(totals.totalBudget)}</span>
-                </div>
-                <div className="eg-ads-kpi-card">
-                  <span className="eg-ads-kpi-label">إجمالي النتائج المحققة</span>
-                  <span className="eg-ads-kpi-value tabular-nums" style={{ color: 'var(--accent-blue)' }}>
-                    {totals.totalResults.toLocaleString('en-US')}
-                  </span>
-                  <span className="eg-ads-cell-sub">
-                    متوسط التكلفة للنتيجة:{' '}
-                    <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-                      {totals.totalResults > 0 ? formatMoneyFromUsd(totals.avgCprUsd) : '—'}
-                    </span>
+              {/* Guided Advertiser Onboarding Progress */}
+              <div className="eg-ads-panel">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
+                  <div>
+                    <strong style={{ fontSize: 16 }}>
+                      {isAr ? 'رحلة تأهيل وإطلاق المعلن (Advertiser Onboarding)' : 'Guided Advertiser Onboarding'}
+                    </strong>
+                    <div style={{ fontSize: 12.5, color: 'var(--ads-text-sub)' }}>
+                      {isAr
+                        ? 'جميع الخطوات متصلة بقاعدة البيانات الفعلية ومحرك المزاد والتقارير.'
+                        : 'Live checklist reflecting your actual account, escrow wallet, moderation, and delivery state.'}
+                    </div>
+                  </div>
+                  <span dir="ltr" style={{ fontSize: 12, color: 'var(--ads-text-sub)', unicodeBidi: 'isolate' }}>
+                    {account.accountCode} · {account.timezone}
                   </span>
                 </div>
-                <div className="eg-ads-kpi-card">
-                  <span className="eg-ads-kpi-label">مرات الظهور والوصول</span>
-                  <span className="eg-ads-kpi-value tabular-nums">
-                    {totals.totalImpressions.toLocaleString('en-US')}
-                  </span>
-                  <span className="eg-ads-cell-sub">
-                    الوصول الفريد: {totals.totalReach.toLocaleString('en-US')} شخص
-                  </span>
-                </div>
-                <div className="eg-ads-kpi-card">
-                  <span className="eg-ads-kpi-label">الرصيد الإعلاني ووسائل الدفع</span>
-                  <span className="eg-ads-kpi-value tabular-nums" style={{ color: '#16A34A' }} dir="ltr">
-                    <span style={{ unicodeBidi: 'isolate' }}>{formatMoneyFromUsd(account.adBalanceUsd)}</span>
-                  </span>
-                  <span className="eg-ads-cell-sub">
-                    {paymentMethods.length > 0
-                      ? `${paymentMethods.length} وسيلة دفع مربوطة`
-                      : 'أضف Visa أو ميزة أو إنستاباي من الفوترة'}
-                  </span>
+
+                <div className="eg-ads-onboarding-grid">
+                  {[
+                    {
+                      done: Boolean(account.id && account.businessName),
+                      title: isAr ? '1. إنشاء الحساب وبيانات النشاط' : '1. Business Profile & Currency',
+                      desc: `${account.businessName} (${account.countryCode} · ${account.currency})`,
+                      btn: isAr ? 'تعديل البيانات' : 'Edit Profile',
+                      onClick: () => setSection('settings'),
+                    },
+                    {
+                      done: Boolean(account.termsAcceptedAt),
+                      title: isAr ? '2. قبول الشروط والسياسات' : '2. Accept Ad Policies',
+                      desc: account.termsAcceptedAt
+                        ? isAr
+                          ? 'تم التوثيق في سجل التدقيق ✓'
+                          : 'Verified in audit log ✓'
+                        : isAr
+                          ? 'مطلوب قبل إرسال أي حملة للمراجعة'
+                          : 'Required before campaign submission',
+                      btn: !account.termsAcceptedAt && canManageBillingAndTeam ? (isAr ? 'قبول الآن' : 'Accept') : undefined,
+                      onClick: async () => {
+                        await acceptAdAccountTermsCloud(account.id);
+                        await reloadPlatformData(account.id);
+                      },
+                    },
+                    {
+                      done: account.adBalanceCents > 0 || account.escrowReservedCents > 0,
+                      title: isAr ? '3. شحن المحفظة الإعلانية' : '3. Fund Ad Wallet',
+                      desc:
+                        account.adBalanceCents > 0 || account.escrowReservedCents > 0
+                          ? `${isAr ? 'متاح:' : 'Available:'} ${formatMoneyMinor(account.adBalanceCents, currency)}`
+                          : isAr
+                            ? 'اشحن عبر Kashier / PayPal أو Sandbox المعزول'
+                            : 'Fund via inline Kashier / PayPal or isolated Sandbox',
+                      btn: isAr ? 'شحن المحفظة' : 'Fund Wallet',
+                      onClick: () => setSection('billing'),
+                    },
+                    {
+                      done: campaigns.some((c) => c.status !== 'archived'),
+                      title: isAr ? '4. إنشاء الحملة والجمهور والإعلان' : '4. Create Campaign & Creative',
+                      desc:
+                        campaigns.length > 0
+                          ? `${campaigns.length} ${isAr ? 'حملة مسجلة' : 'campaign(s)'}`
+                          : isAr
+                            ? 'حدد الهدف والمواضع وارفع التصميم'
+                            : 'Set objective, placements & creative',
+                      btn: canWriteCampaigns ? (isAr ? 'إنشاء حملة' : 'Create') : undefined,
+                      onClick: openCreateDrawer,
+                    },
+                    {
+                      done: campaigns.some((c) => c.status === 'active'),
+                      title: isAr ? '5. اعتماد المراجعة والتشغيل الحي' : '5. Moderation Approval & Live Delivery',
+                      desc: campaigns.some((c) => c.status === 'active')
+                        ? isAr
+                          ? 'حملة نشطة في محرك التوزيع ✓'
+                          : 'Active in auction delivery ✓'
+                        : campaigns.some((c) => c.status === 'pending_review')
+                          ? isAr
+                            ? 'في انتظار موافقة المشرف (/admin)'
+                            : 'Awaiting admin review (/admin)'
+                          : isAr
+                            ? 'أرسل حملتك للمراجعة بعد شحن الرصيد'
+                            : 'Submit funded campaign for review',
+                      btn: isAr ? 'عرض الحملات' : 'View Campaigns',
+                      onClick: () => setSection('campaigns'),
+                    },
+                  ].map((st, idx) => (
+                    <div key={idx} className={`eg-ads-step-card ${st.done ? 'is-done' : ''}`}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <strong style={{ fontSize: 13 }}>{st.title}</strong>
+                        <span style={{ color: st.done ? '#4ADE80' : '#94A3B8', fontSize: 12, fontWeight: 700 }}>
+                          {st.done ? '✓' : '•'}
+                        </span>
+                      </div>
+                      <span style={{ fontSize: 12, color: 'var(--ads-text-sub)' }}>{st.desc}</span>
+                      {st.btn && (
+                        <button
+                          type="button"
+                          className="eg-ads-btn"
+                          style={{ alignSelf: 'flex-start', marginTop: 4, padding: '4px 10px', fontSize: 11.5 }}
+                          onClick={() => void st.onClick()}
+                        >
+                          {st.btn}
+                        </button>
+                      )}
+                    </div>
+                  ))}
                 </div>
               </div>
 
+              {/* 6 Real Executive KPIs */}
+              <div className="eg-ads-kpi-grid">
+                {[
+                  {
+                    label: isAr ? 'إجمالي الإنفاق الفعلي' : 'Total Verified Spend',
+                    val: formatMoneyMinor(kpiMetrics.curr.spentNativeCents, currency),
+                    delta: computeDeltaLabel(kpiMetrics.curr.spentNativeCents, kpiMetrics.prev.spentNativeCents),
+                  },
+                  {
+                    label: isAr ? 'مرات الظهور الموثّقة' : 'Impressions',
+                    val: kpiMetrics.curr.impressions.toLocaleString('en-US'),
+                    delta: computeDeltaLabel(kpiMetrics.curr.impressions, kpiMetrics.prev.impressions),
+                  },
+                  {
+                    label: isAr ? 'الوصول الفريد والتكرار' : 'Unique Reach & Freq',
+                    val: `${kpiMetrics.curr.reach.toLocaleString('en-US')} (${kpiMetrics.freq.toFixed(2)}x)`,
+                    delta: computeDeltaLabel(kpiMetrics.curr.reach, kpiMetrics.prev.reach),
+                  },
+                  {
+                    label: isAr ? 'النقرات ومعدل النقر (CTR)' : 'Clicks & CTR',
+                    val: `${kpiMetrics.curr.clicks.toLocaleString('en-US')} (${kpiMetrics.ctr.toFixed(2)}%)`,
+                    delta: computeDeltaLabel(kpiMetrics.curr.clicks, kpiMetrics.prev.clicks),
+                  },
+                  {
+                    label: isAr ? 'التحويلات وتكلفة التحويل (CPA)' : 'Conversions & CPA',
+                    val: `${kpiMetrics.curr.conversions.toLocaleString('en-US')} (${formatMoneyMinor(kpiMetrics.cpaCents, currency)})`,
+                    delta: computeDeltaLabel(kpiMetrics.curr.conversions, kpiMetrics.prev.conversions),
+                  },
+                  {
+                    label: isAr ? 'عائد الإنفاق الإعلاني (ROAS)' : 'Purchase ROAS',
+                    val: kpiMetrics.roas > 0 ? `${kpiMetrics.roas.toFixed(2)}x` : '0.00x',
+                    delta: computeDeltaLabel(kpiMetrics.curr.conversionValueCents, kpiMetrics.prev.conversionValueCents),
+                  },
+                ].map((k, idx) => (
+                  <div key={idx} className="eg-ads-kpi-card">
+                    <span className="eg-ads-kpi-label">{k.label}</span>
+                    <strong className="eg-ads-kpi-value tabular-nums" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                      {k.val}
+                    </strong>
+                    <span
+                      className={`eg-ads-kpi-delta tabular-nums ${
+                        k.delta.dir === 'up' ? 'is-up' : k.delta.dir === 'down' ? 'is-down' : ''
+                      }`}
+                      dir="ltr"
+                    >
+                      {k.delta.text}{' '}
+                      <span style={{ fontWeight: 500, color: 'var(--ads-text-sub)' }}>
+                        {isAr ? `مقارنة بآخر ${dateDays} يوم` : `vs prev ${dateDays}d`}
+                      </span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Daily SVG Trend Chart + Live Placement Delivery Test Bench */}
               <div className="eg-ads-two-col">
                 <div className="eg-ads-panel">
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-                    <strong style={{ fontSize: 15 }}>توصيات رفع نقاط الفرص ({account.opportunityScore}/100)</strong>
-                    <SparklesIcon size={16} />
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                    <strong style={{ fontSize: 15 }}>
+                      {isAr ? 'منحنى الظهور والنقرات اليومي الفعلي' : 'Daily Impressions & Clicks Trend'}
+                    </strong>
+                    <div style={{ display: 'flex', gap: 12, fontSize: 11.5, color: 'var(--ads-text-sub)' }}>
+                      <span style={{ color: '#3B82F6' }}>● {isAr ? 'الظهور' : 'Impressions'}</span>
+                      <span style={{ color: '#10B981' }}>● {isAr ? 'النقرات' : 'Clicks'}</span>
+                    </div>
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    <div className="eg-ads-card-tile">
-                      <div>
-                        <strong style={{ fontSize: 13 }}>تفعيل Egygram Pixel لتتبع المبيعات</strong>
-                        <div className="eg-ads-cell-sub">
-                          {pixels.length > 0
-                            ? `مفعّل (${pixels.length} Pixel متصل بحسابك الإعلاني)`
-                            : 'اربط متجرك لتقليل تكلفة التحويل وقياس المبيعات بدقة'}
-                        </div>
-                      </div>
-                      <button type="button" className="eg-ads-btn" onClick={() => setSection('events')}>
-                        {pixels.length > 0 ? 'إدارة' : 'تفعيل'}
-                      </button>
-                    </div>
-
-                    <div className="eg-ads-card-tile">
-                      <div>
-                        <strong style={{ fontSize: 13 }}>ربط وسيلة دفع مباشرة (0% عمولة متاجر)</strong>
-                        <div className="eg-ads-cell-sub">
-                          {paymentMethods.length > 0
-                            ? `الافتراضية: ${paymentMethods[0].label}`
-                            : 'أضف Visa / Mastercard / ميزة / إنستاباي عبر بوابة الويب'}
-                        </div>
-                      </div>
-                      <button type="button" className="eg-ads-btn" onClick={() => setSection('billing')}>
-                        الفوترة
-                      </button>
-                    </div>
-
-                    <div className="eg-ads-card-tile">
-                      <div>
-                        <strong style={{ fontSize: 13 }}>تشغيل اختبار A/B للحملات النشطة</strong>
-                        <div className="eg-ads-cell-sub">قارن بين إعلانين أو جمهورين لمعرفة أقل تكلفة لكل نتيجة</div>
-                      </div>
-                      <button
-                        type="button"
-                        className="eg-ads-btn is-publish"
-                        onClick={() => {
-                          setSection('campaigns');
-                          handleCreateAbTest();
-                        }}
-                      >
-                        اختبار A/B
-                      </button>
-                    </div>
+                  <svg
+                    viewBox="0 0 680 150"
+                    style={{ width: '100%', height: 155, background: 'var(--ads-bg-elevated)', borderRadius: 8 }}
+                    role="img"
+                    aria-label="Daily Ad Performance Chart"
+                  >
+                    {chartPoints.impPath && (
+                      <polyline
+                        fill="none"
+                        stroke="#3B82F6"
+                        strokeWidth="2.4"
+                        points={chartPoints.impPath}
+                      />
+                    )}
+                    {chartPoints.clickPath && (
+                      <polyline
+                        fill="none"
+                        stroke="#10B981"
+                        strokeWidth="2"
+                        strokeDasharray="4 3"
+                        points={chartPoints.clickPath}
+                      />
+                    )}
+                  </svg>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--ads-text-sub)', marginTop: 6 }} dir="ltr">
+                    <span>{dateRangeStrings.startDate}</span>
+                    <span>Peak: {chartPoints.maxImp.toLocaleString('en-US')} imp/day</span>
+                    <span>{dateRangeStrings.endDate}</span>
                   </div>
                 </div>
 
+                {/* Live Placement Delivery Sandbox Test Bench */}
                 <div className="eg-ads-panel">
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-                    <strong style={{ fontSize: 15 }}>ملخص صحة الحساب والحملات</strong>
-                    <button type="button" className="eg-ads-btn" onClick={() => setSection('campaigns')}>
-                      فتح الجدول الكامل
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
+                    <div>
+                      <strong style={{ fontSize: 15 }}>
+                        {isAr ? 'منصة اختبار محرك التوزيع الحي (Delivery Test Bench)' : 'Live Ad Delivery Engine Test Bench'}
+                      </strong>
+                      <div style={{ fontSize: 12, color: 'var(--ads-text-sub)' }}>
+                        {isAr
+                          ? 'اختبر استدعاء serve_targeted_ads لحملاتك النشطة وتسجيل الظهور والنقر الفعلي في بيئة الاختبار.'
+                          : 'Test real serve_targeted_ads auction selection and verified token impression/click settlement.'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+                    <select
+                      className="eg-ads-toolbar-select"
+                      value={testPlacement}
+                      onChange={(e) => setTestPlacement(e.target.value as AdPlacementSlot)}
+                    >
+                      {PLACEMENTS.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {isAr ? p.ar : p.en}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="eg-ads-btn is-publish"
+                      disabled={testingServe}
+                      onClick={async () => {
+                        setTestingServe(true);
+                        setTestLogMsg('');
+                        const ads = await serveTargetedAds({
+                          placement: testPlacement,
+                          limit: 1,
+                          includeSelfForTest: true,
+                        });
+                        setTestingServe(false);
+                        if (ads.length === 0) {
+                          setTestServedAd(null);
+                          setTestLogMsg(
+                            isAr
+                              ? 'لا يوجد إعلان نشط ومعتمد يطابق هذا الموضع والجدولة والميزانية حالياً.'
+                              : 'No active, approved, funded ad currently matches this placement and frequency cap.'
+                          );
+                        } else {
+                          setTestServedAd(ads[0]);
+                          setDiagEgclid(ads[0].deliveryTokenId);
+                          setTestLogMsg(
+                            isAr
+                              ? `تم إصدار رمز تسليم مشفر (${ads[0].deliveryTokenId.slice(0, 8)}...) — سيوثق الظهور بعد 1.5 ثانية من المشاهدة الحية.`
+                              : `Issued cryptographic delivery token (${ads[0].deliveryTokenId.slice(0, 8)}...) — impression settles after 1.5s dwell.`
+                          );
+                        }
+                      }}
+                    >
+                      <span>{testingServe ? (isAr ? 'جارٍ الفحص...' : 'Serving...') : isAr ? 'طلب إعلان للموضع' : 'Serve Ad in Placement'}</span>
                     </button>
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span style={{ color: 'var(--text-secondary)' }}>الحملات النشطة الآن</span>
-                      <strong className="tabular-nums" style={{ color: '#16A34A' }}>{totals.activeCount}</strong>
+
+                  {testLogMsg && (
+                    <div style={{ fontSize: 12, color: '#93C5FD', marginBottom: 10 }}>
+                      {testLogMsg}
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span style={{ color: 'var(--text-secondary)' }}>المسودات بانتظار النشر</span>
-                      <strong className="tabular-nums">{draftCampaigns.length}</strong>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span style={{ color: 'var(--text-secondary)' }}>المجموعات الإعلانية (Ad Sets)</span>
-                      <strong className="tabular-nums">{allAdSets.length}</strong>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span style={{ color: 'var(--text-secondary)' }}>الإعلانات النشطة والإبداعية (Ads)</span>
-                      <strong className="tabular-nums">{allCreatives.length}</strong>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span style={{ color: 'var(--text-secondary)' }}>العملاء المحتملون المسجلون (Leads)</span>
-                      <strong className="tabular-nums" style={{ color: 'var(--accent-blue)' }}>{adLeads.length}</strong>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span style={{ color: 'var(--text-secondary)' }}>حالة الحساب الإعلاني</span>
-                      <strong style={{ color: '#16A34A' }}>نشط ومؤهل للعرض</strong>
-                    </div>
-                  </div>
+                  )}
+
+                  {testServedAd && (
+                    <TargetedPlacementAdSlot
+                      placement={testPlacement}
+                      compact
+                      includeSelfForTest
+                      preloadedAd={testServedAd}
+                      onEventLogged={(msg) => {
+                        setTestLogMsg(msg);
+                        void reloadPlatformData(account.id);
+                      }}
+                    />
+                  )}
                 </div>
               </div>
             </>
           )}
 
-          {/* ==================== SECTION 2: META-STYLE 3-TIER CAMPAIGNS MANAGER ==================== */}
+          {/* ================================================================
+              2. 3-TIER CAMPAIGNS -> AD SETS -> ADS MANAGEMENT
+             ================================================================ */}
           {section === 'campaigns' && (
             <>
-              {/* Search, Quick Filter Pills & Date Range Bar */}
               <div className="eg-ads-filter-bar">
                 <div className="eg-ads-search-box">
                   <SearchIcon size={15} />
                   <input
-                    type="search"
-                    placeholder="ابحث بالاسم أو المعرّف أو الدولة أو قم بالتصفية..."
+                    type="text"
+                    placeholder={
+                      isAr
+                        ? 'ابحث باسم الحملة، المجموعة الإعلانية، الإعلان، أو النطاق...'
+                        : 'Search campaigns, ad sets, ads, or domain...'
+                    }
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                   />
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   {(
                     [
-                      { id: 'all', label: 'الكل' },
-                      { id: 'active', label: 'الإعلانات النشطة' },
-                      { id: 'draft', label: `مسودات (${draftCampaigns.length})` },
-                      { id: 'paused', label: 'متوقفة' },
+                      ['all', isAr ? 'الكل' : 'All'],
+                      ['active', isAr ? 'نشطة' : 'Active'],
+                      ['pending_review', isAr ? 'قيد المراجعة' : 'In Review'],
+                      ['draft', isAr ? 'مسودة' : 'Draft'],
+                      ['paused', isAr ? 'متوقفة' : 'Paused'],
+                      ['rejected', isAr ? 'مرفوضة' : 'Rejected'],
+                      ['exhausted', isAr ? 'منتهية الميزانية' : 'Exhausted'],
                     ] as const
-                  ).map((f) => (
+                  ).map(([stKey, stLbl]) => (
                     <button
-                      key={f.id}
+                      key={stKey}
                       type="button"
-                      className={`eg-ads-filter-chip ${statusFilter === f.id ? 'is-active' : ''}`}
-                      onClick={() => setStatusFilter(f.id)}
+                      className={`eg-ads-filter-chip ${statusFilter === stKey ? 'is-active' : ''}`}
+                      onClick={() => setStatusFilter(stKey)}
                     >
-                      {f.label}
+                      {stLbl}
                     </button>
                   ))}
-
-                  <select
-                    className="eg-ads-toolbar-select"
-                    value={dateRange}
-                    onChange={(e) => setDateRange(e.target.value as typeof dateRange)}
-                    aria-label="الفترة الزمنية"
-                  >
-                    <option value="7d">آخر 7 أيام</option>
-                    <option value="30d">آخر 30 يوماً</option>
-                    <option value="month">هذا الشهر</option>
-                    <option value="all">طوال المدة</option>
-                  </select>
                 </div>
               </div>
 
-              {/* 3-Tier Hierarchy Sheet Card */}
-              <div className="eg-ads-sheet-card">
-                {/* 3 Folder Tabs: Campaigns -> Ad Sets -> Ads */}
-                <div className="eg-ads-tier-tabs" role="tablist" aria-label="مستويات إدارة الإعلانات">
+              {(drillCampaignId || drillAdSetId) && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
+                  <span>{isAr ? 'تصفية نشطة:' : 'Drill-down filter:'}</span>
                   <button
                     type="button"
-                    role="tab"
-                    aria-selected={hierarchyTab === 'campaigns'}
+                    className="eg-ads-btn"
+                    style={{ padding: '4px 10px', fontSize: 11.5 }}
+                    onClick={() => {
+                      setDrillCampaignId('');
+                      setDrillAdSetId('');
+                    }}
+                  >
+                    {isAr ? 'إلغاء التصفية وعرض الكل ×' : 'Clear Filter ×'}
+                  </button>
+                </div>
+              )}
+
+              <div className="eg-ads-sheet-card">
+                <div className="eg-ads-tier-tabs">
+                  <button
+                    type="button"
                     className={`eg-ads-tier-tab ${hierarchyTab === 'campaigns' ? 'is-active' : ''}`}
                     onClick={() => setHierarchyTab('campaigns')}
                   >
-                    <span>الحملات الإعلانية</span>
-                    <span className="eg-ads-tier-count tabular-nums">
-                      {selectedCampaignIds.length > 0
-                        ? `محدد ${selectedCampaignIds.length}`
-                        : filteredCampaigns.length}
-                    </span>
+                    <span>{isAr ? 'الحملات الإعلانية' : 'Campaigns'}</span>
+                    <span className="eg-ads-tier-count tabular-nums">{filteredCampaigns.length}</span>
                   </button>
-
                   <button
                     type="button"
-                    role="tab"
-                    aria-selected={hierarchyTab === 'adsets'}
                     className={`eg-ads-tier-tab ${hierarchyTab === 'adsets' ? 'is-active' : ''}`}
                     onClick={() => setHierarchyTab('adsets')}
                   >
-                    <span>المجموعات الإعلانية</span>
+                    <span>{isAr ? 'المجموعات الإعلانية' : 'Ad Sets'}</span>
                     <span className="eg-ads-tier-count tabular-nums">{filteredAdSets.length}</span>
                   </button>
-
                   <button
                     type="button"
-                    role="tab"
-                    aria-selected={hierarchyTab === 'ads'}
                     className={`eg-ads-tier-tab ${hierarchyTab === 'ads' ? 'is-active' : ''}`}
                     onClick={() => setHierarchyTab('ads')}
                   >
-                    <span>الإعلانات</span>
+                    <span>{isAr ? 'الإعلانات' : 'Ads'}</span>
                     <span className="eg-ads-tier-count tabular-nums">{filteredCreatives.length}</span>
                   </button>
                 </div>
 
-                {/* Action Toolbar (+Create, Duplicate, Edit, A/B Test, Columns, Breakdown, Export) */}
                 <div className="eg-ads-toolbar">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      className="eg-ads-btn is-create"
-                      onClick={() => openNewCampaignDrawer()}
-                    >
-                      <PlusSquareIcon size={15} />
-                      <span>+ إنشاء</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      className="eg-ads-btn"
-                      disabled={selectedCampaignIds.length === 0}
-                      onClick={() => handleDuplicateSelected()}
-                    >
-                      <CopyIcon size={14} />
-                      <span>تكرار</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      className="eg-ads-btn"
-                      disabled={selectedCampaignIds.length !== 1}
-                      onClick={() => {
-                        const target = allCampaigns.find((c) => c.id === selectedCampaignIds[0]);
-                        if (target) openEditCampaignDrawer(target);
-                      }}
-                    >
-                      <SlidersIcon size={14} />
-                      <span>تعديل</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      className="eg-ads-btn"
-                      onClick={handleCreateAbTest}
-                    >
-                      <SparklesIcon size={14} />
-                      <span>اختبار A/B</span>
-                    </button>
-
-                    {selectedCampaignIds.length > 0 ? (
-                      <button
-                        type="button"
-                        className="eg-ads-btn"
-                        onClick={() => {
-                          setSelectedCampaignIds([]);
-                          setSelectedAdSetIds([]);
-                          setSelectedCreativeIds([]);
-                        }}
-                      >
-                        إلغاء التحديد ({selectedCampaignIds.length})
-                      </button>
-                    ) : null}
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <select
                       className="eg-ads-toolbar-select"
                       value={columnsPreset}
                       onChange={(e) => setColumnsPreset(e.target.value as ColumnsPreset)}
-                      aria-label="الأعمدة"
                     >
-                      <option value="performance">الأعمدة: الأداء</option>
-                      <option value="engagement">الأعمدة: التفاعل والنقرات</option>
-                      <option value="conversions">الأعمدة: التحويلات والعملاء</option>
+                      <option value="performance">{isAr ? 'الأعمدة: الأداء والإنفاق' : 'Columns: Performance & Spend'}</option>
+                      <option value="engagement">{isAr ? 'الأعمدة: النقرات ومعدل النقر' : 'Columns: Clicks & CTR'}</option>
+                      <option value="conversions">{isAr ? 'الأعمدة: التحويلات وعائد ROAS' : 'Columns: Conversions & ROAS'}</option>
                     </select>
-
-                    <select
-                      className="eg-ads-toolbar-select"
-                      value={breakdown}
-                      onChange={(e) => setBreakdown(e.target.value as BreakdownMode)}
-                      aria-label="التقسيم"
-                    >
-                      <option value="none">التقسيم: بدون</option>
-                      <option value="country">التقسيم: حسب الدولة</option>
-                      <option value="age">التقسيم: حسب العمر</option>
-                      <option value="placement">التقسيم: حسب الموضع</option>
-                    </select>
-
-                    <button type="button" className="eg-ads-btn" onClick={exportCampaignsCsv}>
-                      <DownloadIcon size={14} />
-                      <span>تصدير</span>
-                    </button>
                   </div>
+
+                  <button
+                    type="button"
+                    className="eg-ads-btn"
+                    onClick={() => {
+                      downloadCsvFile(
+                        `egygram-campaigns-${dateRangeStrings.endDate}.csv`,
+                        ['Campaign ID', 'Title', 'Status', 'Goal', 'Currency', 'Budget', 'Escrow', 'Spent', 'Impressions', 'Reach', 'Clicks', 'Conversions'],
+                        filteredCampaigns.map((c) => [
+                          c.id,
+                          c.title,
+                          c.status,
+                          c.campaignGoal,
+                          currency,
+                          c.budgetMajor,
+                          c.escrowReservedMajor,
+                          c.spentMajor,
+                          c.impressions,
+                          c.reach,
+                          c.clicks,
+                          c.conversions,
+                        ])
+                      );
+                      notify(isAr ? 'تم تصدير جدول الحملات CSV بنجاح.' : 'Exported Campaigns CSV.');
+                    }}
+                  >
+                    <DownloadIcon size={14} />
+                    <span>{isAr ? 'تصدير CSV' : 'Export CSV'}</span>
+                  </button>
                 </div>
 
-                {/* ==================== LEVEL 1 TABLE: CAMPAIGNS ==================== */}
+                {/* LEVEL 1: CAMPAIGNS TABLE */}
                 {hierarchyTab === 'campaigns' && (
                   <div className="eg-ads-table-wrap">
                     <table className="eg-ads-table">
                       <thead>
                         <tr>
-                          <th style={{ width: 38 }}>
-                            <input
-                              type="checkbox"
-                              aria-label="تحديد جميع الحملات"
-                              checked={
-                                filteredCampaigns.length > 0 &&
-                                selectedCampaignIds.length === filteredCampaigns.length
-                              }
-                              onChange={(e) => toggleAllRows(e.target.checked)}
-                            />
+                          <th>{isAr ? 'تشغيل' : 'On/Off'}</th>
+                          <th className="is-sortable" onClick={() => toggleSort('name')}>
+                            {isAr ? 'اسم الحملة' : 'Campaign'}
                           </th>
-                          <th style={{ width: 58 }}>تشغيل</th>
-                          <th className="is-sortable" onClick={() => handleSortClick('name')}>
-                            الحملة الإعلانية {sortField === 'name' ? (sortAsc ? '↑' : '↓') : ''}
+                          <th>{isAr ? 'الحالة' : 'Delivery'}</th>
+                          <th className="is-sortable" onClick={() => toggleSort('budget')}>
+                            {isAr ? 'الميزانية والضمان' : 'Budget & Escrow'}
                           </th>
-                          <th>العرض</th>
-                          <th>استراتيجية الميزانية</th>
-                          <th className="is-sortable" onClick={() => handleSortClick('budget')}>
-                            الميزانية {sortField === 'budget' ? (sortAsc ? '↑' : '↓') : ''}
+                          <th className="is-sortable" onClick={() => toggleSort('spent')}>
+                            {isAr ? 'المبلغ المُنفَق' : 'Amount Spent'}
                           </th>
-                          <th>إعداد الإسناد</th>
-                          <th className="is-sortable" onClick={() => handleSortClick('results')}>
-                            النتائج {sortField === 'results' ? (sortAsc ? '↑' : '↓') : ''}
+                          <th className="is-sortable" onClick={() => toggleSort('impressions')}>
+                            {isAr ? 'مرات الظهور' : 'Impressions'}
                           </th>
-                          <th className="is-sortable" onClick={() => handleSortClick('cpr')}>
-                            التكلفة لكل نتيجة {sortField === 'cpr' ? (sortAsc ? '↑' : '↓') : ''}
+                          <th className="is-sortable" onClick={() => toggleSort('reach')}>
+                            {isAr ? 'الوصول' : 'Reach'}
                           </th>
-                          <th className="is-sortable" onClick={() => handleSortClick('spent')}>
-                            المبلغ الذي تم إنفاقه {sortField === 'spent' ? (sortAsc ? '↑' : '↓') : ''}
+                          <th className="is-sortable" onClick={() => toggleSort('clicks')}>
+                            {columnsPreset === 'engagement'
+                              ? isAr
+                                ? 'النقرات (CTR)'
+                                : 'Clicks (CTR)'
+                              : isAr
+                                ? 'النقرات'
+                                : 'Clicks'}
                           </th>
-                          <th className="is-sortable" onClick={() => handleSortClick('impressions')}>
-                            {columnsPreset === 'engagement' ? 'النقرات / CTR' : 'مرات الظهور'}{' '}
-                            {sortField === 'impressions' ? (sortAsc ? '↑' : '↓') : ''}
-                          </th>
-                          <th className="is-sortable" onClick={() => handleSortClick('reach')}>
-                            الوصول {sortField === 'reach' ? (sortAsc ? '↑' : '↓') : ''}
+                          <th className="is-sortable" onClick={() => toggleSort('conversions')}>
+                            {columnsPreset === 'conversions'
+                              ? isAr
+                                ? 'التحويلات (ROAS)'
+                                : 'Conversions (ROAS)'
+                              : isAr
+                                ? 'التحويلات / Leads'
+                                : 'Conversions'}
                           </th>
                         </tr>
                       </thead>
-
                       <tbody>
                         {filteredCampaigns.length === 0 ? (
                           <tr>
-                            <td colSpan={12} style={{ textAlign: 'center', padding: '42px 16px' }}>
-                              <strong style={{ display: 'block', fontSize: 15, marginBottom: 6 }}>
-                                لا توجد حملات إعلانية مطابقة حالياً
-                              </strong>
-                              <span style={{ color: 'var(--text-secondary)', fontSize: 13 }}>
-                                اضغط زر «+ إنشاء» الأخضر بالأعلى لإطلاق أول حملة احترافية بـ 3 مستويات.
-                              </span>
+                            <td colSpan={9} style={{ textAlign: 'center', padding: 28, color: 'var(--ads-text-sub)' }}>
+                              {isAr
+                                ? 'لا توجد حملات مطابقة حالياً — اضغط «إنشاء حملة» للبدء.'
+                                : 'No campaigns match the current filter — click Create Campaign to launch.'}
                             </td>
                           </tr>
                         ) : (
-                          filteredCampaigns.map((camp) => {
-                            const checked = selectedCampaignIds.includes(camp.id);
-                            const results = getCampaignResults(camp);
-                            const cpr = results > 0 ? camp.spentUsd / results : 0;
-                            const reach = camp.reachCount ?? Math.round(camp.humanViews * 0.78);
-                            const ctr =
-                              camp.humanViews > 0
-                                ? (((camp.clicksCount || 0) / camp.humanViews) * 100).toFixed(2)
-                                : '0.00';
-                            const slices = breakdown !== 'none' ? getBreakdownSlices(camp) : [];
+                          filteredCampaigns.map((c) => {
+                            const rowCtr = c.impressions > 0 ? ((c.clicks / c.impressions) * 100).toFixed(2) : '0.00';
+                            const rowRoas = c.spentCents > 0 ? (c.conversionValueCents / c.spentCents).toFixed(2) : '0.00';
+                            const canTogglePause =
+                              canWriteCampaigns &&
+                              (c.status === 'active' || (c.status === 'paused' && Boolean(c.reviewedAt)));
 
                             return (
-                              <React.Fragment key={camp.id}>
-                                <tr className={checked ? 'is-selected' : ''}>
-                                  <td>
-                                    <input
-                                      type="checkbox"
-                                      checked={checked}
-                                      onChange={(e) => {
-                                        setSelectedCampaignIds((prev) =>
-                                          e.target.checked
-                                            ? [...prev, camp.id]
-                                            : prev.filter((id) => id !== camp.id)
-                                        );
-                                      }}
-                                    />
-                                  </td>
-                                  <td>
+                              <tr key={c.id}>
+                                <td>
+                                  <button
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={c.status === 'active'}
+                                    disabled={!canTogglePause || busyKey === c.id}
+                                    className={`eg-ads-switch ${c.status === 'active' ? 'is-on' : ''}`}
+                                    title={
+                                      canTogglePause
+                                        ? isAr
+                                          ? 'إيقاف مؤقت أو استئناف الحملة المعتمدة'
+                                          : 'Pause or resume approved campaign'
+                                        : isAr
+                                          ? 'يجب اعتماد الحملة من المراجعة أولاً قبل التشغيل'
+                                          : 'Campaign must pass review before activation'
+                                    }
+                                    onClick={async () => {
+                                      setBusyKey(c.id);
+                                      const res = await toggleCampaignPauseCloud(c.id, c.status === 'active');
+                                      setBusyKey('');
+                                      if (!res.ok) {
+                                        notify(res.error || 'Error');
+                                        return;
+                                      }
+                                      await reloadPlatformData(account?.id);
+                                    }}
+                                  >
+                                    <span className="eg-ads-switch-knob" />
+                                  </button>
+                                </td>
+
+                                <td>
+                                  <span
+                                    className="eg-ads-row-name"
+                                    style={{ cursor: 'pointer' }}
+                                    onClick={() => {
+                                      setDrillCampaignId(c.id);
+                                      setHierarchyTab('adsets');
+                                    }}
+                                  >
+                                    {c.title}
+                                  </span>
+                                  <div className="eg-ads-row-actions">
+                                    {canWriteCampaigns && (
+                                      <button type="button" onClick={() => openEditDrawer(c)}>
+                                        {isAr ? 'تعديل' : 'Edit'}
+                                      </button>
+                                    )}
                                     <button
                                       type="button"
-                                      className={`eg-ads-switch ${camp.status === 'active' ? 'is-on' : ''}`}
-                                      disabled={camp.status === 'draft'}
-                                      onClick={() => onToggleCampaignStatus(camp.id)}
-                                      aria-label={`تشغيل أو إيقاف ${camp.title}`}
+                                      onClick={() => {
+                                        setDrillCampaignId(c.id);
+                                        setHierarchyTab('adsets');
+                                      }}
                                     >
-                                      <span className="eg-ads-switch-knob" />
+                                      {isAr ? 'المجموعات' : 'Ad Sets'}
                                     </button>
-                                  </td>
-                                  <td style={{ minWidth: 230 }}>
-                                    <span className="eg-ads-row-name">
-                                      {camp.title}
-                                      {camp.abTestEnabled ? (
-                                        <span
-                                          style={{
-                                            marginInlineStart: 6,
-                                            fontSize: 10,
-                                            padding: '1px 6px',
-                                            borderRadius: 999,
-                                            background: 'rgba(24,119,242,0.12)',
-                                            color: 'var(--accent-blue)',
+                                    {c.status === 'draft' && canWriteCampaigns && (
+                                      <>
+                                        <button
+                                          type="button"
+                                          onClick={async () => {
+                                            setBusyKey(c.id);
+                                            const res = await publishCampaignDraftsCloud([c.id]);
+                                            setBusyKey('');
+                                            if (!res.ok) notify(res.error || 'Error');
+                                            else {
+                                              notify(isAr ? 'تم إرسال الحملة للمراجعة وحجز الميزانية.' : 'Submitted for review.');
+                                              await reloadPlatformData(account?.id);
+                                            }
                                           }}
                                         >
-                                          A/B
-                                        </span>
-                                      ) : null}
-                                    </span>
-                                    <div className="eg-ads-row-actions">
+                                          {isAr ? 'إرسال للمراجعة' : 'Submit Review'}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="is-danger"
+                                          onClick={async () => {
+                                            setBusyKey(c.id);
+                                            const res = await archiveUnfundedDraftCampaignCloud(c.id);
+                                            setBusyKey('');
+                                            if (res.ok) {
+                                              notify(isAr ? 'تمت أرشفة المسودة.' : 'Draft archived.');
+                                              await reloadPlatformData(account?.id);
+                                            } else notify(res.error || 'Error');
+                                          }}
+                                        >
+                                          {isAr ? 'أرشفة' : 'Archive'}
+                                        </button>
+                                      </>
+                                    )}
+                                    {c.escrowReservedCents > c.spentCents &&
+                                      c.status !== 'completed' &&
+                                      c.status !== 'archived' &&
+                                      canWriteCampaigns && (
+                                        <button
+                                          type="button"
+                                          className="is-danger"
+                                          onClick={async () => {
+                                            setBusyKey(c.id);
+                                            const res = await stopAndRefundCampaignCloud(c.id, 'completed');
+                                            setBusyKey('');
+                                            if (!res.ok) {
+                                              notify(res.error || 'Error');
+                                              return;
+                                            }
+                                            notify(
+                                              isAr
+                                                ? `تم إيقاف الحملة واسترجاع ${formatMoneyMinor(res.refundedCents || 0, currency)} إلى محفظتك فوراً.`
+                                                : `Campaign stopped and ${formatMoneyMinor(res.refundedCents || 0, currency)} refunded to your wallet.`
+                                            );
+                                            await reloadPlatformData(account?.id);
+                                          }}
+                                        >
+                                          {isAr ? 'إيقاف واسترداد الرصيد' : 'Stop & Refund Escrow'}
+                                        </button>
+                                      )}
+                                    {c.status === 'rejected' && canWriteCampaigns && (
                                       <button
                                         type="button"
                                         onClick={() => {
-                                          setSelectedCampaignIds([camp.id]);
-                                          setHierarchyTab('adsets');
+                                          setAppealTarget(c);
+                                          setAppealReason('');
                                         }}
                                       >
-                                        المجموعات
+                                        {isAr ? 'تقديم طعن (Appeal)' : 'Submit Appeal'}
                                       </button>
-                                      <span>·</span>
-                                      <button type="button" onClick={() => openEditCampaignDrawer(camp)}>
-                                        تعديل
-                                      </button>
-                                      <span>·</span>
-                                      <button type="button" onClick={() => handleDuplicateSelected(camp)}>
-                                        تكرار
-                                      </button>
-                                      <span>·</span>
-                                      <button type="button" onClick={() => setSection('reports')}>
-                                        رسوم بيانية
-                                      </button>
-                                    </div>
-                                  </td>
-                                  <td>{renderDeliveryCell(camp.status, camp.deliveryNote)}</td>
-                                  <td>
-                                    <span>
-                                      {camp.budgetStrategy === 'cbo'
-                                        ? 'ميزانية الحملة المشتركة (CBO)'
-                                        : 'ميزانية المجموعة الإعلانية'}
-                                    </span>
-                                    <span className="eg-ads-cell-sub">
-                                      {camp.bidStrategy === 'cost_cap'
-                                        ? 'حد للتكلفة'
-                                        : camp.bidStrategy === 'bid_cap'
-                                          ? 'حد لعرض السعر'
-                                          : 'أكبر حجم (تلقائي)'}
-                                    </span>
-                                  </td>
-                                  <td className="tabular-nums">
-                                    <span dir="ltr" style={{ unicodeBidi: 'isolate', fontWeight: 700 }}>
-                                      {formatMoneyFromUsd(camp.budgetUsd)}
-                                    </span>
-                                    <span className="eg-ads-cell-sub">
-                                      {camp.budgetType === 'daily' ? 'يومياً' : 'طوال المدة'}
-                                    </span>
-                                  </td>
-                                  <td style={{ maxWidth: 165 }}>
-                                    <span>{camp.attributionSetting || ATTRIBUTION_OPTIONS[0]}</span>
-                                  </td>
-                                  <td className="tabular-nums">
-                                    <strong>{results > 0 ? results.toLocaleString('en-US') : '—'}</strong>
-                                    <span className="eg-ads-cell-sub">
-                                      {getGoalResultLabel(camp.campaignGoal)}
-                                    </span>
-                                  </td>
-                                  <td className="tabular-nums">
-                                    {results > 0 ? (
-                                      <>
-                                        <span dir="ltr" style={{ unicodeBidi: 'isolate', fontWeight: 700 }}>
-                                          {formatMoneyFromUsd(cpr)}
-                                        </span>
-                                        <span className="eg-ads-cell-sub">لكل نتيجة</span>
-                                      </>
-                                    ) : (
-                                      '—'
                                     )}
-                                  </td>
-                                  <td className="tabular-nums">
-                                    <span dir="ltr" style={{ unicodeBidi: 'isolate', fontWeight: 700 }}>
-                                      {formatMoneyFromUsd(camp.spentUsd)}
+                                  </div>
+                                  {c.rejectionReason && (
+                                    <span className="eg-ads-cell-sub" style={{ color: '#FCA5A5' }}>
+                                      {isAr ? 'سبب الرفض:' : 'Reason:'} {c.rejectionReason}
                                     </span>
-                                  </td>
-                                  <td className="tabular-nums">
-                                    {columnsPreset === 'engagement' ? (
-                                      <>
-                                        <strong>{(camp.clicksCount || 0).toLocaleString('en-US')}</strong>
-                                        <span className="eg-ads-cell-sub" dir="ltr">
-                                          <span style={{ unicodeBidi: 'isolate' }}>CTR {ctr}%</span>
-                                        </span>
-                                      </>
-                                    ) : (
-                                      camp.humanViews.toLocaleString('en-US')
-                                    )}
-                                  </td>
-                                  <td className="tabular-nums">{reach.toLocaleString('en-US')}</td>
-                                </tr>
+                                  )}
+                                </td>
 
-                                {slices.map((sl) => (
-                                  <tr key={`${camp.id}-${sl.label}`} className="eg-ads-breakdown-row">
-                                    <td />
-                                    <td />
-                                    <td style={{ paddingInlineStart: 28 }}>↳ {sl.label}</td>
-                                    <td>—</td>
-                                    <td>—</td>
-                                    <td>—</td>
-                                    <td>—</td>
-                                    <td className="tabular-nums">
-                                      {Math.round(results * sl.ratio).toLocaleString('en-US')}
-                                    </td>
-                                    <td>—</td>
-                                    <td className="tabular-nums" dir="ltr">
-                                      <span style={{ unicodeBidi: 'isolate' }}>
-                                        {formatMoneyFromUsd(camp.spentUsd * sl.ratio)}
-                                      </span>
-                                    </td>
-                                    <td className="tabular-nums">
-                                      {Math.round(camp.humanViews * sl.ratio).toLocaleString('en-US')}
-                                    </td>
-                                    <td className="tabular-nums">
-                                      {Math.round(reach * sl.ratio).toLocaleString('en-US')}
-                                    </td>
-                                  </tr>
-                                ))}
-                              </React.Fragment>
+                                <td>
+                                  <span className={`eg-ads-status-pill st-${c.status}`}>
+                                    {statusLabel(c.status, isAr)}
+                                  </span>
+                                  <span className="eg-ads-cell-sub">
+                                    {c.placements.join(' · ')}
+                                  </span>
+                                </td>
+
+                                <td className="tabular-nums">
+                                  <strong dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                                    {formatMoneyMinor(c.budgetCents, currency)}
+                                  </strong>
+                                  <span className="eg-ads-cell-sub">
+                                    {c.budgetType === 'daily'
+                                      ? isAr
+                                        ? 'يومياً'
+                                        : 'Daily'
+                                      : isAr
+                                        ? 'إجمالية'
+                                        : 'Lifetime'}{' '}
+                                    · {isAr ? 'محجوز:' : 'Escrow:'}{' '}
+                                    <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                                      {formatMoneyMinor(c.escrowReservedCents, currency)}
+                                    </span>
+                                  </span>
+                                </td>
+
+                                <td className="tabular-nums" dir="ltr">
+                                  <strong>{formatMoneyMinor(c.spentCents, currency)}</strong>
+                                </td>
+
+                                <td className="tabular-nums">{c.impressions.toLocaleString('en-US')}</td>
+                                <td className="tabular-nums">{c.reach.toLocaleString('en-US')}</td>
+                                <td className="tabular-nums">
+                                  {c.clicks.toLocaleString('en-US')}
+                                  <span className="eg-ads-cell-sub" dir="ltr">
+                                    CTR {rowCtr}%
+                                  </span>
+                                </td>
+                                <td className="tabular-nums">
+                                  {c.conversions.toLocaleString('en-US')}
+                                  <span className="eg-ads-cell-sub" dir="ltr">
+                                    {c.conversionValueCents > 0
+                                      ? `ROAS ${rowRoas}x`
+                                      : c.leads > 0
+                                        ? `${c.leads} Leads`
+                                        : '—'}
+                                  </span>
+                                </td>
+                              </tr>
                             );
                           })
                         )}
                       </tbody>
-
                       {filteredCampaigns.length > 0 && (
                         <tfoot>
                           <tr>
-                            <td colSpan={5}>
-                              إجمالي النتائج من {filteredCampaigns.length} حملة إعلانية
+                            <td colSpan={3}>{isAr ? 'الإجمالي' : 'Total'}</td>
+                            <td className="tabular-nums" dir="ltr">
+                              {formatMoneyMinor(
+                                filteredCampaigns.reduce((s, c) => s + c.budgetCents, 0),
+                                currency
+                              )}
                             </td>
                             <td className="tabular-nums" dir="ltr">
-                              <span style={{ unicodeBidi: 'isolate' }}>
-                                {formatMoneyFromUsd(totals.totalBudget)}
-                              </span>
-                            </td>
-                            <td>—</td>
-                            <td className="tabular-nums">
-                              {totals.totalResults.toLocaleString('en-US')}
-                            </td>
-                            <td className="tabular-nums" dir="ltr">
-                              <span style={{ unicodeBidi: 'isolate' }}>
-                                {totals.totalResults > 0 ? formatMoneyFromUsd(totals.avgCprUsd) : '—'}
-                              </span>
-                            </td>
-                            <td className="tabular-nums" dir="ltr">
-                              <span style={{ unicodeBidi: 'isolate' }}>
-                                {formatMoneyFromUsd(totals.totalSpent)}
-                              </span>
+                              {formatMoneyMinor(
+                                filteredCampaigns.reduce((s, c) => s + c.spentCents, 0),
+                                currency
+                              )}
                             </td>
                             <td className="tabular-nums">
-                              {totals.totalImpressions.toLocaleString('en-US')}
+                              {filteredCampaigns.reduce((s, c) => s + c.impressions, 0).toLocaleString('en-US')}
                             </td>
                             <td className="tabular-nums">
-                              {totals.totalReach.toLocaleString('en-US')}
+                              {filteredCampaigns.reduce((s, c) => s + c.reach, 0).toLocaleString('en-US')}
+                            </td>
+                            <td className="tabular-nums">
+                              {filteredCampaigns.reduce((s, c) => s + c.clicks, 0).toLocaleString('en-US')}
+                            </td>
+                            <td className="tabular-nums">
+                              {filteredCampaigns.reduce((s, c) => s + c.conversions, 0).toLocaleString('en-US')}
                             </td>
                           </tr>
                         </tfoot>
@@ -2133,103 +2209,93 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
                   </div>
                 )}
 
-                {/* ==================== LEVEL 2 TABLE: AD SETS ==================== */}
+                {/* LEVEL 2: AD SETS TABLE */}
                 {hierarchyTab === 'adsets' && (
                   <div className="eg-ads-table-wrap">
                     <table className="eg-ads-table">
                       <thead>
                         <tr>
-                          <th style={{ width: 38 }}>
-                            <input
-                              type="checkbox"
-                              checked={
-                                filteredAdSets.length > 0 &&
-                                selectedAdSetIds.length === filteredAdSets.length
-                              }
-                              onChange={(e) => toggleAllRows(e.target.checked)}
-                            />
-                          </th>
-                          <th style={{ width: 58 }}>تشغيل</th>
-                          <th>المجموعة الإعلانية (Ad Set)</th>
-                          <th>العرض</th>
-                          <th>الميزانية</th>
-                          <th>الجمهور والدول</th>
-                          <th>المواضع (Placements)</th>
-                          <th>إعداد الإسناد</th>
-                          <th>النتائج</th>
-                          <th>مرات الظهور</th>
-                          <th>الوصول</th>
+                          <th>{isAr ? 'تشغيل' : 'On/Off'}</th>
+                          <th>{isAr ? 'المجموعة الإعلانية' : 'Ad Set'}</th>
+                          <th>{isAr ? 'الحالة' : 'Status'}</th>
+                          <th>{isAr ? 'الجمهور والاستثناءات' : 'Targeting & Exclusions'}</th>
+                          <th>{isAr ? 'المواضع وحد التكرار' : 'Placements & Freq Cap'}</th>
+                          <th>{isAr ? 'الإنفاق' : 'Spent'}</th>
+                          <th>{isAr ? 'الظهور' : 'Impressions'}</th>
+                          <th>{isAr ? 'النقرات' : 'Clicks'}</th>
+                          <th>{isAr ? 'التحويلات' : 'Conversions'}</th>
                         </tr>
                       </thead>
                       <tbody>
                         {filteredAdSets.length === 0 ? (
                           <tr>
-                            <td colSpan={11} style={{ textAlign: 'center', padding: 36, color: 'var(--text-secondary)' }}>
-                              لا توجد مجموعات إعلانية في هذا النطاق.
+                            <td colSpan={9} style={{ textAlign: 'center', padding: 24, color: 'var(--ads-text-sub)' }}>
+                              {isAr ? 'لا توجد مجموعات إعلانية.' : 'No Ad Sets found.'}
                             </td>
                           </tr>
                         ) : (
                           filteredAdSets.map((s) => (
                             <tr key={s.id}>
                               <td>
-                                <input
-                                  type="checkbox"
-                                  checked={selectedAdSetIds.includes(s.id)}
-                                  onChange={(e) =>
-                                    setSelectedAdSetIds((prev) =>
-                                      e.target.checked ? [...prev, s.id] : prev.filter((x) => x !== s.id)
-                                    )
-                                  }
-                                />
-                              </td>
-                              <td>
                                 <button
                                   type="button"
+                                  disabled={!canWriteCampaigns || (s.status !== 'active' && s.status !== 'paused')}
                                   className={`eg-ads-switch ${s.status === 'active' ? 'is-on' : ''}`}
-                                  disabled={s.status === 'draft'}
-                                  onClick={() => void handleToggleAdSet(s)}
+                                  onClick={async () => {
+                                    await toggleAdSetStatusCloud(
+                                      s.id,
+                                      s.status === 'active' ? 'paused' : 'active'
+                                    );
+                                    await reloadPlatformData(account?.id);
+                                  }}
                                 >
                                   <span className="eg-ads-switch-knob" />
                                 </button>
                               </td>
                               <td>
-                                <span className="eg-ads-row-name">{s.name}</span>
-                                <div className="eg-ads-row-actions">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setSelectedAdSetIds([s.id]);
-                                      setHierarchyTab('ads');
-                                    }}
-                                  >
-                                    عرض الإعلانات
-                                  </button>
-                                </div>
+                                <span
+                                  className="eg-ads-row-name"
+                                  style={{ cursor: 'pointer' }}
+                                  onClick={() => {
+                                    setDrillAdSetId(s.id);
+                                    setHierarchyTab('ads');
+                                  }}
+                                >
+                                  {s.name}
+                                </span>
+                                <span className="eg-ads-cell-sub">
+                                  {s.scheduleStart ? s.scheduleStart.slice(0, 10) : ''}
+                                  {s.scheduleEnd ? ` -> ${s.scheduleEnd.slice(0, 10)}` : ''}
+                                </span>
                               </td>
-                              <td>{renderDeliveryCell(s.status, s.deliveryNote)}</td>
-                              <td className="tabular-nums">
-                                {s.budgetType === 'cbo' ? (
-                                  <span>استخدام ميزانية الحملة المشتركة</span>
-                                ) : (
-                                  <>
-                                    <span dir="ltr" style={{ unicodeBidi: 'isolate', fontWeight: 700 }}>
-                                      {formatMoneyFromUsd(s.budgetUsd)}
-                                    </span>
-                                    <span className="eg-ads-cell-sub">
-                                      {s.budgetType === 'daily' ? 'يومياً' : 'طوال المدة'}
-                                    </span>
-                                  </>
+                              <td>
+                                <span className={`eg-ads-status-pill st-${s.status}`}>
+                                  {statusLabel(s.status, isAr)}
+                                </span>
+                              </td>
+                              <td>
+                                <span>
+                                  {s.countries.join(', ')}
+                                  {s.cities.length > 0 ? ` (${s.cities.join('، ')})` : ''} · {s.ageMin}-{s.ageMax} · {s.gender}
+                                </span>
+                                {s.excludedCountries.length > 0 && (
+                                  <span className="eg-ads-cell-sub" style={{ color: '#FCA5A5' }}>
+                                    {isAr ? 'مستبعد:' : 'Excl:'} {s.excludedCountries.join(', ')}
+                                  </span>
                                 )}
                               </td>
                               <td>
-                                <span>{s.countries.join('، ')} · {s.ageRange}</span>
-                                <span className="eg-ads-cell-sub">{s.interests}</span>
+                                <span>{s.placements.join(', ')}</span>
+                                <span className="eg-ads-cell-sub" dir="ltr">
+                                  Cap: {s.frequencyCapCount} / {s.frequencyCapWindowHours}h · {s.deviceTypes.join(', ')}
+                                </span>
                               </td>
-                              <td>{s.placements.join(' · ')}</td>
-                              <td>{s.attributionSetting}</td>
-                              <td className="tabular-nums">{s.resultsCount.toLocaleString('en-US')}</td>
+                              <td className="tabular-nums" dir="ltr">
+                                {formatMoneyMinor(s.spentCents, currency)}
+                              </td>
                               <td className="tabular-nums">{s.impressions.toLocaleString('en-US')}</td>
-                              <td className="tabular-nums">{s.reach.toLocaleString('en-US')}</td>
+                              <td className="tabular-nums">{s.clicks.toLocaleString('en-US')}</td>
+                              <td className="tabular-nums">{s.conversions.toLocaleString('en-US')}</td>
                             </tr>
                           ))
                         )}
@@ -2238,91 +2304,86 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
                   </div>
                 )}
 
-                {/* ==================== LEVEL 3 TABLE: ADS / CREATIVES ==================== */}
+                {/* LEVEL 3: ADS / CREATIVES TABLE */}
                 {hierarchyTab === 'ads' && (
                   <div className="eg-ads-table-wrap">
                     <table className="eg-ads-table">
                       <thead>
                         <tr>
-                          <th style={{ width: 38 }}>
-                            <input
-                              type="checkbox"
-                              checked={
-                                filteredCreatives.length > 0 &&
-                                selectedCreativeIds.length === filteredCreatives.length
-                              }
-                              onChange={(e) => toggleAllRows(e.target.checked)}
-                            />
-                          </th>
-                          <th style={{ width: 58 }}>تشغيل</th>
-                          <th>الإعلان والمعاينة</th>
-                          <th>العرض</th>
-                          <th>الهوية المعلنة</th>
-                          <th>زر الإجراء (CTA)</th>
-                          <th>النتائج</th>
-                          <th>النقرات</th>
-                          <th>مرات الظهور</th>
-                          <th>الإنفاق</th>
+                          <th>{isAr ? 'تشغيل' : 'On/Off'}</th>
+                          <th>{isAr ? 'الإعلان والمعاينة' : 'Ad Creative'}</th>
+                          <th>{isAr ? 'الصيغة' : 'Format'}</th>
+                          <th>{isAr ? 'الحالة' : 'Status'}</th>
+                          <th>{isAr ? 'الوجهة و CTA' : 'Destination & CTA'}</th>
+                          <th>{isAr ? 'الإنفاق' : 'Spent'}</th>
+                          <th>{isAr ? 'الظهور' : 'Impressions'}</th>
+                          <th>{isAr ? 'النقرات' : 'Clicks'}</th>
+                          <th>{isAr ? 'التحويلات' : 'Conversions'}</th>
                         </tr>
                       </thead>
                       <tbody>
                         {filteredCreatives.length === 0 ? (
                           <tr>
-                            <td colSpan={10} style={{ textAlign: 'center', padding: 36, color: 'var(--text-secondary)' }}>
-                              لا توجد إعلانات في هذا النطاق.
+                            <td colSpan={9} style={{ textAlign: 'center', padding: 24, color: 'var(--ads-text-sub)' }}>
+                              {isAr ? 'لا توجد إعلانات.' : 'No Ads found.'}
                             </td>
                           </tr>
                         ) : (
-                          filteredCreatives.map((ad) => (
-                            <tr key={ad.id}>
-                              <td>
-                                <input
-                                  type="checkbox"
-                                  checked={selectedCreativeIds.includes(ad.id)}
-                                  onChange={(e) =>
-                                    setSelectedCreativeIds((prev) =>
-                                      e.target.checked ? [...prev, ad.id] : prev.filter((x) => x !== ad.id)
-                                    )
-                                  }
-                                />
-                              </td>
+                          filteredCreatives.map((cr) => (
+                            <tr key={cr.id}>
                               <td>
                                 <button
                                   type="button"
-                                  className={`eg-ads-switch ${ad.status === 'active' ? 'is-on' : ''}`}
-                                  disabled={ad.status === 'draft'}
-                                  onClick={() => void handleToggleCreative(ad)}
+                                  disabled={!canWriteCampaigns || (cr.status !== 'active' && cr.status !== 'paused')}
+                                  className={`eg-ads-switch ${cr.status === 'active' ? 'is-on' : ''}`}
+                                  onClick={async () => {
+                                    await toggleAdCreativeStatusCloud(
+                                      cr.id,
+                                      cr.status === 'active' ? 'paused' : 'active'
+                                    );
+                                    await reloadPlatformData(account?.id);
+                                  }}
                                 >
                                   <span className="eg-ads-switch-knob" />
                                 </button>
                               </td>
                               <td>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                  <img
-                                    src={ad.mediaUrl || MEDIA.postDesk}
-                                    alt=""
-                                    style={{ width: 44, height: 44, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }}
-                                  />
-                                  <div style={{ minWidth: 0 }}>
-                                    <span className="eg-ads-row-name">{ad.name}</span>
-                                    <span className="eg-ads-cell-sub">{ad.headline || ad.primaryText.slice(0, 48)}</span>
+                                  {cr.mediaUrl && (
+                                    <img
+                                      src={cr.mediaUrl}
+                                      alt={cr.name}
+                                      width={44}
+                                      height={44}
+                                      style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 6 }}
+                                    />
+                                  )}
+                                  <div>
+                                    <span className="eg-ads-row-name">{cr.name}</span>
+                                    <span className="eg-ads-cell-sub">{cr.headline}</span>
                                   </div>
                                 </div>
                               </td>
-                              <td>{renderDeliveryCell(ad.status, ad.deliveryNote)}</td>
+                              <td>{cr.format}</td>
                               <td>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                  <span style={{ fontWeight: 600 }}>{ad.identityName}</span>
-                                  <VerifiedBadge size={13} />
-                                </div>
+                                <span className={`eg-ads-status-pill st-${cr.status}`}>
+                                  {statusLabel(cr.status, isAr)}
+                                </span>
                               </td>
-                              <td>{ad.ctaLabel}</td>
-                              <td className="tabular-nums">{ad.resultsCount.toLocaleString('en-US')}</td>
-                              <td className="tabular-nums">{ad.clicks.toLocaleString('en-US')}</td>
-                              <td className="tabular-nums">{ad.impressions.toLocaleString('en-US')}</td>
+                              <td>
+                                <span>{cr.ctaLabel}</span>
+                                {cr.destinationUrl && (
+                                  <span className="eg-ads-cell-sub" dir="ltr">
+                                    {cr.destinationUrl.slice(0, 38)}
+                                  </span>
+                                )}
+                              </td>
                               <td className="tabular-nums" dir="ltr">
-                                <span style={{ unicodeBidi: 'isolate' }}>{formatMoneyFromUsd(ad.spentUsd)}</span>
+                                {formatMoneyMinor(cr.spentCents, currency)}
                               </td>
+                              <td className="tabular-nums">{cr.impressions.toLocaleString('en-US')}</td>
+                              <td className="tabular-nums">{cr.clicks.toLocaleString('en-US')}</td>
+                              <td className="tabular-nums">{cr.conversions.toLocaleString('en-US')}</td>
                             </tr>
                           ))
                         )}
@@ -2334,104 +2395,180 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
             </>
           )}
 
-          {/* ==================== SECTION 3: REPORTS & LEADS CRM ==================== */}
+          {/* ================================================================
+              3. ANALYTICS, SEGMENTED BREAKDOWNS & LEADS EXPORT
+             ================================================================ */}
           {section === 'reports' && (
             <>
               <div className="eg-ads-panel">
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
                   <div>
-                    <strong style={{ fontSize: 16 }}>تقارير أداء الحملات مقارنةً بالإنفاق</strong>
-                    <div className="eg-ads-cell-sub">مقارنة بصرية فورية لمرات الظهور والنتائج لكل حملة</div>
+                    <strong style={{ fontSize: 16 }}>
+                      {isAr ? 'تقارير التوزيع المفصّلة (Real Segmented Breakdowns)' : 'Segmented Delivery & Conversion Reports'}
+                    </strong>
+                    <div style={{ fontSize: 12.5, color: 'var(--ads-text-sub)' }}>
+                      {isAr
+                        ? 'جميع الأرقام محسوبة مباشرة من مكعب ad_daily_metrics و ad_reach_dedup بدون أي نسب تقديرية.'
+                        : '100% live rollups from ad_daily_metrics and ad_reach_dedup with zero synthetic ratios.'}
+                    </div>
                   </div>
-                  <button type="button" className="eg-ads-btn" onClick={exportCampaignsCsv}>
-                    <DownloadIcon size={14} />
-                    <span>تصدير التقرير الكامل CSV</span>
-                  </button>
+
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <select
+                      className="eg-ads-toolbar-select"
+                      value={breakdownDim}
+                      onChange={(e) => setBreakdownDim(e.target.value as BreakdownDimension)}
+                    >
+                      <option value="placement">{isAr ? 'تقسيم حسب: الموضع الإعلاني' : 'Breakdown: Placement'}</option>
+                      <option value="country">{isAr ? 'تقسيم حسب: الدولة' : 'Breakdown: Country'}</option>
+                      <option value="device">{isAr ? 'تقسيم حسب: نوع الجهاز' : 'Breakdown: Device'}</option>
+                      <option value="age">{isAr ? 'تقسيم حسب: الفئة العمرية' : 'Breakdown: Age Bucket'}</option>
+                      <option value="gender">{isAr ? 'تقسيم حسب: الجنس' : 'Breakdown: Gender'}</option>
+                    </select>
+
+                    <button
+                      type="button"
+                      className="eg-ads-btn"
+                      onClick={() => {
+                        const rows = analytics?.breakdowns || [];
+                        downloadCsvFile(
+                          `egygram-report-${breakdownDim}-${dateRangeStrings.endDate}.csv`,
+                          ['Segment', 'Impressions', 'Reach', 'Clicks', 'CTR %', 'CPC', 'CPM', 'Conversions', 'CPA', 'ROAS', 'Spent'],
+                          rows.map((r) => {
+                            const ctr = r.impressions > 0 ? ((r.clicks / r.impressions) * 100).toFixed(2) : '0.00';
+                            const cpc = r.clicks > 0 ? (r.spentNativeCents / 100 / r.clicks).toFixed(2) : '0.00';
+                            const cpm = r.impressions > 0 ? (((r.spentNativeCents / 100) * 1000) / r.impressions).toFixed(2) : '0.00';
+                            const cpa = r.conversions > 0 ? (r.spentNativeCents / 100 / r.conversions).toFixed(2) : '0.00';
+                            const roas = r.spentNativeCents > 0 ? (r.conversionValueCents / r.spentNativeCents).toFixed(2) : '0.00';
+                            return [
+                              r.segment,
+                              r.impressions,
+                              r.reach,
+                              r.clicks,
+                              ctr,
+                              cpc,
+                              cpm,
+                              r.conversions,
+                              cpa,
+                              roas,
+                              (r.spentNativeCents / 100).toFixed(2),
+                            ];
+                          })
+                        );
+                        notify(isAr ? 'تم تصدير تقرير التقسيم CSV.' : 'Breakdown CSV exported.');
+                      }}
+                    >
+                      <DownloadIcon size={14} />
+                      <span>{isAr ? 'تصدير التقرير CSV' : 'Export Report CSV'}</span>
+                    </button>
+                  </div>
                 </div>
 
-                {allCampaigns.length === 0 ? (
-                  <div style={{ textAlign: 'center', padding: 28, color: 'var(--text-secondary)' }}>
-                    أطلق حملتك الأولى لعرض الرسوم البيانية وتحليلات الأداء.
-                  </div>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    {allCampaigns.slice(0, 8).map((c) => {
-                      const pct = c.budgetUsd > 0 ? Math.min(100, Math.round((c.spentUsd / c.budgetUsd) * 100)) : 0;
-                      const res = getCampaignResults(c);
-                      return (
-                        <div key={c.id} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                            <strong>{c.title}</strong>
-                            <span className="tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                              {res.toLocaleString('en-US')} نتيجة ·{' '}
-                              <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-                                {formatMoneyFromUsd(c.spentUsd)} / {formatMoneyFromUsd(c.budgetUsd)}
-                              </span>
-                            </span>
-                          </div>
-                          <div style={{ height: 9, borderRadius: 999, background: 'var(--bg-elevated)', overflow: 'hidden' }}>
-                            <div
-                              style={{
-                                width: `${Math.max(4, pct)}%`,
-                                height: '100%',
-                                borderRadius: 999,
-                                background: c.status === 'active' ? '#1877F2' : '#94A3B8',
-                              }}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+                <div className="eg-ads-table-wrap">
+                  <table className="eg-ads-table">
+                    <thead>
+                      <tr>
+                        <th>{isAr ? 'الشريحة (Segment)' : 'Segment'}</th>
+                        <th>{isAr ? 'الظهور' : 'Impressions'}</th>
+                        <th>{isAr ? 'الوصول' : 'Reach'}</th>
+                        <th>{isAr ? 'النقرات' : 'Clicks'}</th>
+                        <th>CTR</th>
+                        <th>CPC</th>
+                        <th>CPM</th>
+                        <th>{isAr ? 'التحويلات' : 'Conversions'}</th>
+                        <th>CPA</th>
+                        <th>ROAS</th>
+                        <th>{isAr ? 'الإنفاق' : 'Spend'}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(analytics?.breakdowns || []).length === 0 ? (
+                        <tr>
+                          <td colSpan={11} style={{ textAlign: 'center', padding: 24, color: 'var(--ads-text-sub)' }}>
+                            {isAr
+                              ? 'لا توجد أحداث توزيع مسجلة في هذه الفترة بعد.'
+                              : 'No delivery events recorded in this date window yet.'}
+                          </td>
+                        </tr>
+                      ) : (
+                        (analytics?.breakdowns || []).map((b, i) => {
+                          const ctr = b.impressions > 0 ? ((b.clicks / b.impressions) * 100).toFixed(2) : '0.00';
+                          const cpc = b.clicks > 0 ? Math.round(b.spentNativeCents / b.clicks) : 0;
+                          const cpm = b.impressions > 0 ? Math.round((b.spentNativeCents * 1000) / b.impressions) : 0;
+                          const cpa = b.conversions > 0 ? Math.round(b.spentNativeCents / b.conversions) : 0;
+                          const roas = b.spentNativeCents > 0 ? (b.conversionValueCents / b.spentNativeCents).toFixed(2) : '0.00';
+                          return (
+                            <tr key={i}>
+                              <td>
+                                <strong dir="ltr">{b.segment}</strong>
+                              </td>
+                              <td className="tabular-nums">{b.impressions.toLocaleString('en-US')}</td>
+                              <td className="tabular-nums">{b.reach.toLocaleString('en-US')}</td>
+                              <td className="tabular-nums">{b.clicks.toLocaleString('en-US')}</td>
+                              <td className="tabular-nums" dir="ltr">{ctr}%</td>
+                              <td className="tabular-nums" dir="ltr">{formatMoneyMinor(cpc, currency)}</td>
+                              <td className="tabular-nums" dir="ltr">{formatMoneyMinor(cpm, currency)}</td>
+                              <td className="tabular-nums">{b.conversions.toLocaleString('en-US')}</td>
+                              <td className="tabular-nums" dir="ltr">{formatMoneyMinor(cpa, currency)}</td>
+                              <td className="tabular-nums" dir="ltr">{roas}x</td>
+                              <td className="tabular-nums" dir="ltr">
+                                <strong>{formatMoneyMinor(b.spentNativeCents, currency)}</strong>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
 
+              {/* Captured Leads CRM Table */}
               <div className="eg-ads-panel">
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
-                  <div>
-                    <strong style={{ fontSize: 16 }}>سجل العملاء المحتملين (Instant Leads CRM)</strong>
-                    <div className="eg-ads-cell-sub">العملاء الذين سجلوا بياناتهم مباشرة من إعلانات تجميع الطلبات</div>
-                  </div>
-                  <button
-                    type="button"
-                    className="eg-ads-btn"
-                    disabled={adLeads.length === 0}
-                    onClick={exportLeadsCsv}
-                  >
-                    <DownloadIcon size={14} />
-                    <span>تحميل Leads CSV ({adLeads.length})</span>
-                  </button>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                  <strong style={{ fontSize: 15 }}>
+                    {isAr ? `العملاء المحتملون المُسجّلون (Leads: ${leads.length})` : `Captured Campaign Leads (${leads.length})`}
+                  </strong>
+                  {leads.length > 0 && (
+                    <button
+                      type="button"
+                      className="eg-ads-btn"
+                      onClick={() =>
+                        downloadCsvFile(
+                          `egygram-leads-${dateRangeStrings.endDate}.csv`,
+                          ['Name', 'Phone', 'Email', 'Note', 'Campaign ID', 'Created At'],
+                          leads.map((l) => [l.leadName, l.leadPhone, l.leadEmail, l.leadNote, l.campaignId, l.createdAt])
+                        )
+                      }
+                    >
+                      <DownloadIcon size={14} />
+                      <span>{isAr ? 'تصدير Leads CSV' : 'Export Leads CSV'}</span>
+                    </button>
+                  )}
                 </div>
-
-                {adLeads.length === 0 ? (
-                  <div style={{ textAlign: 'center', padding: 28, color: 'var(--text-secondary)', fontSize: 13 }}>
-                    لا توجد بيانات عملاء مسجلة بعد — أطلق حملة بهدف «العملاء المحتملون (Leads)» لتبدأ باستقبال الأرقام هنا.
+                {leads.length === 0 ? (
+                  <div style={{ fontSize: 13, color: 'var(--ads-text-sub)' }}>
+                    {isAr
+                      ? 'لا توجد نماذج عملاء مستلمة بعد. أنشئ حملة بهدف (Leads) لجمع الطلبات مباشرة.'
+                      : 'No leads captured yet. Launch a Lead Generation campaign to collect instant form submissions.'}
                   </div>
                 ) : (
                   <div className="eg-ads-table-wrap">
                     <table className="eg-ads-table" style={{ minWidth: 680 }}>
                       <thead>
                         <tr>
-                          <th>اسم العميل</th>
-                          <th>رقم الهاتف</th>
-                          <th>البريد الإلكتروني</th>
-                          <th>الحملة</th>
-                          <th>ملاحظة</th>
-                          <th>التوقيت</th>
+                          <th>{isAr ? 'الاسم' : 'Name'}</th>
+                          <th>{isAr ? 'الهاتف' : 'Phone'}</th>
+                          <th>{isAr ? 'البريد' : 'Email'}</th>
+                          <th>{isAr ? 'التوقيت' : 'Timestamp'}</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {adLeads.map((l) => (
+                        {leads.map((l) => (
                           <tr key={l.id}>
-                            <td style={{ fontWeight: 700 }}>{l.leadName}</td>
-                            <td className="tabular-nums" dir="ltr">
-                              <span style={{ unicodeBidi: 'isolate' }}>{l.leadPhone}</span>
-                            </td>
-                            <td dir="ltr">
-                              <span style={{ unicodeBidi: 'isolate' }}>{l.leadEmail || '—'}</span>
-                            </td>
-                            <td>{l.campaignTitle}</td>
-                            <td>{l.leadNote || '—'}</td>
+                            <td><strong>{l.leadName}</strong></td>
+                            <td dir="ltr">{l.leadPhone}</td>
+                            <td dir="ltr">{l.leadEmail || '—'}</td>
                             <td>{l.createdAt}</td>
                           </tr>
                         ))}
@@ -2443,40 +2580,92 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
             </>
           )}
 
-          {/* ==================== SECTION 4: AUDIENCES ==================== */}
-          {section === 'audiences' && (
+          {/* ================================================================
+              4. AUDIENCES & PRIVACY-SAFE TARGETING
+             ================================================================ */}
+          {section === 'audiences' && account && (
             <div className="eg-ads-two-col">
-              <form className="eg-ads-panel" onSubmit={(e) => void handleSaveAudience(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <strong style={{ fontSize: 15 }}>إنشاء جمهور محفوظ / مخصّص جديد</strong>
-
-                <div className="form-field" style={{ marginBottom: 0 }}>
-                  <label>اسم الجمهور</label>
+              <form
+                className="eg-ads-panel"
+                style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!canWriteCampaigns || !cloudUserId || audName.trim().length < 2) return;
+                  setBusyKey('create-aud');
+                  const est = await estimateTargetAudienceCloud({
+                    countries: audCountries,
+                    cities: audCities,
+                    ageMin: audAgeMin,
+                    ageMax: audAgeMax,
+                    gender: audGender,
+                  });
+                  const res = await createAudienceCloud({
+                    ownerUserId: cloudUserId,
+                    adAccountId: account.id,
+                    name: audName.trim(),
+                    audienceType: audType,
+                    countries: audCountries,
+                    cities: audCities,
+                    excludedCountries: audExclCountries,
+                    ageMin: Math.max(18, audAgeMin),
+                    ageMax: Math.max(18, audAgeMax),
+                    gender: audGender,
+                    interests: audInterests.split(/[،,]/).map((s) => s.trim()).filter(Boolean),
+                    estimatedSize: est?.eligibleProfiles ?? 0,
+                  });
+                  setBusyKey('');
+                  if (res.error) {
+                    notify(res.error);
+                    return;
+                  }
+                  setAudName('');
+                  notify(isAr ? 'تم حفظ شريحة الجمهور بنجاح.' : 'Audience saved.');
+                  await reloadPlatformData(account.id);
+                }}
+              >
+                <strong style={{ fontSize: 16 }}>
+                  {isAr ? 'إنشاء جمهور مستهدف أو جمهور استثناء' : 'Create Saved / Custom Audience'}
+                </strong>
+                <div className="form-field">
+                  <label>{isAr ? 'اسم الجمهور' : 'Audience Name'}</label>
                   <input
                     className="form-input"
-                    placeholder="مثال: القاهرة والجيزة — مهتمون بالتسوق 22-40"
                     value={audName}
                     onChange={(e) => setAudName(e.target.value)}
+                    placeholder={isAr ? 'مثال: عملاء القاهرة والإسكندرية +24' : 'e.g. Cairo & Alexandria Shoppers 24+'}
                     required
                   />
                 </div>
-
-                <div className="form-field" style={{ marginBottom: 0 }}>
-                  <label>نوع الجمهور</label>
-                  <select
-                    className="form-input"
-                    value={audType}
-                    onChange={(e) => setAudType(e.target.value as typeof audType)}
-                  >
-                    <option value="saved">جمهور محفوظ (Saved Audience)</option>
-                    <option value="custom">جمهور مخصّص (متفاعلو صفحتك والزوار)</option>
-                    <option value="lookalike">جمهور مشابه (Lookalike 1%-3%)</option>
-                  </select>
+                <div className="form-grid-2">
+                  <div className="form-field">
+                    <label>{isAr ? 'النوع' : 'Audience Type'}</label>
+                    <select
+                      className="form-input"
+                      value={audType}
+                      onChange={(e) => setAudType(e.target.value as 'saved' | 'custom')}
+                    >
+                      <option value="saved">{isAr ? 'جمهور محفوظ (Saved)' : 'Saved Audience'}</option>
+                      <option value="custom">{isAr ? 'جمهور مخصص (Custom)' : 'Custom Audience'}</option>
+                    </select>
+                  </div>
+                  <div className="form-field">
+                    <label>{isAr ? 'الجنس' : 'Gender'}</label>
+                    <select
+                      className="form-input"
+                      value={audGender}
+                      onChange={(e) => setAudGender(e.target.value as 'all' | 'male' | 'female')}
+                    >
+                      <option value="all">{isAr ? 'الجميع' : 'All'}</option>
+                      <option value="male">{isAr ? 'رجال' : 'Male'}</option>
+                      <option value="female">{isAr ? 'نساء' : 'Female'}</option>
+                    </select>
+                  </div>
                 </div>
 
-                <div className="form-field" style={{ marginBottom: 0 }}>
-                  <label>الدول المستهدفة</label>
+                <div className="form-field">
+                  <label>{isAr ? 'الدول المستهدفة' : 'Included Countries'}</label>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {COUNTRY_CHIPS.map((c) => {
+                    {COUNTRIES.map((c) => {
                       const active = audCountries.includes(c.code);
                       return (
                         <button
@@ -2485,25 +2674,23 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
                           className={`eg-ads-filter-chip ${active ? 'is-active' : ''}`}
                           onClick={() =>
                             setAudCountries((prev) =>
-                              prev.includes(c.code)
-                                ? prev.length > 1
-                                  ? prev.filter((x) => x !== c.code)
-                                  : prev
+                              active
+                                ? prev.filter((x) => x !== c.code)
                                 : [...prev, c.code]
                             )
                           }
                         >
-                          {c.label}
+                          {isAr ? c.ar : c.en}
                         </button>
                       );
                     })}
                   </div>
                 </div>
 
-                <div className="form-field" style={{ marginBottom: 0 }}>
-                  <label>المدن / المحافظات (مصر)</label>
+                <div className="form-field">
+                  <label>{isAr ? 'المحافظات والمدن (اختياري)' : 'Governorates / Cities (Optional)'}</label>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {EGYPT_CITIES.map((city) => {
+                    {EGYPT_GOVERNORATES.map((city) => {
                       const active = audCities.includes(city);
                       return (
                         <button
@@ -2512,7 +2699,7 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
                           className={`eg-ads-filter-chip ${active ? 'is-active' : ''}`}
                           onClick={() =>
                             setAudCities((prev) =>
-                              prev.includes(city) ? prev.filter((x) => x !== city) : [...prev, city]
+                              active ? prev.filter((x) => x !== city) : [...prev, city]
                             )
                           }
                         >
@@ -2523,45 +2710,58 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
-                  <div className="form-field" style={{ marginBottom: 0 }}>
-                    <label>العمر من</label>
-                    <input
-                      type="number"
-                      min={13}
-                      max={65}
-                      className="form-input tabular-nums"
-                      value={audAgeMin}
-                      onChange={(e) => setAudAgeMin(Number(e.target.value))}
-                    />
+                <div className="form-field">
+                  <label>{isAr ? 'استثناء دول (Exclusions)' : 'Excluded Countries'}</label>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {COUNTRIES.map((c) => {
+                      const active = audExclCountries.includes(c.code);
+                      return (
+                        <button
+                          key={c.code}
+                          type="button"
+                          className={`eg-ads-filter-chip ${active ? 'is-active' : ''}`}
+                          onClick={() =>
+                            setAudExclCountries((prev) =>
+                              active ? prev.filter((x) => x !== c.code) : [...prev, c.code]
+                            )
+                          }
+                        >
+                          {c.code}
+                        </button>
+                      );
+                    })}
                   </div>
-                  <div className="form-field" style={{ marginBottom: 0 }}>
-                    <label>إلى</label>
+                </div>
+
+                <div className="form-grid-2">
+                  <div className="form-field">
+                    <label>{isAr ? 'الحد الأدنى للعمر (18+ إلزامي)' : 'Min Age (18+ Legal Minimum)'}</label>
                     <input
                       type="number"
                       min={18}
                       max={65}
+                      dir="ltr"
                       className="form-input tabular-nums"
-                      value={audAgeMax}
-                      onChange={(e) => setAudAgeMax(Number(e.target.value))}
+                      value={audAgeMin}
+                      onChange={(e) => setAudAgeMin(Math.max(18, Number(e.target.value) || 18))}
                     />
                   </div>
-                  <div className="form-field" style={{ marginBottom: 0 }}>
-                    <label>النوع</label>
-                    <select
-                      className="form-input"
-                      value={audGender}
-                      onChange={(e) => setAudGender(e.target.value as typeof audGender)}
-                    >
-                      <option value="all">الكل</option>
-                      <option value="male">رجال</option>
-                      <option value="female">سيدات</option>
-                    </select>
+                  <div className="form-field">
+                    <label>{isAr ? 'الحد الأقصى للعمر' : 'Max Age'}</label>
+                    <input
+                      type="number"
+                      min={18}
+                      max={65}
+                      dir="ltr"
+                      className="form-input tabular-nums"
+                      value={audAgeMax}
+                      onChange={(e) => setAudAgeMax(Math.max(audAgeMin, Number(e.target.value) || 55))}
+                    />
                   </div>
                 </div>
 
-                <div className="form-field" style={{ marginBottom: 0 }}>
-                  <label>الاهتمامات والسلوك (افصل بفاصلة)</label>
+                <div className="form-field">
+                  <label>{isAr ? 'الاهتمامات المسموح بها (فئات غير حساسة فقط)' : 'Allowed Interests (Non-sensitive categories)'}</label>
                   <input
                     className="form-input"
                     value={audInterests}
@@ -2569,38 +2769,51 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
                   />
                 </div>
 
-                <button type="submit" className="eg-ads-btn is-publish" style={{ alignSelf: 'flex-start' }}>
-                  حفظ الجمهور للاستخدام في الحملات
+                <button
+                  type="submit"
+                  className="eg-ads-btn is-publish"
+                  disabled={!canWriteCampaigns || busyKey === 'create-aud'}
+                >
+                  {isAr ? 'حفظ الجمهور في السحابة' : 'Save Audience'}
                 </button>
               </form>
 
               <div className="eg-ads-panel" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <strong style={{ fontSize: 15 }}>الجماهير المحفوظة ({audiences.length})</strong>
+                <strong style={{ fontSize: 16 }}>
+                  {isAr ? `الجماهير المحفوظة (${audiences.length})` : `Saved Audiences (${audiences.length})`}
+                </strong>
+                <div style={{ fontSize: 12, color: 'var(--ads-text-sub)' }}>
+                  {isAr
+                    ? 'يحترم محرك التوزيع إعدادات خصوصية المستخدمين ولا يطبق الاستهداف الديموغرافي إلا على الحسابات الموافِقة (+18).'
+                    : 'Demographic targeting only matches 18+ users who explicitly granted personalized_ads_consent.'}
+                </div>
                 {audiences.length === 0 ? (
-                  <div style={{ color: 'var(--text-secondary)', fontSize: 13, padding: '24px 0' }}>
-                    لم تقم بحفظ جماهير بعد — أنشئ جمهورك الأول من النموذج المجاور لتتمكن من اختياره بضغطة واحدة في المجموعات الإعلانية.
+                  <div style={{ fontSize: 13, color: 'var(--ads-text-sub)', padding: '14px 0' }}>
+                    {isAr ? 'لم تنشئ جماهير محفوظة بعد.' : 'No saved audiences created yet.'}
                   </div>
                 ) : (
                   audiences.map((aud) => (
                     <div key={aud.id} className="eg-ads-card-tile">
                       <div>
-                        <strong style={{ fontSize: 13.5 }}>{aud.name}</strong>
-                        <div className="eg-ads-cell-sub">
-                          {aud.countries.join('، ')} {aud.cities.length ? `(${aud.cities.join('، ')})` : ''} · العمر {aud.ageMin}–{aud.ageMax} · حجم تقديري {aud.estimatedSize.toLocaleString('en-US')}
+                        <strong>{aud.name}</strong>
+                        <div style={{ fontSize: 12, color: 'var(--ads-text-sub)', marginTop: 3 }}>
+                          {aud.countries.join(', ')} · {aud.ageMin}-{aud.ageMax} · {aud.gender} ·{' '}
+                          {isAr ? 'المؤهلون فعلياً:' : 'Eligible profiles:'}{' '}
+                          <strong className="tabular-nums">{aud.estimatedSize.toLocaleString('en-US')}</strong>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        className="eg-ads-btn is-danger"
-                        onClick={async () => {
-                          setAudiences((prev) => prev.filter((x) => x.id !== aud.id));
-                          if (isCloudSession && !aud.id.startsWith('aud-')) {
+                      {canWriteCampaigns && (
+                        <button
+                          type="button"
+                          className="eg-ads-btn is-danger"
+                          onClick={async () => {
                             await deleteAudienceCloud(aud.id);
-                          }
-                        }}
-                      >
-                        <TrashIcon size={13} />
-                      </button>
+                            await reloadPlatformData(account.id);
+                          }}
+                        >
+                          <TrashIcon size={14} />
+                        </button>
+                      )}
                     </div>
                   ))
                 )}
@@ -2608,945 +2821,2110 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
             </div>
           )}
 
-          {/* ==================== SECTION 5: EVENTS MANAGER (EGYGRAM PIXEL) ==================== */}
-          {section === 'events' && (
-            <div className="eg-ads-two-col">
-              <form className="eg-ads-panel" onSubmit={(e) => void handleCreatePixel(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <TargetIcon size={18} />
-                  <strong style={{ fontSize: 15 }}>إنشاء Egygram Pixel جديد</strong>
+          {/* ================================================================
+              5. EVENTS MANAGER & EGYGRAM PIXEL SDK + DIAGNOSTICS
+             ================================================================ */}
+          {section === 'events' && account && (
+            <>
+              <div className="eg-ads-two-col">
+                <form
+                  className="eg-ads-panel"
+                  style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!canWriteCampaigns || !cloudUserId || pxName.trim().length < 2) return;
+                    setBusyKey('create-px');
+                    const res = await createPixelCloud({
+                      ownerUserId: cloudUserId,
+                      adAccountId: account.id,
+                      name: pxName.trim(),
+                      domain: pxDomain.trim(),
+                      requireConsent: pxRequireConsent,
+                    });
+                    setBusyKey('');
+                    if (res.error) {
+                      notify(res.error);
+                      return;
+                    }
+                    setPxName('');
+                    notify(isAr ? 'تم إنشاء Egygram Pixel بنجاح.' : 'Egygram Pixel created.');
+                    await reloadPlatformData(account.id);
+                  }}
+                >
+                  <strong style={{ fontSize: 16 }}>
+                    {isAr ? 'إنشاء وإعداد Egygram Pixel' : 'Create & Configure Egygram Pixel'}
+                  </strong>
+                  <div className="form-field">
+                    <label>{isAr ? 'اسم البكسل / المتجر' : 'Pixel / Store Name'}</label>
+                    <input
+                      className="form-input"
+                      value={pxName}
+                      onChange={(e) => setPxName(e.target.value)}
+                      placeholder={isAr ? 'مثال: متجر الملابس الرسمي' : 'e.g. Official Online Store'}
+                      required
+                    />
+                  </div>
+                  <div className="form-field">
+                    <label>{isAr ? 'نطاق الموقع (Domain)' : 'Website Domain'}</label>
+                    <input
+                      className="form-input"
+                      dir="ltr"
+                      value={pxDomain}
+                      onChange={(e) => setPxDomain(e.target.value)}
+                      placeholder="store.example.com"
+                      required
+                    />
+                  </div>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={pxRequireConsent}
+                      onChange={(e) => setPxRequireConsent(e.target.checked)}
+                    />
+                    <span>
+                      {isAr
+                        ? 'إلزام موافقة ملفات تعريف الارتباط للزائر (Strict Consent Required)'
+                        : 'Enforce explicit visitor cookie/tracking consent'}
+                    </span>
+                  </label>
+                  <button
+                    type="submit"
+                    className="eg-ads-btn is-publish"
+                    disabled={!canWriteCampaigns || busyKey === 'create-px'}
+                  >
+                    {isAr ? 'توليد كود Pixel جديد' : 'Generate New Pixel'}
+                  </button>
+                </form>
+
+                {/* Live Pixel Event Diagnostic Tester */}
+                <div className="eg-ads-panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <strong style={{ fontSize: 16 }}>
+                    {isAr ? 'اختبار استقبال الأحداث ومنع التكرار والإسناد (Live Diagnostics)' : 'Live Event Ingestion, Deduplication & Attribution Test'}
+                  </strong>
+                  {pixels.length === 0 ? (
+                    <div style={{ fontSize: 13, color: 'var(--ads-text-sub)' }}>
+                      {isAr ? 'أنشئ البكسل أولاً لتفعيل أداة التشخيص الحية.' : 'Create a Pixel first to send live diagnostic events.'}
+                    </div>
+                  ) : (
+                    <>
+                      <div className="form-grid-2">
+                        <div className="form-field">
+                          <label>{isAr ? 'نوع الحدث' : 'Standard / Custom Event'}</label>
+                          <select
+                            className="form-input"
+                            value={diagEventName}
+                            onChange={(e) => setDiagEventName(e.target.value)}
+                          >
+                            <option value="PageView">PageView</option>
+                            <option value="ViewContent">ViewContent</option>
+                            <option value="Lead">Lead</option>
+                            <option value="AddToCart">AddToCart</option>
+                            <option value="Purchase">Purchase</option>
+                          </select>
+                        </div>
+                        <div className="form-field">
+                          <label>{isAr ? `القيمة (${currency})` : `Value (${currency})`}</label>
+                          <input
+                            type="number"
+                            min={0}
+                            dir="ltr"
+                            className="form-input tabular-nums"
+                            value={diagValueMajor}
+                            onChange={(e) => setDiagValueMajor(e.target.value)}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="form-grid-2">
+                        <div className="form-field">
+                          <label>{isAr ? 'معرّف منع التكرار (event_id)' : 'Deduplication event_id'}</label>
+                          <input
+                            className="form-input"
+                            dir="ltr"
+                            value={diagEventId}
+                            onChange={(e) => setDiagEventId(e.target.value)}
+                          />
+                        </div>
+                        <div className="form-field">
+                          <label>{isAr ? 'رمز النقر (egclid اختياري للإسناد)' : 'Optional egclid Token UUID'}</label>
+                          <input
+                            className="form-input"
+                            dir="ltr"
+                            placeholder="UUID from Delivery Test Bench"
+                            value={diagEgclid}
+                            onChange={(e) => setDiagEgclid(e.target.value)}
+                          />
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="eg-ads-btn is-publish"
+                          disabled={busyKey === 'diag-px'}
+                          onClick={async () => {
+                            const px = pixels[0];
+                            if (!px) return;
+                            setBusyKey('diag-px');
+                            const res = await sendLivePixelDiagnosticEvent({
+                              pixelCode: px.pixelCode,
+                              eventName: diagEventName,
+                              eventId: diagEventId.trim(),
+                              egclid: diagEgclid.trim() || null,
+                              valueCents: Math.round((Number(diagValueMajor) || 0) * 100),
+                              currency,
+                              consentGranted: true,
+                            });
+                            setBusyKey('');
+                            if (!res.ok) {
+                              notify(res.reason || res.error || 'Pixel error');
+                              return;
+                            }
+                            if (res.deduplicated) {
+                              notify(
+                                isAr
+                                  ? `تم رصد تكرار نفس event_id (${diagEventId}) ومنع احتسابه مرتين بنجاح!`
+                                  : `Duplicate event_id (${diagEventId}) detected and deduplicated!`
+                              );
+                            } else {
+                              notify(
+                                isAr
+                                  ? `وصل الحدث ${diagEventName} إلى pixel-ingest بنجاح${res.conversionCounted ? ' وتم إسناد التحويل للحملة!' : '.'}`
+                                  : `Event ${diagEventName} ingested${res.conversionCounted ? ' & attributed to campaign!' : '.'}`
+                              );
+                            }
+                            await reloadPlatformData(account.id);
+                          }}
+                        >
+                          <span>{isAr ? 'إرسال حدث حي إلى pixel-ingest' : 'Fire Real HTTP Event'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          className="eg-ads-btn"
+                          onClick={() => setDiagEventId(`ord_${Date.now().toString(36)}`)}
+                        >
+                          <span>{isAr ? 'توليد event_id جديد' : 'New event_id'}</span>
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
-                <p style={{ margin: 0, fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-                  أضف كود <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>Egygram Pixel</span> إلى متجرك (Shopify / سلة / زد / WooCommerce / موقعك الخاص) لتتبع زيارات الصفحات وإضافات السلة وعمليات الشراء تلقائياً.
-                </p>
+              </div>
 
-                <div className="form-field" style={{ marginBottom: 0 }}>
-                  <label>اسم الـ Pixel</label>
-                  <input
-                    className="form-input"
-                    placeholder="مثال: بكسل المتجر الرئيسي"
-                    value={pixelName}
-                    onChange={(e) => setPixelName(e.target.value)}
-                    required
-                  />
-                </div>
+              {/* Installed Pixels & Snippet */}
+              {pixels.map((px) => {
+                const snippet = `<script async src="https://egygram.com/pixel.js"></script>\n<script>\n  window.egygramPixel = window.egygramPixel || function(){(window.egygramPixel.q=window.egygramPixel.q||[]).push(arguments);};\n  egygramPixel('init', '${px.pixelCode}', { defaultConsent: ${px.requireConsent ? 'false' : 'true'} });\n  egygramPixel('track', 'PageView');\n</script>`;
+                return (
+                  <div key={px.id} className="eg-ads-panel" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                      <div>
+                        <strong>{px.name}</strong>{' '}
+                        <span dir="ltr" style={{ fontSize: 12.5, color: '#60A5FA', unicodeBidi: 'isolate' }}>
+                          ({px.pixelCode})
+                        </span>
+                        <div style={{ fontSize: 12, color: 'var(--ads-text-sub)' }}>
+                          {px.domain} · {isAr ? 'إجمالي الأحداث الفريدة:' : 'Verified unique events:'}{' '}
+                          <strong className="tabular-nums">{px.eventsCount}</strong>
+                          {px.lastEventAt ? ` · ${px.lastEventAt}` : ''}
+                        </div>
+                      </div>
 
-                <div className="form-field" style={{ marginBottom: 0 }}>
-                  <label>دومين الموقع / المتجر</label>
-                  <input
-                    className="form-input"
-                    dir="ltr"
-                    placeholder="https://mystore.com"
-                    value={pixelDomain}
-                    onChange={(e) => setPixelDomain(e.target.value)}
-                  />
-                </div>
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                        <label style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <input
+                            type="checkbox"
+                            checked={px.requireConsent}
+                            disabled={!canWriteCampaigns}
+                            onChange={async (e) => {
+                              await updatePixelConsentModeCloud(px.id, e.target.checked);
+                              await reloadPlatformData(account.id);
+                            }}
+                          />
+                          <span>{isAr ? 'إلزام Consent' : 'Require Consent'}</span>
+                        </label>
+                        <button
+                          type="button"
+                          className="eg-ads-btn"
+                          onClick={() => {
+                            void navigator.clipboard?.writeText(snippet);
+                            notify(isAr ? 'تم نسخ كود تركيب البكسل.' : 'Pixel snippet copied.');
+                          }}
+                        >
+                          <CopyIcon size={14} />
+                          <span>{isAr ? 'نسخ الكود' : 'Copy Code'}</span>
+                        </button>
+                      </div>
+                    </div>
+                    <pre className="eg-ads-pixel-code">{snippet}</pre>
+                  </div>
+                );
+              })}
 
-                <button type="submit" className="eg-ads-btn is-publish" style={{ alignSelf: 'flex-start' }}>
-                  توليد Egygram Pixel
-                </button>
-              </form>
-
-              <div className="eg-ads-panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <strong style={{ fontSize: 15 }}>الـ Pixels المربوطة ({pixels.length})</strong>
-                {pixels.length === 0 ? (
-                  <div style={{ color: 'var(--text-secondary)', fontSize: 13 }}>
-                    لم يتم إنشاء Pixel بعد — أنشئ أول Egygram Pixel الآن للحصول على كود التتبع المباشر.
+              {/* Live Pixel Events Stream */}
+              <div className="eg-ads-panel">
+                <strong style={{ fontSize: 15, display: 'block', marginBottom: 10 }}>
+                  {isAr ? `سجل الأحداث الواردة الفعلي (${pixelEvents.length})` : `Live Ingested Pixel Events (${pixelEvents.length})`}
+                </strong>
+                {pixelEvents.length === 0 ? (
+                  <div style={{ fontSize: 13, color: 'var(--ads-text-sub)' }}>
+                    {isAr ? 'لم تصل أحداث بعد.' : 'No ingested pixel events yet.'}
                   </div>
                 ) : (
-                  pixels.map((px) => {
-                    const snippet = `<script>\n  window.egygramPixel = window.egygramPixel || [];\n  window.egygramPixel.push(['init', '${px.pixelCode}']);\n  window.egygramPixel.push(['track', 'PageView']);\n</script>`;
-                    return (
-                      <div key={px.id} style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 12, borderRadius: 10, border: '1px solid var(--border-hairline)' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                          <div>
-                            <strong>{px.name}</strong>
-                            <div className="eg-ads-cell-sub">
-                              <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{px.pixelCode}</span> · {px.domain || 'موقع ويب'} · أحداث مستقبلة: <strong className="tabular-nums">{px.eventsCount}</strong>
-                            </div>
-                          </div>
-                          <div style={{ display: 'flex', gap: 6 }}>
-                            <button
-                              type="button"
-                              className="eg-ads-btn"
-                              onClick={() => {
-                                void navigator.clipboard?.writeText(snippet).catch(() => {});
-                                notify('تم نسخ كود Egygram Pixel!');
-                              }}
-                            >
-                              <CopyIcon size={13} />
-                              <span>نسخ الكود</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="eg-ads-btn is-create"
-                              onClick={async () => {
-                                if (isCloudSession && !px.id.startsWith('px-')) {
-                                  const res = await firePixelTestEventCloud(px.id);
-                                  if (res.ok) {
-                                    setPixels((prev) =>
-                                      prev.map((item) =>
-                                        item.id === px.id
-                                          ? { ...item, eventsCount: res.eventsCount ?? item.eventsCount + 1, lastEventAt: 'الآن' }
-                                          : item
-                                      )
-                                    );
-                                    notify('تم استقبال الحدث التجريبي بنجاح (PageView Verified)!');
-                                  }
-                                } else {
-                                  setPixels((prev) =>
-                                    prev.map((item) =>
-                                      item.id === px.id
-                                        ? { ...item, eventsCount: item.eventsCount + 1, lastEventAt: 'الآن' }
-                                        : item
-                                    )
-                                  );
-                                  notify('تم تسجيل حدث تجريبي بنجاح!');
-                                }
-                              }}
-                            >
-                              اختبار حدث
-                            </button>
-                          </div>
-                        </div>
-                        <pre className="eg-ads-pixel-code">{snippet}</pre>
-                      </div>
-                    );
-                  })
+                  <div className="eg-ads-table-wrap">
+                    <table className="eg-ads-table" style={{ minWidth: 760 }}>
+                      <thead>
+                        <tr>
+                          <th>Event</th>
+                          <th>event_id</th>
+                          <th>{isAr ? 'القيمة' : 'Value'}</th>
+                          <th>{isAr ? 'الحملة المُسنَدة (Attribution)' : 'Attributed Campaign'}</th>
+                          <th>{isAr ? 'المصدر' : 'Source'}</th>
+                          <th>{isAr ? 'التوقيت' : 'Received At'}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pixelEvents.map((ev) => (
+                          <tr key={ev.id}>
+                            <td><strong dir="ltr">{ev.eventName}</strong></td>
+                            <td dir="ltr">{ev.eventId}</td>
+                            <td className="tabular-nums" dir="ltr">
+                              {ev.valueCents > 0
+                                ? formatMoneyMinor(ev.valueCents, ev.currency === 'USD' ? 'USD' : 'EGP')
+                                : '—'}
+                            </td>
+                            <td dir="ltr">
+                              {ev.attributedCampaignId ? (
+                                <span className="eg-ads-status-pill st-active">
+                                  {ev.attributedCampaignId.slice(0, 8)}...
+                                </span>
+                              ) : (
+                                'Unattributed'
+                              )}
+                            </td>
+                            <td dir="ltr">{ev.source}</td>
+                            <td>{ev.createdAt}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 )}
               </div>
-            </div>
+            </>
           )}
 
-          {/* ==================== SECTION 6: BILLING & PAYMENT METHODS ==================== */}
-          {section === 'billing' && (
+          {/* ================================================================
+              6. UNIFIED PREPAID WALLET — INLINE KASHIER + PAYPAL + SANDBOX
+             ================================================================ */}
+          {section === 'billing' && account && (
             <>
               <div className="eg-ads-kpi-grid">
                 <div className="eg-ads-kpi-card">
-                  <span className="eg-ads-kpi-label">الرصيد الإعلاني المتاح</span>
-                  <span className="eg-ads-kpi-value tabular-nums" style={{ color: '#16A34A' }} dir="ltr">
-                    <span style={{ unicodeBidi: 'isolate' }}>{formatMoneyFromUsd(account.adBalanceUsd)}</span>
+                  <span className="eg-ads-kpi-label">
+                    {isAr ? 'الرصيد المتاح غير المحجوز' : 'Available Unreserved Balance'}
                   </span>
-                  <button
-                    type="button"
-                    className="eg-ads-btn is-publish"
-                    style={{ alignSelf: 'flex-start', marginTop: 4 }}
-                    onClick={() => setTopupModalOpen(true)}
-                  >
-                    + شحن رصيد إعلاني
-                  </button>
-                </div>
-
-                <div className="eg-ads-kpi-card">
-                  <span className="eg-ads-kpi-label">حد الفوترة التلقائي</span>
-                  <span className="eg-ads-kpi-value tabular-nums" dir="ltr">
-                    <span style={{ unicodeBidi: 'isolate' }}>{formatMoneyFromUsd(account.billingThresholdUsd)}</span>
-                  </span>
-                  <span className="eg-ads-cell-sub">يُخصم تلقائياً عند بلوغ الحد أو نهاية الشهر</span>
-                </div>
-
-                <div className="eg-ads-kpi-card">
-                  <span className="eg-ads-kpi-label">الحد الأقصى للإنفاق الشهري</span>
-                  <span className="eg-ads-kpi-value tabular-nums" dir="ltr">
-                    <span style={{ unicodeBidi: 'isolate' }}>{formatMoneyFromUsd(account.spendCapUsd)}</span>
-                  </span>
-                  <span className="eg-ads-cell-sub">يمكنك تعديله في أي وقت من الإعدادات</span>
-                </div>
-              </div>
-
-              {/* Transparent Web vs App Store Billing Explanation */}
-              <div className="eg-ads-panel" style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-                <ShieldCheckIcon size={20} />
-                <div style={{ fontSize: 12.5, lineHeight: 1.65, color: 'var(--text-secondary)' }}>
-                  <strong style={{ color: 'var(--text-primary)', display: 'block', marginBottom: 2 }}>
-                    الدفع المباشر للأعمال عبر الويب (بدون عمولة متاجر التطبيقات 30%):
+                  <strong className="eg-ads-kpi-value tabular-nums" dir="ltr" style={{ color: '#4ADE80' }}>
+                    {formatMoneyMinor(account.adBalanceCents, currency)}
                   </strong>
-                  عند الدفع وإضافة بطاقات <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>Visa / Mastercard / Meeza / InstaPay / Fawry</span> داخل{' '}
-                  <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>egygram.com/ads</span> يتم تشفير البطاقة عبر بوابة الدفع المعتمدة (PCI-DSS) ولا يتم تخزين رقم البطاقة الكامل أو CVV في قواعد بياناتنا أبداً.
+                </div>
+                <div className="eg-ads-kpi-card">
+                  <span className="eg-ads-kpi-label">
+                    {isAr ? 'الميزانيات المحجوزة في الضمان (Escrow)' : 'Reserved Campaign Escrow'}
+                  </span>
+                  <strong className="eg-ads-kpi-value tabular-nums" dir="ltr">
+                    {formatMoneyMinor(account.escrowReservedCents, currency)}
+                  </strong>
+                </div>
+                <div className="eg-ads-kpi-card">
+                  <span className="eg-ads-kpi-label">
+                    {isAr ? 'سقف الإنفاق الكلي للحساب' : 'Account Spend Cap'}
+                  </span>
+                  <strong className="eg-ads-kpi-value tabular-nums" dir="ltr">
+                    {account.spendCapCents > 0
+                      ? formatMoneyMinor(account.spendCapCents, currency)
+                      : isAr
+                        ? 'غير محدد'
+                        : 'No Cap'}
+                  </strong>
+                </div>
+                <div className="eg-ads-kpi-card">
+                  <span className="eg-ads-kpi-label">
+                    {isAr ? 'قنوات الدفع المدمجة' : 'Inline Payment Rails'}
+                  </span>
+                  <strong
+                    style={{
+                      fontSize: 13.5,
+                      color: kashierConfigured || paypalConfigured ? '#4ADE80' : '#FBBF24',
+                    }}
+                  >
+                    {kashierConfigured && paypalConfigured
+                      ? isAr
+                        ? 'Kashier + PayPal مفعّلان'
+                        : 'Kashier & PayPal Live'
+                      : kashierConfigured
+                        ? isAr
+                          ? 'Kashier مفعّل (البطاقات والمحافظ)'
+                          : 'Kashier Cards & Wallets Live'
+                        : paypalConfigured
+                          ? isAr
+                            ? 'PayPal Business مفعّل'
+                            : 'PayPal Business Live'
+                          : isAr
+                            ? 'بيئة Sandbox التجريبية المعزولة'
+                            : 'Isolated Sandbox Mode'}
+                  </strong>
                 </div>
               </div>
+
+              {inlineCheckoutSession && (
+                <div
+                  className="eg-ads-panel"
+                  style={{
+                    border: '1px solid #1D4ED8',
+                    background: '#0F172A',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 12,
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 10,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <LockIcon size={16} />
+                      <strong>
+                        {inlineCheckoutSession.mode === 'kashier_inline'
+                          ? isAr
+                            ? `نافذة الدفع البنكي المدمجة داخل إيجي غرام (${inlineCheckoutSession.amountMajorLabel})`
+                            : `Egygram Embedded Card & 3DS Checkout (${inlineCheckoutSession.amountMajorLabel})`
+                          : isAr
+                            ? `اعتماد دفعة PayPal Business (${inlineCheckoutSession.amountMajorLabel})`
+                            : `PayPal Business In-Context Approval (${inlineCheckoutSession.amountMajorLabel})`}
+                      </strong>
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      {inlineCheckoutSession.mode === 'paypal_inline' ? (
+                        <button
+                          type="button"
+                          className="eg-ads-btn is-publish"
+                          disabled={busyKey === 'paypal-capture'}
+                          onClick={async () => {
+                            setBusyKey('paypal-capture');
+                            const cap = await capturePayPalAdIntentCloud({
+                              intentId: inlineCheckoutSession.intentId,
+                              paypalOrderId: inlineCheckoutSession.paypalOrderId,
+                            });
+                            setBusyKey('');
+                            if (!cap.ok) {
+                              notify(
+                                cap.error ||
+                                  (isAr
+                                    ? 'لم تكتمل الموافقة في نافذة PayPal بعد.'
+                                    : 'PayPal order has not been approved yet.')
+                              );
+                              return;
+                            }
+                            setInlineCheckoutSession(null);
+                            notify(
+                              isAr
+                                ? `تم تحصيل دفعة PayPal وشحن المحفظة الإعلانية (${cap.invoiceNumber || ''})!`
+                                : `PayPal payment captured and wallet credited (${cap.invoiceNumber || ''})!`
+                            );
+                            await reloadPlatformData(account.id);
+                          }}
+                        >
+                          <CheckCircleIcon size={14} />
+                          <span>
+                            {isAr
+                              ? 'تأكيد واعتماد دفعة PayPal الآن'
+                              : 'Verify & Capture PayPal Order'}
+                          </span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="eg-ads-btn is-publish"
+                          disabled={busyKey === 'kashier-verify'}
+                          onClick={async () => {
+                            setBusyKey('kashier-verify');
+                            const ver = await verifyKashierAdIntentCloud({
+                              intentId: inlineCheckoutSession.intentId,
+                            });
+                            setBusyKey('');
+                            if (ver.ok && ver.paid) {
+                              setInlineCheckoutSession(null);
+                              notify(
+                                isAr
+                                  ? `تم تأكيد الدفع البنكي وشحن المحفظة الإعلانية (${ver.invoiceNumber || ''})!`
+                                  : `Payment verified and wallet credited (${ver.invoiceNumber || ''})!`
+                              );
+                            } else {
+                              notify(
+                                ver.error ||
+                                  (isAr
+                                    ? 'تم تحديث حالة المحفظة الإعلانية وسجل الفواتير.'
+                                    : 'Refreshed wallet balance and payment intents.')
+                              );
+                            }
+                            await reloadPlatformData(account.id);
+                          }}
+                        >
+                          <CheckCircleIcon size={14} />
+                          <span>
+                            {isAr ? 'التحقق من حالة الدفع وتحديث الرصيد' : 'Verify Payment & Refresh Balance'}
+                          </span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="eg-ads-btn"
+                        onClick={() => setInlineCheckoutSession(null)}
+                      >
+                        <CloseIcon size={14} />
+                        <span>{isAr ? 'إغلاق' : 'Close'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {inlineCheckoutSession.mode === 'kashier_inline' ? (
+                    <div
+                      style={{
+                        borderRadius: 10,
+                        overflow: 'hidden',
+                        border: '1px solid rgba(148, 163, 184, 0.22)',
+                        background: '#0B1220',
+                      }}
+                    >
+                      <iframe
+                        src={inlineCheckoutSession.embedUrl}
+                        title="Egygram Inline Secure Card Checkout"
+                        style={{
+                          width: '100%',
+                          minHeight: 520,
+                          border: 'none',
+                          display: 'block',
+                          background: '#0F172A',
+                        }}
+                        allow="payment *"
+                      />
+                    </div>
+                  ) : (
+                    <div
+                      style={{
+                        padding: 18,
+                        borderRadius: 10,
+                        background: '#111827',
+                        border: '1px solid rgba(148, 163, 184, 0.2)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 12,
+                        alignItems: 'center',
+                      }}
+                    >
+                      <div
+                        ref={paypalButtonsRef}
+                        style={{ width: '100%', maxWidth: 420, minHeight: 48 }}
+                      />
+                      {paypalSdkFallbackHint && (
+                        <span style={{ fontSize: 12, color: 'var(--ads-text-sub)' }}>
+                          {paypalSdkFallbackHint}
+                        </span>
+                      )}
+                      {inlineCheckoutSession.embedUrl && (
+                        <button
+                          type="button"
+                          className="eg-ads-btn"
+                          onClick={() => {
+                            window.open(
+                              inlineCheckoutSession.embedUrl,
+                              'egygram_paypal_incontext',
+                              'width=460,height=660,menubar=no,toolbar=no,location=yes,status=no'
+                            );
+                          }}
+                        >
+                          <span>
+                            {isAr
+                              ? 'فتح نافذة PayPal المصغّرة (بديل احتياطي)'
+                              : 'Open PayPal Mini-Window (Fallback)'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="eg-ads-two-col">
+                {/* Create Payment Intent & Fund Wallet */}
                 <div className="eg-ads-panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <strong style={{ fontSize: 15 }}>طرق الدفع المحفوظة ({paymentMethods.length})</strong>
+                  <strong style={{ fontSize: 16 }}>
+                    {isAr ? `شحن المحفظة الإعلانية (${currency})` : `Fund Prepaid Ad Wallet (${currency})`}
+                  </strong>
+                  <div style={{ fontSize: 12, color: 'var(--ads-text-sub)', lineHeight: 1.55 }}>
+                    {isAr
+                      ? 'يتم الدفع داخل واجهة مدير إعلانات إيجي غرام مباشرة (PCI-DSS Tokenization + 3D Secure) عبر حسابَي Kashier للبطاقات والمحافظ وPayPal للدفع الدولي، دون تخزين أرقام البطاقات أو رمز CVV.'
+                      : 'Embedded checkout runs directly inside Egygram Ads Manager via merchant Kashier (Cards & Wallets) and PayPal Business (Orders v2) with zero PAN/CVV storage.'}
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {(currency === 'EGP' ? ['250', '500', '1000', '2500'] : ['25', '50', '100', '250']).map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        className={`eg-ads-filter-chip ${topupAmountMajor === preset ? 'is-active' : ''}`}
+                        onClick={() => setTopupAmountMajor(preset)}
+                      >
+                        <span dir="ltr">{currency === 'USD' ? `$${preset}` : `${preset} EGP`}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="form-grid-2">
+                    <div className="form-field">
+                      <label>{isAr ? `المبلغ (${currency})` : `Amount (${currency})`}</label>
+                      <input
+                        type="number"
+                        min={currency === 'EGP' ? 100 : 10}
+                        dir="ltr"
+                        className="form-input tabular-nums"
+                        value={topupAmountMajor}
+                        onChange={(e) => setTopupAmountMajor(e.target.value)}
+                      />
+                    </div>
+                    <div className="form-field">
+                      <label>{isAr ? 'وسيلة الدفع المدمجة' : 'Embedded Payment Method'}</label>
+                      <select
+                        className="form-input"
+                        value={topupMethod}
+                        onChange={(e) =>
+                          setTopupMethod(
+                            e.target.value as
+                              | 'kashier_card'
+                              | 'kashier_wallet'
+                              | 'paypal'
+                              | 'sandbox'
+                          )
+                        }
+                      >
+                        <option value="sandbox">
+                          {isAr ? 'شحن تجريبي معزول (Sandbox QA)' : 'Isolated Sandbox Test Wallet'}
+                        </option>
+                        <option value="kashier_card">
+                          {isAr
+                            ? `البطاقات البنكية داخل الموقع (Visa / Mastercard / Meeza)${!kashierConfigured ? ' — يتطلب مفاتيح Kashier' : ''}`
+                            : `Inline Bank Cards (Visa / Mastercard / Meeza)${!kashierConfigured ? ' — Requires Kashier Keys' : ''}`}
+                        </option>
+                        <option value="kashier_wallet">
+                          {isAr
+                            ? `المحافظ الذكية داخل الموقع (فودافون كاش / محافظ بنكية)${!kashierConfigured ? ' — يتطلب مفاتيح Kashier' : ''}`
+                            : `Inline Smart Wallets (Vodafone Cash / Bank Wallets)${!kashierConfigured ? ' — Requires Kashier Keys' : ''}`}
+                        </option>
+                        <option value="paypal">
+                          {isAr
+                            ? `محفظة PayPal التجارية الدولية (USD In-Context)${!paypalConfigured ? ' — يتطلب مفاتيح PayPal' : ''}`
+                            : `PayPal Business International (USD In-Context)${!paypalConfigured ? ' — Requires PayPal Keys' : ''}`}
+                        </option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {topupMethod === 'sandbox' && (
+                    <div className="form-grid-2">
+                      <div className="form-field">
+                        <label>{isAr ? 'نوع البطاقة الرمزية للاختبار' : 'Test Tokenized Brand'}</label>
+                        <select
+                          className="form-input"
+                          value={sandboxCardBrand}
+                          onChange={(e) => setSandboxCardBrand(e.target.value as 'visa' | 'mastercard')}
+                        >
+                          <option value="visa">Visa Test Token</option>
+                          <option value="mastercard">Mastercard Test Token</option>
+                        </select>
+                      </div>
+                      <div className="form-field">
+                        <label>{isAr ? 'آخر 4 أرقام رمزية فقط' : 'Token Last 4 Digits'}</label>
+                        <input
+                          className="form-input tabular-nums"
+                          dir="ltr"
+                          maxLength={4}
+                          value={sandboxCardLast4}
+                          onChange={(e) => setSandboxCardLast4(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
+                    <input
+                      type="checkbox"
+                      checked={topupSaveCard}
+                      onChange={(e) => setTopupSaveCard(e.target.checked)}
+                    />
+                    <span>
+                      {isAr
+                        ? 'حفظ رمز وسيلة الدفع المشفّر (Gateway Token) للشحن المستقبلي بعد تأكيد الدفع'
+                        : 'Save gateway payment token after verified settlement'}
+                    </span>
+                  </label>
+
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <button
                       type="button"
                       className="eg-ads-btn is-publish"
-                      onClick={() => setAddCardModalOpen(true)}
-                    >
-                      + إضافة طريقة دفع
-                    </button>
-                  </div>
+                      disabled={!canManageBillingAndTeam || busyKey === 'topup'}
+                      onClick={async () => {
+                        const major = Number(topupAmountMajor);
+                        if (!Number.isFinite(major) || major <= 0) return;
+                        setBusyKey('topup');
+                        const intentRes = await createAdPaymentIntentCloud({
+                          adAccountId: account.id,
+                          amountCents: Math.round(major * 100),
+                          paymentMethod: topupMethod,
+                          saveCard: topupSaveCard,
+                        });
 
+                        if (!intentRes.ok || !intentRes.intentId) {
+                          setBusyKey('');
+                          notify(intentRes.error || 'Payment intent failed');
+                          return;
+                        }
+
+                        if (intentRes.mode === 'kashier_inline' && intentRes.embedUrl) {
+                          setBusyKey('');
+                          setInlineCheckoutSession({
+                            mode: 'kashier_inline',
+                            intentId: intentRes.intentId,
+                            embedUrl: intentRes.embedUrl,
+                            amountMajorLabel:
+                              currency === 'USD' ? `$${major.toFixed(2)}` : `${major.toFixed(2)} EGP`,
+                          });
+                          notify(
+                            isAr
+                              ? 'تم فتح نموذج الدفع البنكي المدمج داخل الصفحة دون مغادرة مدير الإعلانات.'
+                              : 'Opened embedded card checkout directly inside Ads Manager.'
+                          );
+                          await reloadPlatformData(account.id);
+                          return;
+                        }
+
+                        if (intentRes.mode === 'paypal_inline' && intentRes.paypalOrderId) {
+                          setBusyKey('');
+                          const usdLabel = intentRes.usdEquivalentCents
+                            ? `$${(intentRes.usdEquivalentCents / 100).toFixed(2)} USD`
+                            : `$${major.toFixed(2)} USD`;
+                          setInlineCheckoutSession({
+                            mode: 'paypal_inline',
+                            intentId: intentRes.intentId,
+                            embedUrl: intentRes.checkoutUrl || '',
+                            paypalOrderId: intentRes.paypalOrderId,
+                            paypalClientId: intentRes.paypalClientId || paypalClientId,
+                            amountMajorLabel: usdLabel,
+                          });
+                          notify(
+                            isAr
+                              ? 'تم تجهيز زر الدفع المدمج لـ PayPal داخل الصفحة مباشرة.'
+                              : 'Mounted inline PayPal checkout directly inside Ads Manager.'
+                          );
+                          await reloadPlatformData(account.id);
+                          return;
+                        }
+
+                        // Settle Sandbox intent server-side
+                        const settled = await settleSandboxPaymentIntentCloud({
+                          intentId: intentRes.intentId,
+                          outcome: 'succeeded',
+                          cardBrand: sandboxCardBrand,
+                          cardLast4: sandboxCardLast4 || '4242',
+                        });
+                        setBusyKey('');
+
+                        if (!settled.ok) {
+                          notify(settled.error || 'Sandbox settlement failed');
+                          return;
+                        }
+
+                        notify(
+                          isAr
+                            ? `تم شحن المحفظة التجريبية وإصدار الفاتورة ${settled.invoiceNumber || ''} بنجاح!`
+                            : `Sandbox wallet funded and invoice ${settled.invoiceNumber || ''} issued!`
+                        );
+                        await reloadPlatformData(account.id);
+                      }}
+                    >
+                      <LockIcon size={14} />
+                      <span>
+                        {topupMethod === 'sandbox'
+                          ? isAr
+                            ? 'تنفيذ شحن Sandbox مؤكد وإصدار فاتورة'
+                            : 'Execute Verified Sandbox Top-Up'
+                          : topupMethod === 'paypal'
+                            ? isAr
+                              ? 'الدفع عبر PayPal داخل الصفحة'
+                              : 'Pay with PayPal In-Context'
+                            : isAr
+                              ? 'فتح نموذج الدفع البنكي المدمج داخل الموقع'
+                              : 'Open Inline Card / Wallet Checkout'}
+                      </span>
+                    </button>
+
+                    {topupMethod === 'sandbox' && canManageBillingAndTeam && (
+                      <button
+                        type="button"
+                        className="eg-ads-btn"
+                        disabled={busyKey === 'topup-fail'}
+                        onClick={async () => {
+                          const major = Number(topupAmountMajor) || 200;
+                          setBusyKey('topup-fail');
+                          const intentRes = await createAdPaymentIntentCloud({
+                            adAccountId: account.id,
+                            amountCents: Math.round(major * 100),
+                            paymentMethod: 'sandbox',
+                            saveCard: false,
+                          });
+                          if (intentRes.ok && intentRes.intentId) {
+                            await settleSandboxPaymentIntentCloud({
+                              intentId: intentRes.intentId,
+                              outcome: 'failed',
+                            });
+                            notify(
+                              isAr
+                                ? 'تم اختبار رفض الدفع البنكي — لم يتغير رصيد المحفظة.'
+                                : 'Simulated bank decline — wallet balance remained unchanged.'
+                            );
+                            await reloadPlatformData(account.id);
+                          }
+                          setBusyKey('');
+                        }}
+                      >
+                        <span>{isAr ? 'محاكاة فشل الدفع' : 'Simulate Failed Payment'}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Saved Tokenized Payment Methods & Payment Intents */}
+                <div className="eg-ads-panel" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <strong style={{ fontSize: 16 }}>
+                    {isAr ? 'وسائل الدفع المرمّزة وعمليات الشحن الأخيرة' : 'Tokenized Payment Methods & Intents'}
+                  </strong>
                   {paymentMethods.length === 0 ? (
-                    <div style={{ color: 'var(--text-secondary)', fontSize: 13, padding: '18px 0' }}>
-                      لا توجد طريقة دفع محفوظة بعد — أضف بطاقة Visa أو Mastercard أو ميزة أو إنستاباي الآن.
+                    <div style={{ fontSize: 12.5, color: 'var(--ads-text-sub)' }}>
+                      {isAr
+                        ? 'لا توجد بطاقات مرمّزة محفوظة بعد — تُحفظ تلقائياً بعد أول عملية دفع مؤكدة.'
+                        : 'No tokenized cards saved yet — tokens save automatically after verified payment.'}
                     </div>
                   ) : (
                     paymentMethods.map((pm) => (
                       <div key={pm.id} className="eg-ads-card-tile">
                         <div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <strong style={{ fontSize: 13.5 }} dir="ltr">
-                              <span style={{ unicodeBidi: 'isolate' }}>{pm.label}</span>
-                            </strong>
-                            {pm.isDefault ? (
-                              <span style={{ fontSize: 10.5, fontWeight: 700, padding: '1px 7px', borderRadius: 999, background: 'rgba(22,163,74,0.14)', color: '#16A34A' }}>
-                                افتراضية
-                              </span>
-                            ) : null}
-                          </div>
-                          <div className="eg-ads-cell-sub">
-                            {pm.holderName} {pm.expMonth && pm.expYear ? `· تنتهي ${pm.expMonth}/${pm.expYear}` : ''} · عبر{' '}
-                            <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{pm.gatewayProvider.toUpperCase()}</span>
+                          <strong dir="ltr">{pm.label}</strong>
+                          <div style={{ fontSize: 11.5, color: 'var(--ads-text-sub)' }}>
+                            {pm.gatewayProvider.toUpperCase()} · {pm.status}
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          className="eg-ads-btn is-danger"
-                          onClick={async () => {
-                            setPaymentMethods((prev) => prev.filter((x) => x.id !== pm.id));
-                            if (isCloudSession && !pm.id.startsWith('pm-')) {
+                        {canManageBillingAndTeam && (
+                          <button
+                            type="button"
+                            className="eg-ads-btn is-danger"
+                            onClick={async () => {
                               await removeAdPaymentMethodCloud(pm.id);
-                            }
-                            notify('تمت إزالة وسيلة الدفع');
-                          }}
-                        >
-                          <TrashIcon size={13} />
-                        </button>
+                              await reloadPlatformData(account.id);
+                            }}
+                          >
+                            <TrashIcon size={13} />
+                          </button>
+                        )}
                       </div>
                     ))
+                  )}
+
+                  {paymentIntents.slice(0, 5).map((pi) => (
+                    <div key={pi.id} className="eg-ads-card-tile" style={{ fontSize: 12 }}>
+                      <div>
+                        <strong dir="ltr">{formatMoneyMinor(pi.amountCents, pi.currency)}</strong>{' '}
+                        <span>({pi.provider})</span>
+                        <div style={{ color: 'var(--ads-text-sub)', fontSize: 11 }}>
+                          {pi.createdAt} {pi.failureReason ? `· ${pi.failureReason}` : ''}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span
+                          className={`eg-ads-status-pill ${
+                            pi.status === 'succeeded'
+                              ? 'st-active'
+                              : pi.status === 'failed'
+                                ? 'st-rejected'
+                                : 'st-draft'
+                          }`}
+                        >
+                          {pi.status}
+                        </span>
+                        {pi.provider === 'sandbox' &&
+                          pi.status === 'succeeded' &&
+                          canManageBillingAndTeam && (
+                            <button
+                              type="button"
+                              className="eg-ads-btn is-danger"
+                              style={{ padding: '3px 8px', fontSize: 11 }}
+                              onClick={async () => {
+                                const r = await settleSandboxPaymentIntentCloud({
+                                  intentId: pi.id,
+                                  outcome: 'refunded',
+                                });
+                                if (!r.ok) notify(r.error || 'Refund failed');
+                                else {
+                                  notify(isAr ? 'تم استرداد عملية الشحن وتحديث الفاتورة.' : 'Top-up refunded.');
+                                  await reloadPlatformData(account.id);
+                                }
+                              }}
+                            >
+                              {isAr ? 'استرداد' : 'Refund'}
+                            </button>
+                          )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Immutable Wallet Ledger */}
+              <div className="eg-ads-panel">
+                <strong style={{ fontSize: 15, display: 'block', marginBottom: 10 }}>
+                  {isAr
+                    ? `دفتر المعاملات المالية الموحد غير القابل للتعديل (${walletTransactions.length})`
+                    : `Immutable Ad Wallet Ledger (${walletTransactions.length})`}
+                </strong>
+                <div className="eg-ads-table-wrap">
+                  <table className="eg-ads-table" style={{ minWidth: 780 }}>
+                    <thead>
+                      <tr>
+                        <th>{isAr ? 'النوع' : 'Type'}</th>
+                        <th>{isAr ? 'البيان' : 'Description'}</th>
+                        <th>{isAr ? 'القيمة' : 'Amount'}</th>
+                        <th>{isAr ? 'الرصيد المتاح بعدها' : 'Balance After'}</th>
+                        <th>{isAr ? 'الضمان المحجوز بعدها' : 'Escrow After'}</th>
+                        <th>{isAr ? 'التاريخ' : 'Timestamp'}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {walletTransactions.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} style={{ textAlign: 'center', padding: 20, color: 'var(--ads-text-sub)' }}>
+                            {isAr ? 'لا توجد حركات مالية بعد.' : 'No wallet transactions yet.'}
+                          </td>
+                        </tr>
+                      ) : (
+                        walletTransactions.map((tx) => (
+                          <tr key={tx.id}>
+                            <td>
+                              <span
+                                className={`eg-ads-status-pill ${
+                                  tx.txType === 'credit' || tx.txType === 'release'
+                                    ? 'st-active'
+                                    : tx.txType === 'reservation'
+                                      ? 'st-pending_review'
+                                      : 'st-rejected'
+                                }`}
+                              >
+                                {tx.txType}
+                              </span>
+                            </td>
+                            <td>{tx.description}</td>
+                            <td className="tabular-nums" dir="ltr">
+                              <strong>{formatMoneyMinor(tx.amountCents, tx.currency)}</strong>
+                            </td>
+                            <td className="tabular-nums" dir="ltr">
+                              {formatMoneyMinor(tx.balanceAfterCents, tx.currency)}
+                            </td>
+                            <td className="tabular-nums" dir="ltr">
+                              {formatMoneyMinor(tx.escrowAfterCents, tx.currency)}
+                            </td>
+                            <td>{tx.createdAt}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* VAT Tax Invoices */}
+              <div className="eg-ads-panel">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                  <strong style={{ fontSize: 15 }}>
+                    {isAr ? `الفواتير الضريبية الرسمية (${invoices.length})` : `VAT Tax Invoices (${invoices.length})`}
+                  </strong>
+                  {invoices.length > 0 && (
+                    <button
+                      type="button"
+                      className="eg-ads-btn"
+                      onClick={() =>
+                        downloadCsvFile(
+                          `egygram-invoices-${account.accountCode}.csv`,
+                          ['Invoice Number', 'Subtotal', 'VAT 14%', 'Total', 'Currency', 'Tax ID', 'Method', 'Status', 'Date'],
+                          invoices.map((inv) => [
+                            inv.invoiceNumber,
+                            (inv.subtotalCents / 100).toFixed(2),
+                            (inv.vatCents / 100).toFixed(2),
+                            (inv.amountCents / 100).toFixed(2),
+                            inv.currency,
+                            inv.taxId,
+                            inv.paymentMethodLabel,
+                            inv.status,
+                            inv.createdAt,
+                          ])
+                        )
+                      }
+                    >
+                      <DownloadIcon size={14} />
+                      <span>{isAr ? 'تصدير الفواتير CSV' : 'Export Invoices CSV'}</span>
+                    </button>
                   )}
                 </div>
-
-                <div className="eg-ads-panel" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <strong style={{ fontSize: 15 }}>سجل الفواتير والنشاط المالي ({invoices.length})</strong>
-                  {invoices.length === 0 ? (
-                    <div style={{ color: 'var(--text-secondary)', fontSize: 13, padding: '18px 0' }}>
-                      لا توجد فواتير صادرة حتى الآن.
-                    </div>
-                  ) : (
-                    invoices.map((inv) => (
-                      <div key={inv.id} className="eg-ads-card-tile">
-                        <div>
-                          <strong style={{ fontSize: 13 }} dir="ltr">
-                            <span style={{ unicodeBidi: 'isolate' }}>{inv.invoiceNumber}</span>
-                          </strong>
-                          <div className="eg-ads-cell-sub">
-                            {inv.paymentMethodLabel} · {inv.createdAt}
-                          </div>
-                        </div>
-                        <div style={{ textAlign: 'end' }}>
-                          <strong className="tabular-nums" dir="ltr">
-                            <span style={{ unicodeBidi: 'isolate' }}>
-                              {formatMoneyFromCents(inv.amountCents, inv.currency)}
-                            </span>
-                          </strong>
-                          <div className="eg-ads-cell-sub" style={{ color: inv.status === 'paid' ? '#16A34A' : 'var(--accent-blue)' }}>
-                            {inv.status === 'paid' ? 'مدفوعة' : inv.status === 'pending' ? 'بانتظار بوابة الدفع' : inv.status}
-                          </div>
-                        </div>
-                      </div>
-                    ))
-                  )}
+                <div className="eg-ads-table-wrap">
+                  <table className="eg-ads-table" style={{ minWidth: 780 }}>
+                    <thead>
+                      <tr>
+                        <th>{isAr ? 'رقم الفاتورة' : 'Invoice #'}</th>
+                        <th>{isAr ? 'الصافي قبل الضريبة' : 'Subtotal'}</th>
+                        <th>{isAr ? 'ضريبة القيمة المضافة (14%)' : 'VAT (14%)'}</th>
+                        <th>{isAr ? 'الإجمالي' : 'Total'}</th>
+                        <th>{isAr ? 'وسيلة الدفع' : 'Method'}</th>
+                        <th>{isAr ? 'الحالة' : 'Status'}</th>
+                        <th>{isAr ? 'التاريخ' : 'Date'}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {invoices.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} style={{ textAlign: 'center', padding: 20, color: 'var(--ads-text-sub)' }}>
+                            {isAr ? 'لا توجد فواتير صادرة بعد.' : 'No invoices issued yet.'}
+                          </td>
+                        </tr>
+                      ) : (
+                        invoices.map((inv) => (
+                          <tr key={inv.id}>
+                            <td dir="ltr"><strong>{inv.invoiceNumber}</strong></td>
+                            <td className="tabular-nums" dir="ltr">{formatMoneyMinor(inv.subtotalCents, inv.currency)}</td>
+                            <td className="tabular-nums" dir="ltr">{formatMoneyMinor(inv.vatCents, inv.currency)}</td>
+                            <td className="tabular-nums" dir="ltr"><strong>{formatMoneyMinor(inv.amountCents, inv.currency)}</strong></td>
+                            <td dir="ltr">{inv.paymentMethodLabel}</td>
+                            <td>
+                              <span className={`eg-ads-status-pill ${inv.status === 'paid' ? 'st-active' : 'st-rejected'}`}>
+                                {inv.status}
+                              </span>
+                            </td>
+                            <td>{inv.createdAt}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
                 </div>
               </div>
             </>
           )}
 
-          {/* ==================== SECTION 7: ACCOUNT SETTINGS ==================== */}
-          {section === 'settings' && (
-            <form
-              className="eg-ads-panel"
-              style={{ maxWidth: 640, display: 'flex', flexDirection: 'column', gap: 14 }}
-              onSubmit={(e) => void handleSaveAccountSettings(e)}
-            >
-              <strong style={{ fontSize: 16 }}>إعدادات الحساب الإعلاني</strong>
+          {/* ================================================================
+              7. AD ACCOUNT SETTINGS, TEAM RBAC, INVITATIONS & AUDIT LOGS
+             ================================================================ */}
+          {section === 'settings' && account && (
+            <>
+              <div className="eg-ads-two-col">
+                {/* Business Profile Settings */}
+                <form
+                  className="eg-ads-panel"
+                  style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!canManageBillingAndTeam) return;
+                    setBusyKey('save-biz');
+                    const res = await updateAdAccountBusinessProfileCloud(account.id, {
+                      businessName: bizNameDraft,
+                      countryCode: bizCountryDraft,
+                      currency: bizCurrencyDraft,
+                      timezone: bizTzDraft,
+                      industry: bizIndustryDraft,
+                      taxId: bizTaxDraft,
+                      businessAddress: bizAddrDraft,
+                      websiteUrl: bizWebDraft,
+                      spendCapMajor: Number(bizSpendCapDraft) || 0,
+                      acceptTerms: true,
+                    });
+                    setBusyKey('');
+                    if (res.error) {
+                      notify(res.error);
+                      return;
+                    }
+                    notify(isAr ? 'تم تحديث بيانات النشاط التجاري وحفظها في سجل التدقيق.' : 'Business profile updated.');
+                    await reloadPlatformData(account.id);
+                  }}
+                >
+                  <strong style={{ fontSize: 16 }}>
+                    {isAr ? 'بيانات النشاط التجاري والحساب الإعلاني' : 'Business Profile & Account Controls'}
+                  </strong>
+                  <div className="form-field">
+                    <label>{isAr ? 'اسم النشاط التجاري / الشركة' : 'Business Name'}</label>
+                    <input
+                      className="form-input"
+                      value={bizNameDraft}
+                      onChange={(e) => setBizNameDraft(e.target.value)}
+                      disabled={!canManageBillingAndTeam}
+                      required
+                    />
+                  </div>
+                  <div className="form-grid-2">
+                    <div className="form-field">
+                      <label>{isAr ? 'بلد النشاط' : 'Business Country'}</label>
+                      <select
+                        className="form-input"
+                        value={bizCountryDraft}
+                        disabled={!canManageBillingAndTeam}
+                        onChange={(e) => setBizCountryDraft(e.target.value)}
+                      >
+                        {COUNTRIES.map((c) => (
+                          <option key={c.code} value={c.code}>
+                            {isAr ? c.ar : c.en} ({c.code})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="form-field">
+                      <label>{isAr ? 'العملة (تُقفل بعد أول معاملة)' : 'Currency (Locked after 1st tx)'}</label>
+                      <select
+                        className="form-input"
+                        value={bizCurrencyDraft}
+                        disabled={!canManageBillingAndTeam || walletTransactions.length > 0}
+                        onChange={(e) => setBizCurrencyDraft(e.target.value as AdCurrency)}
+                      >
+                        <option value="EGP">EGP — الجنيه المصري</option>
+                        <option value="USD">USD — US Dollar</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="form-grid-2">
+                    <div className="form-field">
+                      <label>{isAr ? 'المنطقة الزمنية' : 'Timezone'}</label>
+                      <select
+                        className="form-input"
+                        value={bizTzDraft}
+                        disabled={!canManageBillingAndTeam}
+                        onChange={(e) => setBizTzDraft(e.target.value)}
+                      >
+                        <option value="Africa/Cairo">Africa/Cairo (GMT+2)</option>
+                        <option value="Asia/Riyadh">Asia/Riyadh (GMT+3)</option>
+                        <option value="Asia/Dubai">Asia/Dubai (GMT+4)</option>
+                        <option value="UTC">UTC</option>
+                      </select>
+                    </div>
+                    <div className="form-field">
+                      <label>{isAr ? 'الرقم الضريبي (اختياري للفواتير)' : 'Tax / VAT Registration ID'}</label>
+                      <input
+                        className="form-input"
+                        dir="ltr"
+                        value={bizTaxDraft}
+                        disabled={!canManageBillingAndTeam}
+                        onChange={(e) => setBizTaxDraft(e.target.value)}
+                        placeholder="e.g. 412-889-102"
+                      />
+                    </div>
+                  </div>
+                  <div className="form-grid-2">
+                    <div className="form-field">
+                      <label>{isAr ? 'الموقع الإلكتروني (https://)' : 'Website URL (https://)'}</label>
+                      <input
+                        className="form-input"
+                        dir="ltr"
+                        value={bizWebDraft}
+                        disabled={!canManageBillingAndTeam}
+                        onChange={(e) => setBizWebDraft(e.target.value)}
+                        placeholder="https://egygram.com"
+                      />
+                    </div>
+                    <div className="form-field">
+                      <label>{isAr ? `سقف الإنفاق الكلي (${currency} — 0 لبلا سقف)` : `Account Spend Cap (${currency}, 0 = none)`}</label>
+                      <input
+                        type="number"
+                        min={0}
+                        dir="ltr"
+                        className="form-input tabular-nums"
+                        value={bizSpendCapDraft}
+                        disabled={!canManageBillingAndTeam}
+                        onChange={(e) => setBizSpendCapDraft(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <div className="form-field">
+                    <label>{isAr ? 'عنوان النشاط التجاري' : 'Business Address'}</label>
+                    <input
+                      className="form-input"
+                      value={bizAddrDraft}
+                      disabled={!canManageBillingAndTeam}
+                      onChange={(e) => setBizAddrDraft(e.target.value)}
+                    />
+                  </div>
+                  {canManageBillingAndTeam && (
+                    <button type="submit" className="eg-ads-btn is-publish" disabled={busyKey === 'save-biz'}>
+                      {isAr ? 'حفظ إعدادات الحساب الإعلاني' : 'Save Business Profile'}
+                    </button>
+                  )}
+                </form>
 
-              <div className="form-field" style={{ marginBottom: 0 }}>
-                <label>رقم الحساب الإعلاني (Account ID)</label>
-                <input
-                  className="form-input"
-                  dir="ltr"
-                  value={account.accountCode}
-                  readOnly
-                  style={{ opacity: 0.72 }}
-                />
+                {/* Team RBAC & Agency Access */}
+                <div className="eg-ads-panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <strong style={{ fontSize: 16 }}>
+                    {isAr ? 'صلاحيات الفريق والوكالات (Owner / Admin / Advertiser / Analyst)' : 'Team & Agency Access Control (RBAC)'}
+                  </strong>
+
+                  {canManageBillingAndTeam && (
+                    <form
+                      style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (!inviteHandle.trim()) return;
+                        setBusyKey('invite-mem');
+                        const res = await inviteAdAccountMemberCloud({
+                          adAccountId: account.id,
+                          identifier: inviteHandle.trim(),
+                          role: inviteRole,
+                        });
+                        setBusyKey('');
+                        if (!res.ok) {
+                          notify(res.error || 'Invite failed');
+                          return;
+                        }
+                        setInviteHandle('');
+                        notify(
+                          res.directAssigned
+                            ? isAr
+                              ? 'تم منح العضو الصلاحية فوراً على هذا الحساب الإعلاني.'
+                              : 'Member assigned directly to Ad Account.'
+                            : isAr
+                              ? `تم إنشاء رمز دعوة آمن (${res.inviteToken}) لقبوله.`
+                              : `Invitation token generated: ${res.inviteToken}`
+                        );
+                        await reloadPlatformData(account.id);
+                      }}
+                    >
+                      <input
+                        className="form-input"
+                        style={{ flex: '1 1 160px' }}
+                        dir="ltr"
+                        placeholder="@username"
+                        value={inviteHandle}
+                        onChange={(e) => setInviteHandle(e.target.value)}
+                        required
+                      />
+                      <select
+                        className="form-input"
+                        style={{ width: 'auto' }}
+                        value={inviteRole}
+                        onChange={(e) =>
+                          setInviteRole(e.target.value as 'admin' | 'advertiser' | 'analyst')
+                        }
+                      >
+                        <option value="admin">Admin</option>
+                        <option value="advertiser">Advertiser</option>
+                        <option value="analyst">Analyst (Read-Only)</option>
+                      </select>
+                      <button type="submit" className="eg-ads-btn is-publish" disabled={busyKey === 'invite-mem'}>
+                        {isAr ? 'إضافة / دعوة' : 'Invite'}
+                      </button>
+                    </form>
+                  )}
+
+                  {/* Accept an invitation token to join another agency/client account */}
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <input
+                      className="form-input"
+                      style={{ flex: '1 1 180px' }}
+                      dir="ltr"
+                      placeholder={isAr ? 'لديك رمز دعوة لحساب آخر؟ الصقه هنا' : 'Paste invite token to join another account'}
+                      value={acceptTokenDraft}
+                      onChange={(e) => setAcceptTokenDraft(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="eg-ads-btn"
+                      onClick={async () => {
+                        if (!acceptTokenDraft.trim()) return;
+                        const res = await acceptAdAccountInvitationCloud(acceptTokenDraft.trim());
+                        if (!res.ok) notify(res.error || 'Invalid token');
+                        else {
+                          setAcceptTokenDraft('');
+                          notify(isAr ? 'تم الانضمام للحساب الإعلاني بنجاح!' : 'Joined Ad Account!');
+                          await reloadPlatformData(res.adAccountId);
+                        }
+                      }}
+                    >
+                      {isAr ? 'قبول الدعوة' : 'Join'}
+                    </button>
+                  </div>
+
+                  {/* Active Team Members */}
+                  {members.map((m) => (
+                    <div key={m.id} className="eg-ads-card-tile">
+                      <div>
+                        <strong>{m.fullName}</strong>{' '}
+                        <span dir="ltr" style={{ fontSize: 12, color: 'var(--ads-text-sub)' }}>
+                          @{m.handle}
+                        </span>
+                        <div style={{ marginTop: 3 }}>
+                          <span className="eg-ads-role-badge">{m.role}</span>
+                        </div>
+                      </div>
+                      {canManageBillingAndTeam && m.role !== 'owner' && (
+                        <button
+                          type="button"
+                          className="eg-ads-btn is-danger"
+                          onClick={async () => {
+                            const r = await removeAdAccountMemberCloud(account.id, m.userId);
+                            if (r.ok) await reloadPlatformData(account.id);
+                            else notify(r.error || 'Error');
+                          }}
+                        >
+                          {isAr ? 'إلغاء الوصول' : 'Revoke'}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+
+                  {/* Pending Invitations */}
+                  {invitations.filter((i) => i.status === 'pending').map((inv) => (
+                    <div key={inv.id} className="eg-ads-card-tile" style={{ fontSize: 12 }}>
+                      <div>
+                        <strong dir="ltr">{inv.inviteeIdentifier}</strong> · {inv.role}
+                        <div dir="ltr" style={{ fontSize: 11, color: 'var(--ads-text-sub)' }}>
+                          Token: {inv.inviteToken}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="eg-ads-btn"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(inv.inviteToken);
+                          notify(isAr ? 'تم نسخ رمز الدعوة.' : 'Invite token copied.');
+                        }}
+                      >
+                        <CopyIcon size={13} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
 
-              <div className="form-field" style={{ marginBottom: 0 }}>
-                <label>اسم النشاط التجاري</label>
-                <input
-                  className="form-input"
-                  value={settingsBusinessName}
-                  onChange={(e) => setSettingsBusinessName(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <div className="form-field" style={{ marginBottom: 0 }}>
-                  <label>العملة الأساسية للحساب</label>
-                  <select
-                    className="form-input"
-                    value={settingsCurrency}
-                    onChange={(e) => setSettingsCurrency(e.target.value as AdCurrency)}
-                  >
-                    <option value="EGP">الجنيه المصري (ج.م. EGP)</option>
-                    <option value="USD">الدولار الأمريكي ($ USD)</option>
-                  </select>
-                </div>
-
-                <div className="form-field" style={{ marginBottom: 0 }}>
-                  <label>المنطقة الزمنية</label>
-                  <select
-                    className="form-input"
-                    value={settingsTimezone}
-                    onChange={(e) => setSettingsTimezone(e.target.value)}
-                  >
-                    <option value="Africa/Cairo">القاهرة (GMT+2)</option>
-                    <option value="Asia/Riyadh">الرياض (GMT+3)</option>
-                    <option value="Asia/Dubai">دبي (GMT+4)</option>
-                  </select>
+              {/* Immutable Ad Account Audit Log */}
+              <div className="eg-ads-panel">
+                <strong style={{ fontSize: 15, display: 'block', marginBottom: 10 }}>
+                  {isAr ? `سجل تدقيق تغييرات الحساب الإعلاني (${auditLogs.length})` : `Ad Account Audit Log (${auditLogs.length})`}
+                </strong>
+                <div className="eg-ads-table-wrap">
+                  <table className="eg-ads-table" style={{ minWidth: 680 }}>
+                    <thead>
+                      <tr>
+                        <th>{isAr ? 'الإجراء' : 'Action'}</th>
+                        <th>{isAr ? 'الدور' : 'Actor Role'}</th>
+                        <th>{isAr ? 'العنصر' : 'Entity'}</th>
+                        <th>{isAr ? 'التوقيت' : 'Timestamp'}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {auditLogs.map((al) => (
+                        <tr key={al.id}>
+                          <td dir="ltr"><strong>{al.action}</strong></td>
+                          <td><span className="eg-ads-role-badge">{al.actorRole}</span></td>
+                          <td dir="ltr">{al.entityType}: {al.entityId.slice(0, 12)}</td>
+                          <td>{al.createdAt}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <div className="form-field" style={{ marginBottom: 0 }}>
-                  <label>الحد الأقصى للإنفاق ({settingsCurrency === 'EGP' ? 'ج.م.' : '$'})</label>
-                  <input
-                    type="number"
-                    className="form-input tabular-nums"
-                    dir="ltr"
-                    value={settingsSpendCap}
-                    onChange={(e) => setSettingsSpendCap(e.target.value)}
-                  />
-                </div>
-                <div className="form-field" style={{ marginBottom: 0 }}>
-                  <label>حد الفوترة التلقائي ({settingsCurrency === 'EGP' ? 'ج.م.' : '$'})</label>
-                  <input
-                    type="number"
-                    className="form-input tabular-nums"
-                    dir="ltr"
-                    value={settingsThreshold}
-                    onChange={(e) => setSettingsThreshold(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <button type="submit" className="eg-ads-btn is-publish" style={{ alignSelf: 'flex-start' }}>
-                حفظ إعدادات الحساب الإعلاني
-              </button>
-            </form>
+            </>
           )}
-        </div>
+        </main>
       </div>
 
-      {/* ==================== META 3-TIER SLIDE-OVER CAMPAIGN CREATOR DRAWER ==================== */}
-      {drawerOpen && (
-        <div className="eg-ads-drawer-backdrop" onClick={() => setDrawerOpen(false)} role="dialog" aria-modal="true">
-          <div className="eg-ads-drawer" onClick={(e) => e.stopPropagation()}>
+      {/* ====================================================================
+          3-TIER CAMPAIGN -> AD SET -> AD SLIDE-OVER DRAWER
+         ==================================================================== */}
+      {drawerOpen && account && (
+        <div className="eg-ads-drawer-backdrop" onClick={() => setDrawerOpen(false)}>
+          <div
+            className="eg-ads-drawer"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+          >
             <div className="eg-ads-drawer-head">
               <div>
-                <strong style={{ fontSize: 15.5 }}>
-                  {editingNote || 'إنشاء حملة إعلانية جديدة (3 مستويات)'}
+                <strong style={{ fontSize: 16 }}>
+                  {editCampaignId
+                    ? isAr
+                      ? 'تعديل الحملة الإعلانية وإعادة المراجعة'
+                      : 'Edit Campaign Hierarchy'
+                    : isAr
+                      ? 'إنشاء حملة إعلانية جديدة (Campaign -> Ad Set -> Ad)'
+                      : 'Create New Campaign Hierarchy'}
                 </strong>
-                <div className="eg-ads-cell-sub">
-                  الحملة الإعلانية ← المجموعة الإعلانية ← الإعلان والمعاينة الحية
+                <div style={{ fontSize: 12, color: 'var(--ads-text-sub)' }}>
+                  {isAr ? 'الرصيد المتاح حالياً:' : 'Available Wallet Balance:'}{' '}
+                  <strong dir="ltr" style={{ color: '#4ADE80' }}>
+                    {formatMoneyMinor(account.adBalanceCents, currency)}
+                  </strong>
                 </div>
               </div>
               <button type="button" className="eg-ads-btn" onClick={() => setDrawerOpen(false)}>
                 <CloseIcon size={16} />
-                <span>إغلاق</span>
               </button>
             </div>
 
             <div className="eg-ads-drawer-grid">
-              {/* Column 1: 3-Tier Hierarchy Tree */}
+              {/* Left/Right Hierarchy Stepper */}
               <div className="eg-ads-drawer-tree">
                 <button
                   type="button"
-                  className={`eg-ads-tree-step ${drawerStep === 'campaign' ? 'is-active' : ''}`}
-                  onClick={() => setDrawerStep('campaign')}
+                  className={`eg-ads-tree-step ${drawerStep === 1 ? 'is-active' : ''}`}
+                  onClick={() => setDrawerStep(1)}
                 >
-                  <strong style={{ fontSize: 12.5 }}>1. الحملة الإعلانية</strong>
-                  <span style={{ fontSize: 11, opacity: 0.8 }}>{campaignName || 'حملة جديدة'}</span>
+                  <strong style={{ fontSize: 13 }}>
+                    {isAr ? '1. الحملة والميزانية' : '1. Campaign & Budget'}
+                  </strong>
+                  <span style={{ fontSize: 11 }}>{draftTitle || (isAr ? 'حملة جديدة' : 'Untitled')}</span>
                 </button>
                 <button
                   type="button"
-                  className={`eg-ads-tree-step ${drawerStep === 'adset' ? 'is-active' : ''}`}
-                  onClick={() => setDrawerStep('adset')}
+                  className={`eg-ads-tree-step ${drawerStep === 2 ? 'is-active' : ''}`}
+                  onClick={() => setDrawerStep(2)}
                 >
-                  <strong style={{ fontSize: 12.5 }}>2. المجموعة الإعلانية</strong>
-                  <span style={{ fontSize: 11, opacity: 0.8 }}>{adSetName || 'الجمهور والميزانية'}</span>
+                  <strong style={{ fontSize: 13 }}>
+                    {isAr ? '2. المجموعة والاستهداف' : '2. Ad Set & Targeting'}
+                  </strong>
+                  <span style={{ fontSize: 11 }}>{draftAdSetName}</span>
                 </button>
                 <button
                   type="button"
-                  className={`eg-ads-tree-step ${drawerStep === 'ad' ? 'is-active' : ''}`}
-                  onClick={() => setDrawerStep('ad')}
+                  className={`eg-ads-tree-step ${drawerStep === 3 ? 'is-active' : ''}`}
+                  onClick={() => setDrawerStep(3)}
                 >
-                  <strong style={{ fontSize: 12.5 }}>3. الإعلان والتصميم</strong>
-                  <span style={{ fontSize: 11, opacity: 0.8 }}>{adName || 'المحتوى الإبداعي'}</span>
+                  <strong style={{ fontSize: 13 }}>
+                    {isAr ? '3. التصميم والوجهة' : '3. Ad Creative & URL'}
+                  </strong>
+                  <span style={{ fontSize: 11 }}>{draftAdName}</span>
                 </button>
               </div>
 
-              {/* Column 2: Active Level Form */}
+              {/* Center Form */}
               <div className="eg-ads-drawer-form">
-                {drawerStep === 'campaign' && (
+                {drawerStep === 1 && (
                   <>
-                    <div className="eg-ads-panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                      <strong style={{ fontSize: 14 }}>اسم الحملة والهدف التسويقي</strong>
-                      <div className="form-field" style={{ marginBottom: 0 }}>
-                        <label>اسم الحملة</label>
+                    <div className="form-grid-2">
+                      <div className="form-field">
+                        <label>{isAr ? 'الهوية المُعلِنة (حساب أو صفحة)' : 'Advertiser Identity'}</label>
+                        <select
+                          className="form-input"
+                          value={draftIdentityId}
+                          onChange={(e) => setDraftIdentityId(e.target.value)}
+                        >
+                          {identities.map((idn) => (
+                            <option key={idn.id} value={idn.id}>
+                              {idn.name} (@{idn.handle}) — {idn.kind === 'page' ? 'Page' : 'Profile'}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="form-field">
+                        <label>{isAr ? 'اسم الحملة الإعلانية' : 'Campaign Name'}</label>
                         <input
                           className="form-input"
-                          value={campaignName}
-                          onChange={(e) => setCampaignName(e.target.value)}
-                          placeholder="مثال: حملة مبيعات الموسم — مصر والسعودية"
+                          value={draftTitle}
+                          onChange={(e) => setDraftTitle(e.target.value)}
+                          placeholder={isAr ? 'مثال: حملة عروض الصيف 2026' : 'e.g. Summer 2026 Launch'}
                         />
                       </div>
+                    </div>
 
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 8 }}>
-                        {OBJECTIVE_CARDS.map((goal) => (
+                    <div className="form-field">
+                      <label>{isAr ? 'هدف الحملة (Campaign Objective)' : 'Campaign Objective'}</label>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
+                        {OBJECTIVES.map((obj) => (
                           <button
-                            key={goal.id}
+                            key={obj.id}
                             type="button"
+                            className={`eg-ads-step-card ${draftGoal === obj.id ? 'is-done' : ''}`}
+                            style={{ cursor: 'pointer', textAlign: 'start' }}
                             onClick={() => {
-                              setCampaignGoal(goal.id);
-                              setCtaLabel(goal.ctaDefault);
-                            }}
-                            style={{
-                              textAlign: 'start',
-                              padding: 10,
-                              borderRadius: 10,
-                              border:
-                                campaignGoal === goal.id
-                                  ? '2px solid var(--accent-blue)'
-                                  : '1px solid var(--border-hairline)',
-                              background:
-                                campaignGoal === goal.id ? 'rgba(24,119,242,0.08)' : 'var(--bg-elevated)',
-                              cursor: 'pointer',
+                              setDraftGoal(obj.id);
+                              setDraftCta(isAr ? obj.ctaAr : obj.ctaEn);
                             }}
                           >
-                            <strong style={{ fontSize: 12.5, display: 'block', color: 'var(--text-primary)' }}>
-                              {goal.title}
-                            </strong>
-                            <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                              {goal.subtitle}
-                            </span>
+                            <strong style={{ fontSize: 13 }}>{isAr ? obj.ar : obj.en}</strong>
                           </button>
                         ))}
                       </div>
                     </div>
 
-                    <div className="eg-ads-panel" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                      <strong style={{ fontSize: 14 }}>ميزانية الحملة الذكية واختبار A/B</strong>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <div>
-                          <strong style={{ fontSize: 13 }}>ميزانية الحملة المشتركة (Advantage+ / CBO)</strong>
-                          <div className="eg-ads-cell-sub">توزيع الميزانية تلقائياً على أفضل مجموعة إعلانية أداءً</div>
-                        </div>
-                        <button
-                          type="button"
-                          className={`eg-ads-switch ${budgetStrategy === 'cbo' ? 'is-on' : ''}`}
-                          onClick={() => setBudgetStrategy((p) => (p === 'cbo' ? 'abo' : 'cbo'))}
+                    <div className="form-grid-2">
+                      <div className="form-field">
+                        <label>{isAr ? 'نوع الميزانية' : 'Budget Type'}</label>
+                        <select
+                          className="form-input"
+                          value={draftBudgetType}
+                          onChange={(e) => setDraftBudgetType(e.target.value as 'daily' | 'lifetime')}
                         >
-                          <span className="eg-ads-switch-knob" />
-                        </button>
+                          <option value="lifetime">{isAr ? 'ميزانية إجمالية للحملة (Lifetime)' : 'Lifetime Budget'}</option>
+                          <option value="daily">{isAr ? 'ميزانية يومية (Daily Paced)' : 'Daily Budget'}</option>
+                        </select>
                       </div>
+                      <div className="form-field">
+                        <label>{isAr ? `قيمة الميزانية (${currency})` : `Budget Amount (${currency})`}</label>
+                        <input
+                          type="number"
+                          min={10}
+                          dir="ltr"
+                          className="form-input tabular-nums"
+                          value={draftBudgetMajor}
+                          onChange={(e) => setDraftBudgetMajor(e.target.value)}
+                        />
+                      </div>
+                    </div>
 
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <div>
-                          <strong style={{ fontSize: 13 }}>إنشاء اختبار A/B</strong>
-                          <div className="eg-ads-cell-sub">اختبر نصوصاً أو جماهير متعددة لخفض التكلفة لكل نتيجة</div>
-                        </div>
-                        <button
-                          type="button"
-                          className={`eg-ads-switch ${abTestEnabled ? 'is-on' : ''}`}
-                          onClick={() => setAbTestEnabled((p) => !p)}
-                        >
-                          <span className="eg-ads-switch-knob" />
-                        </button>
+                    <div className="form-grid-2">
+                      <div className="form-field">
+                        <label>{isAr ? 'تاريخ البداية' : 'Start Schedule'}</label>
+                        <input
+                          type="datetime-local"
+                          dir="ltr"
+                          className="form-input"
+                          value={draftStartAt}
+                          onChange={(e) => setDraftStartAt(e.target.value)}
+                        />
                       </div>
+                      <div className="form-field">
+                        <label>{isAr ? 'تاريخ النهاية (اختياري)' : 'End Schedule (Optional)'}</label>
+                        <input
+                          type="datetime-local"
+                          dir="ltr"
+                          className="form-input"
+                          value={draftEndAt}
+                          onChange={(e) => setDraftEndAt(e.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                      <button type="button" className="eg-ads-btn is-publish" onClick={() => setDrawerStep(2)}>
+                        {isAr ? 'التالي: الجمهور والمواضع ->' : 'Next: Ad Set & Targeting ->'}
+                      </button>
                     </div>
                   </>
                 )}
 
-                {drawerStep === 'adset' && (
+                {drawerStep === 2 && (
                   <>
-                    <div className="eg-ads-panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                      <strong style={{ fontSize: 14 }}>الميزانية والجدول الزمني والإسناد</strong>
-                      <div className="form-field" style={{ marginBottom: 0 }}>
-                        <label>اسم المجموعة الإعلانية</label>
+                    <div className="form-grid-2">
+                      <div className="form-field">
+                        <label>{isAr ? 'اسم المجموعة الإعلانية' : 'Ad Set Name'}</label>
                         <input
                           className="form-input"
-                          value={adSetName}
-                          onChange={(e) => setAdSetName(e.target.value)}
+                          value={draftAdSetName}
+                          onChange={(e) => setDraftAdSetName(e.target.value)}
                         />
                       </div>
-
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                        <div className="form-field" style={{ marginBottom: 0 }}>
-                          <label>نوع الميزانية</label>
-                          <select
-                            className="form-input"
-                            value={budgetType}
-                            onChange={(e) => setBudgetType(e.target.value as 'daily' | 'lifetime')}
-                          >
-                            <option value="daily">ميزانية يومية</option>
-                            <option value="lifetime">ميزانية الحملة الكلية</option>
-                          </select>
-                        </div>
-
-                        <div className="form-field" style={{ marginBottom: 0 }}>
-                          <label>المبلغ ({account.currency === 'EGP' ? 'ج.م.' : '$ USD'})</label>
-                          <input
-                            type="number"
-                            min={account.currency === 'EGP' ? 500 : 10}
-                            className="form-input tabular-nums"
-                            dir="ltr"
-                            value={budgetDisplayAmount}
-                            onChange={(e) => setBudgetDisplayAmount(Number(e.target.value))}
-                          />
-                        </div>
-                      </div>
-
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                        <div className="form-field" style={{ marginBottom: 0 }}>
-                          <label>استراتيجية العروض</label>
-                          <select
-                            className="form-input"
-                            value={bidStrategy}
-                            onChange={(e) => setBidStrategy(e.target.value as typeof bidStrategy)}
-                          >
-                            <option value="auto_lowest_cost">أكبر حجم نتائج (تلقائي)</option>
-                            <option value="cost_cap">هدف التكلفة لكل نتيجة (Cost Cap)</option>
-                            <option value="bid_cap">حد أقصى لعرض السعر (Bid Cap)</option>
-                          </select>
-                        </div>
-
-                        <div className="form-field" style={{ marginBottom: 0 }}>
-                          <label>إعداد الإسناد (Attribution)</label>
-                          <select
-                            className="form-input"
-                            value={attributionSetting}
-                            onChange={(e) => setAttributionSetting(e.target.value)}
-                          >
-                            {ATTRIBUTION_OPTIONS.map((opt) => (
-                              <option key={opt} value={opt}>
-                                {opt}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
+                      <div className="form-field">
+                        <label>{isAr ? 'استخدام جمهور محفوظ (اختياري)' : 'Saved Audience (Optional)'}</label>
+                        <select
+                          className="form-input"
+                          value={draftAudienceId}
+                          onChange={(e) => {
+                            const id = e.target.value;
+                            setDraftAudienceId(id);
+                            const found = audiences.find((a) => a.id === id);
+                            if (found) {
+                              setDraftCountries(found.countries);
+                              setDraftCities(found.cities);
+                              setDraftExcludedCountries(found.excludedCountries);
+                              setDraftAgeMin(found.ageMin);
+                              setDraftAgeMax(found.ageMax);
+                              setDraftGender(found.gender);
+                            }
+                          }}
+                        >
+                          <option value="">{isAr ? '— تخصيص يدوي —' : '— Custom Manual —'}</option>
+                          {audiences.map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {a.name}
+                            </option>
+                          ))}
+                        </select>
                       </div>
                     </div>
 
-                    <div className="eg-ads-panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                      <strong style={{ fontSize: 14 }}>الجمهور المستهدف والمواضع (Placements)</strong>
-
-                      {audiences.length > 0 && (
-                        <div className="form-field" style={{ marginBottom: 0 }}>
-                          <label>استخدام جمهور محفوظ</label>
-                          <select
-                            className="form-input"
-                            value={selectedAudienceId}
-                            onChange={(e) => {
-                              setSelectedAudienceId(e.target.value);
-                              const found = audiences.find((a) => a.id === e.target.value);
-                              if (found) {
-                                setTargetCountries(found.countries);
-                                setAgeRange(`${found.ageMin}-${found.ageMax}`);
-                                setGenderTarget(found.gender);
-                                setAudienceInterest(found.interests.join('، '));
-                              }
-                            }}
-                          >
-                            <option value="">تخصيص جمهور جديد</option>
-                            {audiences.map((a) => (
-                              <option key={a.id} value={a.id}>
-                                {a.name} ({a.estimatedSize.toLocaleString('en-US')})
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      )}
-
+                    <div className="form-field">
+                      <label>{isAr ? 'الدول المستهدفة' : 'Target Countries'}</label>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        {COUNTRY_CHIPS.map((c) => (
-                          <button
-                            key={c.code}
-                            type="button"
-                            className={`eg-ads-filter-chip ${targetCountries.includes(c.code) ? 'is-active' : ''}`}
-                            onClick={() =>
-                              setTargetCountries((prev) =>
-                                prev.includes(c.code)
-                                  ? prev.length > 1
-                                    ? prev.filter((x) => x !== c.code)
-                                    : prev
-                                  : [...prev, c.code]
-                              )
-                            }
-                          >
-                            {c.label}
-                          </button>
-                        ))}
-                      </div>
-
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                        <div className="form-field" style={{ marginBottom: 0 }}>
-                          <label>الفئة العمرية</label>
-                          <input className="form-input" value={ageRange} onChange={(e) => setAgeRange(e.target.value)} />
-                        </div>
-                        <div className="form-field" style={{ marginBottom: 0 }}>
-                          <label>النوع</label>
-                          <select
-                            className="form-input"
-                            value={genderTarget}
-                            onChange={(e) => setGenderTarget(e.target.value as typeof genderTarget)}
-                          >
-                            <option value="all">الكل</option>
-                            <option value="male">رجال</option>
-                            <option value="female">سيدات</option>
-                          </select>
-                        </div>
-                      </div>
-
-                      <div className="form-field" style={{ marginBottom: 0 }}>
-                        <label>الاهتمامات</label>
-                        <input
-                          className="form-input"
-                          value={audienceInterest}
-                          onChange={(e) => setAudienceInterest(e.target.value)}
-                        />
-                      </div>
-
-                      <div className="form-field" style={{ marginBottom: 0 }}>
-                        <label>مواضع ظهور الإعلان داخل إيجي غرام</label>
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                          {PLACEMENT_OPTIONS.map((p) => (
+                        {COUNTRIES.map((c) => {
+                          const on = draftCountries.includes(c.code);
+                          return (
                             <button
-                              key={p.id}
+                              key={c.code}
                               type="button"
-                              className={`eg-ads-filter-chip ${placements.includes(p.id) ? 'is-active' : ''}`}
+                              className={`eg-ads-filter-chip ${on ? 'is-active' : ''}`}
                               onClick={() =>
-                                setPlacements((prev) =>
-                                  prev.includes(p.id)
-                                    ? prev.length > 1
-                                      ? prev.filter((x) => x !== p.id)
-                                      : prev
-                                    : [...prev, p.id]
+                                setDraftCountries((prev) =>
+                                  on ? prev.filter((x) => x !== c.code) : [...prev, c.code]
                                 )
                               }
                             >
-                              {p.label}
+                              {isAr ? c.ar : c.en}
                             </button>
-                          ))}
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="form-field">
+                      <label>{isAr ? 'المحافظات والمدن (اتركها فارغة لكل مدن الدولة)' : 'Cities / Governorates (Optional)'}</label>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {EGYPT_GOVERNORATES.map((city) => {
+                          const on = draftCities.includes(city);
+                          return (
+                            <button
+                              key={city}
+                              type="button"
+                              className={`eg-ads-filter-chip ${on ? 'is-active' : ''}`}
+                              onClick={() =>
+                                setDraftCities((prev) =>
+                                  on ? prev.filter((x) => x !== city) : [...prev, city]
+                                )
+                              }
+                            >
+                              {city}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="form-grid-2">
+                      <div className="form-field">
+                        <label>{isAr ? 'العمر (18 إلى 65)' : 'Age Range (18..65)'}</label>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <input
+                            type="number"
+                            min={18}
+                            max={65}
+                            dir="ltr"
+                            className="form-input tabular-nums"
+                            value={draftAgeMin}
+                            onChange={(e) => setDraftAgeMin(Math.max(18, Number(e.target.value) || 18))}
+                          />
+                          <input
+                            type="number"
+                            min={18}
+                            max={65}
+                            dir="ltr"
+                            className="form-input tabular-nums"
+                            value={draftAgeMax}
+                            onChange={(e) => setDraftAgeMax(Math.max(draftAgeMin, Number(e.target.value) || 55))}
+                          />
                         </div>
                       </div>
+                      <div className="form-field">
+                        <label>{isAr ? 'الجنس' : 'Gender'}</label>
+                        <select
+                          className="form-input"
+                          value={draftGender}
+                          onChange={(e) => setDraftGender(e.target.value as 'all' | 'male' | 'female')}
+                        >
+                          <option value="all">{isAr ? 'الجميع' : 'All'}</option>
+                          <option value="male">{isAr ? 'رجال' : 'Male'}</option>
+                          <option value="female">{isAr ? 'نساء' : 'Female'}</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="form-field">
+                      <label>{isAr ? 'مواضع العرض داخل إيجي غرام' : 'Ad Placements'}</label>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {PLACEMENTS.map((pl) => {
+                          const on = draftPlacements.includes(pl.id);
+                          return (
+                            <button
+                              key={pl.id}
+                              type="button"
+                              className={`eg-ads-filter-chip ${on ? 'is-active' : ''}`}
+                              onClick={() =>
+                                setDraftPlacements((prev) =>
+                                  on ? prev.filter((x) => x !== pl.id) : [...prev, pl.id]
+                                )
+                              }
+                            >
+                              {isAr ? pl.ar : pl.en}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="form-grid-2">
+                      <div className="form-field">
+                        <label>{isAr ? 'أنواع الأجهزة' : 'Devices'}</label>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          {DEVICES.map((dv) => {
+                            const on = draftDevices.includes(dv.id);
+                            return (
+                              <button
+                                key={dv.id}
+                                type="button"
+                                className={`eg-ads-filter-chip ${on ? 'is-active' : ''}`}
+                                onClick={() =>
+                                  setDraftDevices((prev) =>
+                                    on ? prev.filter((x) => x !== dv.id) : [...prev, dv.id]
+                                  )
+                                }
+                              >
+                                {isAr ? dv.ar : dv.en}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <div className="form-field">
+                        <label>{isAr ? 'سقف تكرار العرض لكل مستخدم (Frequency Cap)' : 'Frequency Cap (Impressions / Hours)'}</label>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <input
+                            type="number"
+                            min={1}
+                            max={50}
+                            dir="ltr"
+                            className="form-input tabular-nums"
+                            value={draftFreqCount}
+                            onChange={(e) => setDraftFreqCount(Math.max(1, Number(e.target.value) || 3))}
+                          />
+                          <input
+                            type="number"
+                            min={1}
+                            max={168}
+                            dir="ltr"
+                            className="form-input tabular-nums"
+                            value={draftFreqHours}
+                            onChange={(e) => setDraftFreqHours(Math.max(1, Number(e.target.value) || 24))}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {audiences.length > 0 && (
+                      <div className="form-field">
+                        <label>{isAr ? 'استثناء جماهير محفوظة (Excluded Audiences)' : 'Exclude Saved Audiences'}</label>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          {audiences
+                            .filter((a) => a.id !== draftAudienceId)
+                            .map((a) => {
+                              const excl = draftExcludedAudienceIds.includes(a.id);
+                              return (
+                                <button
+                                  key={a.id}
+                                  type="button"
+                                  className={`eg-ads-filter-chip ${excl ? 'is-active' : ''}`}
+                                  onClick={() =>
+                                    setDraftExcludedAudienceIds((prev) =>
+                                      excl ? prev.filter((x) => x !== a.id) : [...prev, a.id]
+                                    )
+                                  }
+                                >
+                                  {a.name}
+                                </button>
+                              );
+                            })}
+                        </div>
+                      </div>
+                    )}
+
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <button type="button" className="eg-ads-btn" onClick={() => setDrawerStep(1)}>
+                        {isAr ? 'السابق' : 'Back'}
+                      </button>
+                      <button type="button" className="eg-ads-btn is-publish" onClick={() => setDrawerStep(3)}>
+                        {isAr ? 'التالي: الإعلان والوسائط ->' : 'Next: Ad Creative ->'}
+                      </button>
                     </div>
                   </>
                 )}
 
-                {drawerStep === 'ad' && (
+                {drawerStep === 3 && (
                   <>
-                    <div className="eg-ads-panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                      <strong style={{ fontSize: 14 }}>الهوية المعلنة والتصميم الإبداعي</strong>
+                    <div className="form-grid-2">
+                      <div className="form-field">
+                        <label>{isAr ? 'اسم الإعلان' : 'Ad Name'}</label>
+                        <input
+                          className="form-input"
+                          value={draftAdName}
+                          onChange={(e) => setDraftAdName(e.target.value)}
+                        />
+                      </div>
+                      <div className="form-field">
+                        <label>{isAr ? 'ربط Egygram Pixel للتحويلات' : 'Conversion Pixel'}</label>
+                        <select
+                          className="form-input"
+                          value={draftPixelId}
+                          onChange={(e) => setDraftPixelId(e.target.value)}
+                        >
+                          <option value="">{isAr ? '— بدون بكسل —' : '— None —'}</option>
+                          {pixels.map((px) => (
+                            <option key={px.id} value={px.id}>
+                              {px.name} ({px.pixelCode})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
 
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                        <div className="form-field" style={{ marginBottom: 0 }}>
-                          <label>اسم الإعلان</label>
-                          <input className="form-input" value={adName} onChange={(e) => setAdName(e.target.value)} />
-                        </div>
-                        <div className="form-field" style={{ marginBottom: 0 }}>
-                          <label>الصفحة / الحساب المعلن</label>
-                          <select
-                            className="form-input"
-                            value={advertiserId}
-                            onChange={(e) => setAdvertiserId(e.target.value)}
-                          >
-                            {identities.map((idn) => (
-                              <option key={idn.id} value={idn.id}>
-                                {idn.name} ({idn.kind === 'page' ? 'صفحة' : 'حساب شخصي'})
+                    {existingPosts.filter((p) => p.kind !== 'ad').length > 0 && (
+                      <div className="form-field">
+                        <label>{isAr ? 'استخدام منشور موجود من حسابك (اختياري)' : 'Boost Existing Organic Post (Optional)'}</label>
+                        <select
+                          className="form-input"
+                          value={draftExistingPostId}
+                          onChange={(e) => {
+                            const pid = e.target.value;
+                            setDraftExistingPostId(pid);
+                            const found = existingPosts.find((p) => p.id === pid);
+                            if (found) {
+                              setDraftPrimaryText(found.text);
+                              if (found.image) setDraftMediaUrl(found.image);
+                            }
+                          }}
+                        >
+                          <option value="">{isAr ? '— إنشاء تصميم إعلاني جديد —' : '— Create New Ad Creative —'}</option>
+                          {existingPosts
+                            .filter((p) => p.kind !== 'ad' && p.isCloud)
+                            .slice(0, 15)
+                            .map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.text.slice(0, 55)}
                               </option>
                             ))}
-                          </select>
-                        </div>
+                        </select>
                       </div>
+                    )}
 
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <div className="form-field">
+                      <label>{isAr ? 'صيغة الإعلان' : 'Ad Format'}</label>
+                      <div style={{ display: 'flex', gap: 8 }}>
                         {(
                           [
-                            { id: 'single_image', label: 'صورة مفردة' },
-                            { id: 'video', label: 'فيديو / ريلز' },
-                            { id: 'carousel', label: 'دوار (Carousel)' },
+                            ['single_image', isAr ? 'صورة مفردة' : 'Single Image'],
+                            ['video', isAr ? 'فيديو' : 'Video'],
+                            ['carousel', isAr ? 'كاروسيل متعدد البطاقات' : 'Carousel'],
                           ] as const
-                        ).map((f) => (
+                        ).map(([fmt, lbl]) => (
                           <button
-                            key={f.id}
+                            key={fmt}
                             type="button"
-                            className={`eg-ads-filter-chip ${adFormat === f.id ? 'is-active' : ''}`}
-                            onClick={() => setAdFormat(f.id)}
+                            className={`eg-ads-filter-chip ${draftFormat === fmt ? 'is-active' : ''}`}
+                            onClick={() => setDraftFormat(fmt)}
                           >
-                            {f.label}
+                            {lbl}
                           </button>
                         ))}
                       </div>
+                    </div>
 
-                      <div className="form-field" style={{ marginBottom: 0 }}>
-                        <label>الوسائط (ارفع صورة/تصميمك أو اختر نموذجاً)</label>
-                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                          <label className="eg-ads-btn" style={{ cursor: 'pointer' }}>
-                            <UploadIcon size={14} />
-                            <span>{uploadingCreative ? 'جاري الرفع...' : 'رفع من جهازك'}</span>
-                            <input
-                              type="file"
-                              accept="image/*"
-                              style={{ display: 'none' }}
-                              onChange={(e) => void handleImageUpload(e)}
-                            />
-                          </label>
-                          {IMAGE_PRESETS.map((pr) => (
-                            <button
-                              key={pr.label}
-                              type="button"
-                              className={`eg-ads-filter-chip ${previewImage === pr.url ? 'is-active' : ''}`}
-                              onClick={() => setPreviewImage(pr.url)}
-                            >
-                              {pr.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
+                    <div className="form-field">
+                      <label>{isAr ? 'النص الأساسي للإعلان' : 'Primary Ad Text'}</label>
+                      <textarea
+                        className="form-input"
+                        rows={3}
+                        value={draftPrimaryText}
+                        onChange={(e) => setDraftPrimaryText(e.target.value)}
+                        placeholder={isAr ? 'اكتب رسالة واضحة وجذابة لعملائك...' : 'Write clear, compelling ad copy...'}
+                      />
+                    </div>
 
-                      <div className="form-field" style={{ marginBottom: 0 }}>
-                        <label>النص الأساسي للإعلان</label>
-                        <textarea
+                    <div className="form-grid-2">
+                      <div className="form-field">
+                        <label>{isAr ? 'العنوان البارز (Headline)' : 'Headline'}</label>
+                        <input
                           className="form-input"
-                          rows={3}
-                          placeholder="اكتب عرضك التسويقي بوضوح لجذب العملاء..."
-                          value={adText}
-                          onChange={(e) => setAdText(e.target.value)}
+                          value={draftHeadline}
+                          onChange={(e) => setDraftHeadline(e.target.value)}
                         />
                       </div>
-
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                        <div className="form-field" style={{ marginBottom: 0 }}>
-                          <label>العنوان البارز (Headline)</label>
-                          <input
-                            className="form-input"
-                            placeholder="خصم 30% لفترة محدودة"
-                            value={headline}
-                            onChange={(e) => setHeadline(e.target.value)}
-                          />
-                        </div>
-                        <div className="form-field" style={{ marginBottom: 0 }}>
-                          <label>زر الإجراء (CTA)</label>
-                          <input
-                            className="form-input"
-                            value={ctaLabel}
-                            onChange={(e) => setCtaLabel(e.target.value)}
-                          />
-                        </div>
+                      <div className="form-field">
+                        <label>{isAr ? 'زر الإجراء (CTA)' : 'Call to Action'}</label>
+                        <input
+                          className="form-input"
+                          value={draftCta}
+                          onChange={(e) => setDraftCta(e.target.value)}
+                        />
                       </div>
-
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                        <div className="form-field" style={{ marginBottom: 0 }}>
-                          <label>رابط الوجهة</label>
-                          <input
-                            className="form-input"
-                            dir="ltr"
-                            value={destinationUrl}
-                            onChange={(e) => setDestinationUrl(e.target.value)}
-                          />
-                        </div>
-                        <div className="form-field" style={{ marginBottom: 0 }}>
-                          <label>النطاق المعروض</label>
-                          <input
-                            className="form-input"
-                            dir="ltr"
-                            value={brandDomain}
-                            onChange={(e) => setBrandDomain(e.target.value)}
-                          />
-                        </div>
-                      </div>
-
-                      {campaignGoal === 'leads' && (
-                        <div className="form-field" style={{ marginBottom: 0 }}>
-                          <label>عنوان نموذج جمع العملاء الفوري (Instant Lead Form)</label>
-                          <input
-                            className="form-input"
-                            value={leadFormTitle}
-                            onChange={(e) => setLeadFormTitle(e.target.value)}
-                          />
-                        </div>
-                      )}
-
-                      {pixels.length > 0 && (
-                        <div className="form-field" style={{ marginBottom: 0 }}>
-                          <label>ربط تتبع التحويلات (Egygram Pixel)</label>
-                          <select
-                            className="form-input"
-                            value={selectedPixelId}
-                            onChange={(e) => setSelectedPixelId(e.target.value)}
-                          >
-                            <option value="">بدون Pixel</option>
-                            {pixels.map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.name} ({p.pixelCode})
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      )}
                     </div>
+
+                    {draftFormat !== 'carousel' ? (
+                      <div className="form-field">
+                        <label>{isAr ? 'رابط الصورة أو الفيديو (أو ارفع ملفاً)' : 'Creative Media URL or Upload'}</label>
+                        <div style={{ display: 'flex', gap: 8 }}>
+                          <input
+                            className="form-input"
+                            style={{ flex: 1 }}
+                            dir="ltr"
+                            value={draftMediaUrl}
+                            onChange={(e) => setDraftMediaUrl(e.target.value)}
+                            placeholder="https://..."
+                          />
+                          <label className="eg-ads-btn" style={{ cursor: 'pointer' }}>
+                            <UploadIcon size={14} />
+                            <span>{uploadingMedia ? '...' : isAr ? 'رفع ملف' : 'Upload'}</span>
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"
+                              style={{ display: 'none' }}
+                              onChange={(e) => void handleCreativeFileSelect(e)}
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        <strong style={{ fontSize: 12.5 }}>
+                          {isAr ? 'بطاقات الكاروسيل' : 'Carousel Cards'}
+                        </strong>
+                        {draftCarouselCards.map((card, idx) => (
+                          <div key={idx} className="form-grid-2">
+                            <input
+                              className="form-input"
+                              placeholder={`${isAr ? 'عنوان البطاقة' : 'Card Headline'} #${idx + 1}`}
+                              value={card.headline}
+                              onChange={(e) =>
+                                setDraftCarouselCards((prev) =>
+                                  prev.map((c, i) => (i === idx ? { ...c, headline: e.target.value } : c))
+                                )
+                              }
+                            />
+                            <input
+                              className="form-input"
+                              dir="ltr"
+                              placeholder="https://... image URL"
+                              value={card.imageUrl}
+                              onChange={(e) =>
+                                setDraftCarouselCards((prev) =>
+                                  prev.map((c, i) => (i === idx ? { ...c, imageUrl: e.target.value } : c))
+                                )
+                              }
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="form-grid-2">
+                      <div className="form-field">
+                        <label>
+                          {isAr ? 'رابط الوجهة الآمن (https://)' : 'Destination URL (https://)'}{' '}
+                          <span style={{ color: isValidHttpsDest ? '#4ADE80' : '#F87171' }}>
+                            {isValidHttpsDest ? '✓' : '✗'}
+                          </span>
+                        </label>
+                        <input
+                          className="form-input"
+                          dir="ltr"
+                          value={draftDestUrl}
+                          onChange={(e) => setDraftDestUrl(e.target.value)}
+                          placeholder="https://store.example.com/offer"
+                        />
+                      </div>
+                      <div className="form-field">
+                        <label>{isAr ? 'النطاق المعروض' : 'Display Domain'}</label>
+                        <input
+                          className="form-input"
+                          dir="ltr"
+                          value={draftBrandDomain}
+                          onChange={(e) => setDraftBrandDomain(e.target.value)}
+                          placeholder="store.example.com"
+                        />
+                      </div>
+                    </div>
+
+                    {draftGoal === 'leads' && (
+                      <div className="form-field">
+                        <label>{isAr ? 'عنوان نموذج جمع العملاء الفوري' : 'Instant Lead Form Headline'}</label>
+                        <input
+                          className="form-input"
+                          value={draftLeadFormTitle}
+                          onChange={(e) => setDraftLeadFormTitle(e.target.value)}
+                        />
+                      </div>
+                    )}
                   </>
                 )}
               </div>
 
-              {/* Column 3: Live Real-Time Ad Preview */}
+              {/* Right/Left Real Audience Estimate + Multi-Placement Preview */}
               <div className="eg-ads-drawer-preview">
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div className="eg-ads-step-card">
                   <strong style={{ fontSize: 13 }}>
-                    <EyeIcon size={14} /> معاينة الإعلان الحية
+                    {isAr ? 'تقدير الجمهور المؤهل من قاعدة البيانات' : 'Live Database Audience Estimate'}
                   </strong>
-                  <div style={{ display: 'flex', gap: 4 }}>
-                    <button
-                      type="button"
-                      className={`eg-ads-filter-chip ${previewPlacement === 'feed' ? 'is-active' : ''}`}
-                      onClick={() => setPreviewPlacement('feed')}
-                    >
-                      الخلاصة
-                    </button>
-                    <button
-                      type="button"
-                      className={`eg-ads-filter-chip ${previewPlacement === 'reels' ? 'is-active' : ''}`}
-                      onClick={() => setPreviewPlacement('reels')}
-                    >
-                      ريلز
-                    </button>
+                  <div style={{ fontSize: 20, fontWeight: 800, color: '#60A5FA' }} className="tabular-nums">
+                    {(audienceEstimate?.eligibleProfiles ?? 0).toLocaleString('en-US')}{' '}
+                    <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--ads-text-sub)' }}>
+                      {isAr ? 'حساب نشط مطابق' : 'matching profiles'}
+                    </span>
                   </div>
+                  <span style={{ fontSize: 11.5, color: 'var(--ads-text-sub)' }}>
+                    {isAr ? 'إجمالي المنصة:' : 'Total active profiles:'}{' '}
+                    {(audienceEstimate?.totalPlatformProfiles ?? 0).toLocaleString('en-US')} ·{' '}
+                    {isAr ? 'موافقون على التخصيص:' : 'Consented personalized:'}{' '}
+                    {(audienceEstimate?.consentingPersonalizedProfiles ?? 0).toLocaleString('en-US')}
+                  </span>
+                </div>
+
+                {/* Multi-Placement Live Preview */}
+                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                  {(
+                    [
+                      ['feed', 'Feed'],
+                      ['stories', 'Stories'],
+                      ['reels', 'Clips'],
+                      ['channels', 'Channel'],
+                    ] as const
+                  ).map(([pm, lbl]) => (
+                    <button
+                      key={pm}
+                      type="button"
+                      className={`eg-ads-filter-chip ${previewPlacement === pm ? 'is-active' : ''}`}
+                      style={{ padding: '4px 8px', fontSize: 11 }}
+                      onClick={() => setPreviewPlacement(pm)}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
                 </div>
 
                 <div
                   style={{
-                    borderRadius: 14,
-                    border: '1px solid var(--border-hairline)',
+                    borderRadius: 12,
+                    border: '1px solid var(--ads-border)',
+                    background: 'var(--ads-bg-elevated)',
                     overflow: 'hidden',
-                    background: 'var(--bg-elevated)',
+                    aspectRatio: previewPlacement === 'stories' || previewPlacement === 'reels' ? '9 / 14' : undefined,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
                   }}
                 >
-                  <div style={{ padding: 10, display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <div style={{ padding: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
                     <img
-                      src={selectedAdvertiser.avatar}
+                      src={
+                        (identities.find((i) => i.id === draftIdentityId) || activeIdentity).avatar ||
+                        MEDIA.postDesk
+                      }
                       alt=""
-                      className="avatar-circle"
-                      style={{ width: 32, height: 32 }}
+                      width={32}
+                      height={32}
+                      style={{ width: 32, height: 32, borderRadius: '50%' }}
                     />
                     <div>
                       <div style={{ fontSize: 12.5, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 4 }}>
-                        <span>{selectedAdvertiser.name}</span>
+                        <span>{(identities.find((i) => i.id === draftIdentityId) || activeIdentity).name}</span>
                         <VerifiedBadge size={12} />
                       </div>
-                      <div style={{ fontSize: 10.5, color: 'var(--text-secondary)' }}>مُموَّل · إيجي غرام</div>
+                      <div style={{ fontSize: 10.5, color: 'var(--ads-text-sub)' }}>
+                        {isAr ? 'مُموّل' : 'Sponsored'} · {previewPlacement.toUpperCase()}
+                      </div>
                     </div>
                   </div>
-                  <div style={{ padding: '0 10px 8px', fontSize: 12.5, lineHeight: 1.55 }}>
-                    {adText.trim() || 'اكتب النص التسويقي ليظهر هنا مباشرة كما سيراه الجمهور...'}
-                  </div>
-                  <img
-                    src={previewImage}
-                    alt=""
-                    style={{
-                      width: '100%',
-                      aspectRatio: previewPlacement === 'reels' ? '9 / 14' : '16 / 10',
-                      objectFit: 'cover',
-                      display: 'block',
-                    }}
-                  />
+
+                  {draftPrimaryText && (
+                    <div style={{ padding: '0 12px 10px', fontSize: 12.5, lineHeight: 1.5 }}>
+                      {draftPrimaryText}
+                    </div>
+                  )}
+
+                  {(draftMediaUrl || draftCarouselCards[0]?.imageUrl) && (
+                    <img
+                      src={
+                        draftFormat === 'carousel'
+                          ? draftCarouselCards[0]?.imageUrl || MEDIA.postDesk
+                          : draftMediaUrl
+                      }
+                      alt="Preview"
+                      style={{ width: '100%', maxHeight: 200, objectFit: 'cover' }}
+                    />
+                  )}
+
                   <div
                     style={{
-                      padding: 10,
+                      padding: 12,
+                      borderTop: '1px solid var(--ads-border)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       gap: 8,
-                      borderTop: '1px solid var(--border-subtle)',
                     }}
                   >
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: 10.5, color: 'var(--text-secondary)' }} dir="ltr">
-                        <span style={{ unicodeBidi: 'isolate' }}>{brandDomain || 'egygram.com'}</span>
+                      <div style={{ fontSize: 10.5, color: 'var(--ads-text-sub)' }} dir="ltr">
+                        {draftBrandDomain}
                       </div>
                       <strong style={{ fontSize: 12.5, display: 'block' }}>
-                        {headline.trim() || campaignName.trim() || 'عنوان الإعلان'}
+                        {draftHeadline || draftTitle || (isAr ? 'عنوان الإعلان' : 'Ad Headline')}
                       </strong>
                     </div>
-                    <span
-                      style={{
-                        background: '#1877F2',
-                        color: '#FFFFFF',
-                        fontSize: 11.5,
-                        fontWeight: 700,
-                        padding: '6px 12px',
-                        borderRadius: 8,
-                        flexShrink: 0,
-                      }}
-                    >
-                      {ctaLabel || 'اكتشف المزيد'}
+                    <span className="eg-ads-btn is-publish" style={{ padding: '5px 10px', fontSize: 11.5 }}>
+                      {draftCta}
                     </span>
                   </div>
-                </div>
-
-                <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-                  <LinkIcon size={13} /> الميزانية التقديرية:{' '}
-                  <strong dir="ltr" style={{ unicodeBidi: 'isolate', color: 'var(--text-primary)' }}>
-                    {budgetDisplayAmount.toLocaleString('en-US')} {account.currency === 'EGP' ? 'ج.م.' : '$'}
-                  </strong>{' '}
-                  ({budgetType === 'daily' ? 'يومياً' : 'طوال المدة'})
                 </div>
               </div>
             </div>
 
             <div className="eg-ads-drawer-foot">
-              <div style={{ display: 'flex', gap: 8 }}>
-                {drawerStep !== 'campaign' ? (
-                  <button
-                    type="button"
-                    className="eg-ads-btn"
-                    onClick={() => setDrawerStep(drawerStep === 'ad' ? 'adset' : 'campaign')}
-                  >
-                    السابق
-                  </button>
-                ) : null}
-                {drawerStep !== 'ad' ? (
-                  <button
-                    type="button"
-                    className="eg-ads-btn is-publish"
-                    onClick={() => setDrawerStep(drawerStep === 'campaign' ? 'adset' : 'ad')}
-                  >
-                    التالي
-                  </button>
-                ) : null}
-              </div>
+              <span style={{ fontSize: 12, color: 'var(--ads-text-sub)' }}>
+                {Number(draftBudgetMajor || 0) * 100 > account.adBalanceCents
+                  ? isAr
+                    ? 'تنبيه: الميزانية أكبر من الرصيد المتاح — يمكنك حفظها كمسودة الآن ثم شحن الرصيد.'
+                    : 'Note: Budget exceeds available balance — you can Save as Draft now and fund wallet next.'
+                  : isAr
+                    ? `سيتم حجز ${formatMoneyMinor(Math.round(Number(draftBudgetMajor || 0) * 100), currency)} في الضمان عند الإرسال للمراجعة.`
+                    : `${formatMoneyMinor(Math.round(Number(draftBudgetMajor || 0) * 100), currency)} will be held in escrow upon review submission.`}
+              </span>
 
-              <div style={{ display: 'flex', gap: 8 }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   className="eg-ads-btn"
-                  disabled={savingCampaign}
-                  onClick={() => void handleSubmitDrawer(true)}
+                  disabled={busyKey === 'save-campaign'}
+                  onClick={() => void handleSaveOrSubmitCampaign(false)}
                 >
-                  حفظ كمسودة
+                  {isAr ? 'حفظ كمسودة (بدون حجز رصيد)' : 'Save as Draft'}
                 </button>
                 <button
                   type="button"
-                  className="eg-ads-btn is-create"
-                  disabled={savingCampaign}
-                  onClick={() => void handleSubmitDrawer(false)}
+                  className="eg-ads-btn is-publish"
+                  disabled={busyKey === 'save-campaign'}
+                  onClick={() => void handleSaveOrSubmitCampaign(true)}
                 >
-                  {savingCampaign ? 'جاري النشر...' : 'نشر الحملة الآن'}
+                  <ShieldCheckIcon size={14} />
+                  <span>
+                    {busyKey === 'save-campaign'
+                      ? isAr
+                        ? 'جارٍ المعالجة...'
+                        : 'Submitting...'
+                      : isAr
+                        ? 'حجز الميزانية وإرسال للمراجعة'
+                        : 'Reserve Escrow & Submit for Review'}
+                  </span>
                 </button>
               </div>
             </div>
@@ -3554,173 +4932,196 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
         </div>
       )}
 
-      {/* ==================== ADD PAYMENT METHOD MODAL (PCI-SAFE) ==================== */}
-      {addCardModalOpen && (
-        <div className="modal-backdrop" onClick={() => setAddCardModalOpen(false)} role="dialog" aria-modal="true">
+      {/* ====================================================================
+          CREATE NEW AD ACCOUNT MODAL
+         ==================================================================== */}
+      {newAccOpen && (
+        <div className="eg-ads-modal-backdrop" onClick={() => setNewAccOpen(false)}>
           <form
-            className="modal-card"
-            style={{ maxWidth: 480 }}
+            className="eg-ads-modal-card"
             onClick={(e) => e.stopPropagation()}
-            onSubmit={(e) => void handleAddPaymentMethod(e)}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (newAccName.trim().length < 2) return;
+              setBusyKey('new-acc');
+              const res = await createNewAdAccountCloud({
+                businessName: newAccName.trim(),
+                countryCode: newAccCountry,
+                currency: newAccCurrency,
+                timezone: newAccTimezone,
+                industry: newAccIndustry,
+                taxId: newAccTaxId,
+                acceptTerms: newAccTerms,
+              });
+              setBusyKey('');
+              if (res.error || !res.account) {
+                notify(res.error || 'Failed to create Ad Account');
+                return;
+              }
+              setNewAccOpen(false);
+              setNewAccName('');
+              notify(
+                isAr
+                  ? `تم إنشاء الحساب الإعلاني ${res.account.accountCode} بنجاح!`
+                  : `Created Ad Account ${res.account.accountCode}!`
+              );
+              await reloadPlatformData(res.account.id);
+            }}
           >
-            <div className="modal-head">
-              <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <LockIcon size={16} />
-                <span>إضافة طريقة دفع للحساب الإعلاني</span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <strong style={{ fontSize: 16 }}>
+                {isAr ? 'إنشاء حساب إعلاني جديد' : 'Create New Ad Account'}
               </strong>
-              <button type="button" className="icon-btn" onClick={() => setAddCardModalOpen(false)}>
-                <CloseIcon size={18} />
+              <button type="button" className="eg-ads-btn" onClick={() => setNewAccOpen(false)}>
+                <CloseIcon size={15} />
               </button>
             </div>
-
-            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div className="form-field" style={{ marginBottom: 0 }}>
-                <label>اختر وسيلة الدفع</label>
+            <div className="form-field">
+              <label>{isAr ? 'اسم النشاط التجاري' : 'Business Name'}</label>
+              <input
+                className="form-input"
+                value={newAccName}
+                onChange={(e) => setNewAccName(e.target.value)}
+                placeholder={isAr ? 'مثال: شركة النيل للتجارة' : 'e.g. Nile Commerce LLC'}
+                required
+              />
+            </div>
+            <div className="form-grid-2">
+              <div className="form-field">
+                <label>{isAr ? 'الدولة' : 'Country'}</label>
                 <select
                   className="form-input"
-                  value={newMethodType}
-                  onChange={(e) => setNewMethodType(e.target.value as AdPaymentMethodType)}
+                  value={newAccCountry}
+                  onChange={(e) => setNewAccCountry(e.target.value)}
                 >
-                  {(Object.keys(PAYMENT_TYPE_META) as AdPaymentMethodType[]).map((k) => (
-                    <option key={k} value={k}>
-                      {PAYMENT_TYPE_META[k].label}
+                  {COUNTRIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {isAr ? c.ar : c.en}
                     </option>
                   ))}
                 </select>
               </div>
-
-              <div className="form-field" style={{ marginBottom: 0 }}>
-                <label>اسم صاحب البطاقة / الحساب</label>
+              <div className="form-field">
+                <label>{isAr ? 'العملة' : 'Currency'}</label>
+                <select
+                  className="form-input"
+                  value={newAccCurrency}
+                  onChange={(e) => setNewAccCurrency(e.target.value as AdCurrency)}
+                >
+                  <option value="EGP">EGP — الجنيه المصري</option>
+                  <option value="USD">USD — US Dollar</option>
+                </select>
+              </div>
+            </div>
+            <div className="form-grid-2">
+              <div className="form-field">
+                <label>{isAr ? 'المنطقة الزمنية' : 'Timezone'}</label>
+                <select
+                  className="form-input"
+                  value={newAccTimezone}
+                  onChange={(e) => setNewAccTimezone(e.target.value)}
+                >
+                  <option value="Africa/Cairo">Africa/Cairo</option>
+                  <option value="Asia/Riyadh">Asia/Riyadh</option>
+                  <option value="Asia/Dubai">Asia/Dubai</option>
+                  <option value="UTC">UTC</option>
+                </select>
+              </div>
+              <div className="form-field">
+                <label>{isAr ? 'القطاع التجاري' : 'Industry'}</label>
+                <select
+                  className="form-input"
+                  value={newAccIndustry}
+                  onChange={(e) => setNewAccIndustry(e.target.value)}
+                >
+                  <option value="ecommerce">{isAr ? 'تجارة إلكترونية' : 'E-Commerce'}</option>
+                  <option value="real_estate">{isAr ? 'عقارات' : 'Real Estate'}</option>
+                  <option value="tech">{isAr ? 'تقنية وتطبيقات' : 'Tech & Apps'}</option>
+                  <option value="retail">{isAr ? 'تجزئة ومطاعم' : 'Retail & F&B'}</option>
+                  <option value="services">{isAr ? 'خدمات وشركات' : 'Services & B2B'}</option>
+                  <option value="general">{isAr ? 'نشاط عام' : 'General Business'}</option>
+                </select>
+              </div>
+              <div className="form-field">
+                <label>{isAr ? 'الرقم الضريبي (اختياري)' : 'Tax ID (Optional)'}</label>
                 <input
                   className="form-input"
-                  value={cardHolder}
-                  onChange={(e) => setCardHolder(e.target.value)}
-                  required
+                  dir="ltr"
+                  value={newAccTaxId}
+                  onChange={(e) => setNewAccTaxId(e.target.value)}
                 />
               </div>
-
-              {PAYMENT_TYPE_META[newMethodType].isCard ? (
-                <>
-                  <div className="form-field" style={{ marginBottom: 0 }}>
-                    <label>آخر 4 أرقام للبطاقة (للحفظ المشفّر عبر البوابة)</label>
-                    <input
-                      className="form-input tabular-nums"
-                      dir="ltr"
-                      maxLength={4}
-                      placeholder="4242"
-                      value={cardLast4Input}
-                      onChange={(e) => setCardLast4Input(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                      required
-                    />
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                    <div className="form-field" style={{ marginBottom: 0 }}>
-                      <label>شهر الانتهاء</label>
-                      <input
-                        className="form-input tabular-nums"
-                        dir="ltr"
-                        maxLength={2}
-                        value={cardExpMonth}
-                        onChange={(e) => setCardExpMonth(e.target.value.replace(/\D/g, '').slice(0, 2))}
-                        required
-                      />
-                    </div>
-                    <div className="form-field" style={{ marginBottom: 0 }}>
-                      <label>سنة الانتهاء</label>
-                      <input
-                        className="form-input tabular-nums"
-                        dir="ltr"
-                        maxLength={4}
-                        value={cardExpYear}
-                        onChange={(e) => setCardExpYear(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                        required
-                      />
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <div className="form-field" style={{ marginBottom: 0 }}>
-                  <label>عنوان إنستاباي / رقم المحفظة / البريد</label>
-                  <input
-                    className="form-input"
-                    dir="ltr"
-                    placeholder="name@instapay / 010xxxxxxxx"
-                    value={walletIdentifier}
-                    onChange={(e) => setWalletIdentifier(e.target.value)}
-                    required
-                  />
-                </div>
-              )}
-
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={makeDefaultMethod}
-                  onChange={(e) => setMakeDefaultMethod(e.target.checked)}
-                />
-                <span>تعيين كوسيلة الدفع الافتراضية للحساب الإعلاني</span>
-              </label>
-
-              <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                أمان مالي PCI-DSS: لا يتم تخزين رقم البطاقة الكامل أو CVV أبداً؛ يتم التوثيق الفعلي عبر بوابة الدفع المعتمدة عند الشحن.
-              </div>
-
-              <button type="submit" className="eg-ads-btn is-publish" style={{ width: '100%', padding: 10 }}>
-                حفظ وسيلة الدفع بأمان
-              </button>
             </div>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
+              <input
+                type="checkbox"
+                checked={newAccTerms}
+                onChange={(e) => setNewAccTerms(e.target.checked)}
+              />
+              <span>
+                {isAr
+                  ? 'أوافق على شروط وسياسات إعلانات إيجي غرام وضوابط الخصوصية'
+                  : 'I accept Egygram Advertising Policies & Privacy Terms'}
+              </span>
+            </label>
+            <button type="submit" className="eg-ads-btn is-publish" disabled={busyKey === 'new-acc'}>
+              {isAr ? 'إنشاء الحساب وتفعيله' : 'Create Ad Account'}
+            </button>
           </form>
         </div>
       )}
 
-      {/* ==================== ADD AD CREDIT MODAL ==================== */}
-      {topupModalOpen && (
-        <div className="modal-backdrop" onClick={() => setTopupModalOpen(false)} role="dialog" aria-modal="true">
+      {/* ====================================================================
+          SUBMIT CAMPAIGN APPEAL MODAL
+         ==================================================================== */}
+      {appealTarget && (
+        <div className="eg-ads-modal-backdrop" onClick={() => setAppealTarget(null)}>
           <form
-            className="modal-card"
-            style={{ maxWidth: 420 }}
+            className="eg-ads-modal-card"
             onClick={(e) => e.stopPropagation()}
-            onSubmit={(e) => void handleTopupAdCredit(e)}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (appealReason.trim().length < 10) return;
+              setBusyKey('appeal');
+              const res = await submitCampaignAppealCloud(appealTarget.id, appealReason.trim());
+              setBusyKey('');
+              if (!res.ok) {
+                notify(res.error || 'Appeal error');
+                return;
+              }
+              setAppealTarget(null);
+              notify(isAr ? 'تم إرسال طلب الطعن لفريق مراجعة الإعلانات.' : 'Appeal submitted to moderation team.');
+              await reloadPlatformData(account?.id);
+            }}
           >
-            <div className="modal-head">
-              <strong>شحن رصيد الحساب الإعلاني</strong>
-              <button type="button" className="icon-btn" onClick={() => setTopupModalOpen(false)}>
-                <CloseIcon size={18} />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <strong style={{ fontSize: 16 }}>
+                {isAr ? `تقديم طعن على رفض حملة "${appealTarget.title}"` : `Appeal Rejection: ${appealTarget.title}`}
+              </strong>
+              <button type="button" className="eg-ads-btn" onClick={() => setAppealTarget(null)}>
+                <CloseIcon size={15} />
               </button>
             </div>
-            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div className="form-field" style={{ marginBottom: 0 }}>
-                <label>المبلغ المطلوب شحنه ({account.currency === 'EGP' ? 'جنيه مصري ج.م.' : 'دولار $'})</label>
-                <input
-                  type="number"
-                  min={account.currency === 'EGP' ? 250 : 10}
-                  className="form-input tabular-nums"
-                  dir="ltr"
-                  value={topupAmountDisplay}
-                  onChange={(e) => setTopupAmountDisplay(e.target.value)}
-                  required
-                />
+            {appealTarget.rejectionReason && (
+              <div style={{ fontSize: 12.5, color: '#FCA5A5' }}>
+                {isAr ? 'سبب الرفض المسجل:' : 'Recorded rejection reason:'} {appealTarget.rejectionReason}
               </div>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {(account.currency === 'EGP' ? ['500', '1500', '3000', '10000'] : ['20', '50', '100', '250']).map(
-                  (preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      className={`eg-ads-filter-chip ${topupAmountDisplay === preset ? 'is-active' : ''}`}
-                      onClick={() => setTopupAmountDisplay(preset)}
-                    >
-                      <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-                        {preset} {account.currency === 'EGP' ? 'ج.م.' : '$'}
-                      </span>
-                    </button>
-                  )
-                )}
-              </div>
-              <button type="submit" className="eg-ads-btn is-create" style={{ width: '100%', padding: 10 }}>
-                إصدار فاتورة شحن الرصيد
-              </button>
+            )}
+            <div className="form-field">
+              <label>{isAr ? 'توضيح الطعن (10 أحرف على الأقل)' : 'Appeal Explanation (min 10 chars)'}</label>
+              <textarea
+                className="form-input"
+                rows={4}
+                minLength={10}
+                value={appealReason}
+                onChange={(e) => setAppealReason(e.target.value)}
+                placeholder={isAr ? 'اشرح سبب التزام الإعلان بالسياسات أو التعديلات التي أجريتها...' : 'Explain why this ad complies with policy...'}
+                required
+              />
             </div>
+            <button type="submit" className="eg-ads-btn is-publish" disabled={busyKey === 'appeal'}>
+              {isAr ? 'إرسال الطعن للمراجعة' : 'Submit Appeal'}
+            </button>
           </form>
         </div>
       )}

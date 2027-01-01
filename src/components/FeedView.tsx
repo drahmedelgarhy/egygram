@@ -25,6 +25,7 @@ import {
   ShareIcon,
   VerifiedBadge,
 } from './Icons';
+import { TargetedPlacementAdSlot } from './TargetedPlacementAdSlot';
 
 interface FeedViewProps {
   stories: StoryItem[];
@@ -491,6 +492,11 @@ export const FeedView: React.FC<FeedViewProps> = ({
             </button>
           )}
         </div>
+      )}
+
+      {/* Targeted Auction Ad Slot for Sponsored Tab or Organic Feed */}
+      {(mood === 'all' || mood === 'sponsored') && (
+        <TargetedPlacementAdSlot placement="feed" />
       )}
 
       {/* Posts Feed */}

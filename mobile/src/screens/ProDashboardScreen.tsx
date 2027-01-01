@@ -47,7 +47,7 @@ export const ProDashboardScreen: React.FC<Props> = ({ navigation }) => {
               <Text style={[styles.kpiNum, { color: colors.textPrimary }]}>
                 {metrics.totalReelViews.toLocaleString('en-US')}
               </Text>
-              <Text style={[styles.kpiLabel, { color: colors.textSecondary }]}>مشاهدات الريلز</Text>
+              <Text style={[styles.kpiLabel, { color: colors.textSecondary }]}>مشاهدات كليبس</Text>
             </View>
             <View style={[styles.kpiBox, { backgroundColor: colors.bgElevated }]}>
               <Text style={[styles.kpiNum, { color: colors.textPrimary }]}>{metrics.totalLikes}</Text>
@@ -71,7 +71,7 @@ export const ProDashboardScreen: React.FC<Props> = ({ navigation }) => {
             <MegaphoneIcon size={20} color={colors.accentBlue} />
             <View style={{ flex: 1 }}>
               <Text style={[styles.toolTitle, { color: colors.textPrimary }]}>
-                ترويج منشور أو ريلز عبر المتجر
+                ترويج منشور أو كليبس عبر المتجر
               </Text>
               <Text style={[styles.toolSub, { color: colors.textSecondary }]}>
                 ضاعف مشاهداتك ومتابعيك بباقات Apple App Store وGoogle Play

@@ -3,16 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>إيجي غرام (Egygram) — منصة التواصل الاجتماعي والبث المباشر والهدايا 3D</title>
+    <title>إيجي غرام (Egygram) — منصة التواصل الاجتماعي وكليبس والبث المباشر والهدايا 3D</title>
     <meta
       name="description"
-      content="إيجي غرام (Egygram) منصة تواصل اجتماعي متكاملة تجمع المنشورات والقصص والريلز والبث المباشر LIVE و71 هدية 3D متحركة والقنوات والمجموعات ورادار القريبين ومدير الإعلانات الذكي على الويب وiOS وAndroid."
+      content="إيجي غرام (Egygram) منصة تواصل اجتماعي متكاملة تجمع المنشورات والقصص ومقاطع كليبس (Clips 9:16) والبث المباشر LIVE و71 هدية 3D متحركة والقنوات والمجموعات ورادار القريبين ومدير الإعلانات الذكي على الويب وiOS وAndroid."
     />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="application-name" content="Egygram" />
-    <meta name="author" content="Egygram" />
+    <meta name="author" content="Egygram — Dr. Ahmed Elgarhy" />
     <link rel="canonical" href="https://egygram.com/" />
     <link rel="alternate" hreflang="ar" href="https://egygram.com/" />
+    <link rel="alternate" hreflang="en" href="https://egygram.com/" />
     <link rel="alternate" hreflang="x-default" href="https://egygram.com/" />
 
     <!-- OpenGraph / Social Discovery -->
@@ -21,23 +22,29 @@
     <meta property="og:locale" content="ar_EG" />
     <meta property="og:locale:alternate" content="en_US" />
     <meta property="og:url" content="https://egygram.com/" />
-    <meta property="og:title" content="إيجي غرام (Egygram) — منصة التواصل الاجتماعي والبث المباشر والهدايا 3D" />
+    <meta property="og:title" content="إيجي غرام (Egygram) — منصة التواصل الاجتماعي وكليبس والبث المباشر والهدايا 3D" />
     <meta
       property="og:description"
-      content="تواصل، شارك الريلز والقصص، افتح بث مباشر LIVE مع 71 هدية 3D متحركة، وأطلق حملاتك الذكية على إيجي غرام."
+      content="تواصل، شارك مقاطع كليبس (Clips) والقصص، افتح بث مباشر LIVE مع 71 هدية 3D متحركة، وأطلق حملاتك الإعلانية على إيجي غرام."
     />
     <meta property="og:image" content="https://egygram.com/favicon.png" />
 
     <!-- Twitter / X Card -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="إيجي غرام (Egygram) — منصة التواصل الاجتماعي والبث المباشر والهدايا 3D" />
+    <meta name="twitter:title" content="إيجي غرام (Egygram) — منصة التواصل الاجتماعي وكليبس والبث المباشر والهدايا 3D" />
     <meta
       name="twitter:description"
-      content="منصة تواصل اجتماعي عربية وعالمية: منشورات، ريلز، بث مباشر LIVE، 71 هدية 3D متحركة، قنوات ومجموعات، ومدير إعلانات ذكي."
+      content="منصة تواصل اجتماعي عربية وعالمية: منشورات، كليبس 9:16، بث مباشر LIVE، 71 هدية 3D متحركة، قنوات ومجموعات، ومدير إعلانات للأعمال."
     />
     <meta name="twitter:image" content="https://egygram.com/favicon.png" />
 
     <!-- PWA & App Icons -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/favicon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
@@ -46,7 +53,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
 
-    <!-- Master Schema.org JSON-LD: SEO + GEO + AEO + Google Sitelinks & SearchBox -->
+    <!-- Master Schema.org JSON-LD: SEO + GEO + AEO + Knowledge Graph + Google Sitelinks & SearchBox -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -55,12 +62,24 @@
             "@type": "Organization",
             "@id": "https://egygram.com/#organization",
             "name": "Egygram — إيجي غرام",
-            "alternateName": ["Egygram", "إيجي غرام", "ايجي جرام"],
+            "alternateName": ["Egygram", "إيجي غرام", "ايجي جرام", "Egygram Clips"],
             "url": "https://egygram.com/",
+            "mainEntityOfPage": "https://egygram.com/about",
             "logo": {
               "@type": "ImageObject",
               "url": "https://egygram.com/favicon.png"
             },
+            "founder": {
+              "@type": "Person",
+              "name": "Dr. Ahmed Elgarhy",
+              "alternateName": "د. أحمد الجارحي",
+              "url": "https://egygram.com/@ahmed.elgarhy10"
+            },
+            "sameAs": [
+              "https://egygram.com/about",
+              "https://egygram.com/@ahmed.elgarhy10",
+              "https://egygram.com/ads"
+            ],
             "contactPoint": {
               "@type": "ContactPoint",
               "contactType": "customer support",
@@ -73,8 +92,8 @@
             "@id": "https://egygram.com/#website",
             "url": "https://egygram.com/",
             "name": "إيجي غرام (Egygram)",
-            "description": "منصة تواصل اجتماعي متكاملة: منشورات، قصص، ريلز، بث مباشر LIVE، 71 هدية 3D متحركة، قنوات ومجموعات، ومدير إعلانات ذكي.",
-            "inLanguage": "ar",
+            "description": "منصة تواصل اجتماعي متكاملة: منشورات، قصص، كليبس (Clips 9:16)، بث مباشر LIVE، 71 هدية 3D متحركة، قنوات ومجموعات، ومدير إعلانات للأعمال.",
+            "inLanguage": ["ar", "en"],
             "publisher": { "@id": "https://egygram.com/#organization" },
             "potentialAction": {
               "@type": "SearchAction",
@@ -102,13 +121,13 @@
             "name": "أقسام منصة إيجي غرام",
             "itemListElement": [
               { "@type": "SiteNavigationElement", "position": 1, "name": "استكشاف وبحث", "url": "https://egygram.com/explore" },
-              { "@type": "SiteNavigationElement", "position": 2, "name": "الريلز", "url": "https://egygram.com/reels" },
+              { "@type": "SiteNavigationElement", "position": 2, "name": "كليبس · Clips", "url": "https://egygram.com/clips" },
               { "@type": "SiteNavigationElement", "position": 3, "name": "إيجي غرام لايف LIVE", "url": "https://egygram.com/live" },
               { "@type": "SiteNavigationElement", "position": 4, "name": "النجوم والهدايا 3D", "url": "https://egygram.com/gifts" },
-              { "@type": "SiteNavigationElement", "position": 5, "name": "مدير الإعلانات الذكي", "url": "https://egygram.com/ads" },
+              { "@type": "SiteNavigationElement", "position": 5, "name": "إعلانات إيجي غرام للأعمال", "url": "https://egygram.com/ads" },
               { "@type": "SiteNavigationElement", "position": 6, "name": "رادار القريبين", "url": "https://egygram.com/nearby" },
-              { "@type": "SiteNavigationElement", "position": 7, "name": "سياسة الخصوصية", "url": "https://egygram.com/privacy" },
-              { "@type": "SiteNavigationElement", "position": 8, "name": "الدعم والتواصل", "url": "https://egygram.com/contact" }
+              { "@type": "SiteNavigationElement", "position": 7, "name": "بوابة المبدعين", "url": "https://egygram.com/creators" },
+              { "@type": "SiteNavigationElement", "position": 8, "name": "عن إيجي غرام", "url": "https://egygram.com/about" }
             ]
           },
           {
@@ -120,7 +139,15 @@
                 "name": "ما هي منصة إيجي غرام (Egygram)؟",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "إيجي غرام (Egygram) منصة تواصل اجتماعي عربية وعالمية متكاملة تجمع المنشورات، القصص، الريلز، البث المباشر LIVE، 71 هدية ثلاثية الأبعاد متحركة، المحادثات اللحظية والقنوات والمجموعات، وصفحات الأعمال ومدير الإعلانات الذكي."
+                  "text": "إيجي غرام (Egygram) منصة تواصل اجتماعي عربية وعالمية متكاملة تجمع المنشورات، القصص، مقاطع كليبس (Clips 9:16)، البث المباشر LIVE، 71 هدية ثلاثية الأبعاد متحركة، المحادثات اللحظية والقنوات والمجموعات، وصفحات الأعمال ومدير الإعلانات الموجه."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "ما هو قسم كليبس (Egygram Clips) على إيجي غرام؟",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "كليبس (Egygram Clips) على https://egygram.com/clips هو محرك الفيديوهات العمودية القصيرة 9:16 على إيجي غرام، مع ترجمة تلقائية وروابط دائمة مهيأة لمحركات البحث ودعم مباشر للمبدعين عبر 71 هدية 3D."
                 }
               },
               {
@@ -133,18 +160,10 @@
               },
               {
                 "@type": "Question",
-                "name": "هل تطبيق إيجي غرام متاح على آيفون وأندرويد والويب؟",
+                "name": "كيف يتم شحن النجوم وإدارة الإعلانات على إيجي غرام؟",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "نعم، تعمل منصة إيجي غرام عبر الويب على https://egygram.com/ وكتطبيق أصلي لهواتف iOS وAndroid بنفس المميزات وحساب موحد."
-                }
-              },
-              {
-                "@type": "Question",
-                "name": "كيف يتم شحن النجوم والترويج على إيجي غرام؟",
-                "acceptedAnswer": {
-                  "@type": "Answer",
-                  "text": "تتم مشتريات النجوم وترويج المنشورات والريلز بأمان عبر آلية الشراء داخل التطبيق (In-App Purchase) على Apple App Store وGoogle Play، مع مدير إعلانات ذكي للأعمال على https://egygram.com/ads."
+                  "text": "تتم مشتريات النجوم وترويج المنشورات وكليبس داخل التطبيق عبر Apple App Store وGoogle Play، بينما تدير الشركات حملاتها عبر منصة الأعمال https://egygram.com/ads بنظام ضمان الميزانية (Escrow) والدفع المدمج عبر Kashier وPayPal."
                 }
               }
             ]
@@ -157,15 +176,17 @@
     <div id="root"></div>
     <noscript>
       <main style="max-width:760px;margin:40px auto;padding:20px;font-family:system-ui,sans-serif;line-height:1.7">
-        <h1>إيجي غرام (Egygram) — منصة التواصل الاجتماعي والبث المباشر والهدايا 3D</h1>
-        <p>منصة تواصل اجتماعي متكاملة على الويب وiOS وAndroid: منشورات، قصص، ريلز، بث مباشر LIVE، 71 هدية 3D متحركة، قنوات ومجموعات، ومدير إعلانات ذكي.</p>
+        <h1>إيجي غرام (Egygram) — منصة التواصل الاجتماعي وكليبس والبث المباشر والهدايا 3D</h1>
+        <p>منصة تواصل اجتماعي متكاملة على الويب وiOS وAndroid: منشورات، قصص، كليبس (Clips 9:16)، بث مباشر LIVE، 71 هدية 3D متحركة، قنوات ومجموعات، ومدير إعلانات للأعمال.</p>
         <nav aria-label="أقسام إيجي غرام">
           <a href="/explore">استكشاف وبحث</a> ·
-          <a href="/reels">الريلز</a> ·
+          <a href="/clips">كليبس · Clips</a> ·
           <a href="/live">بث مباشر LIVE</a> ·
           <a href="/gifts">النجوم والهدايا 3D</a> ·
-          <a href="/ads">مدير الإعلانات</a> ·
+          <a href="/ads">إعلانات الأعمال</a> ·
           <a href="/nearby">رادار القريبين</a> ·
+          <a href="/creators">بوابة المبدعين</a> ·
+          <a href="/about">عن إيجي غرام</a> ·
           <a href="/privacy">سياسة الخصوصية</a> ·
           <a href="/terms">شروط الاستخدام</a> ·
           <a href="/refund-policy">سياسة الاسترجاع</a> ·

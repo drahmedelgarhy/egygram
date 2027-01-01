@@ -190,7 +190,7 @@ export const WalletAdsView: React.FC<WalletAdsViewProps> = ({
               ${formatUsdSmart(creatorUsd)}
             </span>
             <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)' }}>
-              عوائد الصفحات والريلز
+              عوائد الصفحات وكليبس
             </span>
           </div>
 

@@ -1,13 +1,33 @@
 import type { LegalPageRoute } from '../components/LegalPagesView';
 import type { AppTab } from '../types/social';
 
+export type PublicDiscoveryKind =
+  | 'about'
+  | 'creators'
+  | 'profile'
+  | 'page'
+  | 'channel'
+  | 'post'
+  | 'clip'
+  | 'hashtag'
+  | 'clips_hub'
+  | 'gifts_hub'
+  | 'explore_hub'
+  | 'live_hub'
+  | 'nearby_hub';
+
+export interface PublicDiscoveryRoute {
+  kind: PublicDiscoveryKind;
+  identifier?: string;
+}
+
 export interface RouteSeoMeta {
   path: string;
   title: string;
   description: string;
   breadcrumbLabel: string;
   indexable: boolean;
-  schemaType: 'WebPage' | 'CollectionPage' | 'ContactPage' | 'AboutPage';
+  schemaType: 'WebPage' | 'CollectionPage' | 'ContactPage' | 'AboutPage' | 'FAQPage';
 }
 
 export const SITE_ORIGIN = 'https://egygram.com';
@@ -16,7 +36,7 @@ export const DEFAULT_OG_IMAGE = `${SITE_ORIGIN}/favicon.png`;
 export const TAB_TO_PATH: Record<AppTab, string> = {
   feed: '/',
   explore: '/explore',
-  reels: '/reels',
+  reels: '/clips',
   live: '/live',
   messages: '/messages',
   notifications: '/notifications',
@@ -34,12 +54,27 @@ export const LEGAL_TO_PATH: Record<LegalPageRoute, string> = {
   contact: '/contact',
 };
 
+export const AUTHORITATIVE_SITELINKS: {
+  path: string;
+  labelAr: string;
+  labelEn: string;
+}[] = [
+  { path: '/explore', labelAr: 'استكشاف وبحث', labelEn: 'Explore & Search' },
+  { path: '/clips', labelAr: 'كليبس · Clips', labelEn: 'Clips 9:16' },
+  { path: '/live', labelAr: 'إيجي غرام لايف LIVE', labelEn: 'Egygram LIVE' },
+  { path: '/gifts', labelAr: 'النجوم والهدايا 3D', labelEn: '3D Gifts & Stars' },
+  { path: '/ads', labelAr: 'إعلانات الأعمال', labelEn: 'Egygram Ads' },
+  { path: '/nearby', labelAr: 'رادار القريبين', labelEn: 'Nearby Radar' },
+  { path: '/creators', labelAr: 'بوابة المبدعين', labelEn: 'Creators Hub' },
+  { path: '/about', labelAr: 'عن إيجي غرام', labelEn: 'About Egygram' },
+];
+
 export const ROUTE_SEO_META: Record<string, RouteSeoMeta> = {
   '/': {
     path: '/',
-    title: 'إيجي غرام (Egygram) — منصة التواصل الاجتماعي والبث المباشر والهدايا 3D',
+    title: 'إيجي غرام (Egygram) — منصة التواصل الاجتماعي وكليبس والبث المباشر والهدايا 3D',
     description:
-      'إيجي غرام (Egygram) منصة تواصل اجتماعي متكاملة تجمع المنشورات والقصص والريلز والبث المباشر LIVE و71 هدية 3D متحركة والقنوات والمجموعات ومدير الإعلانات الذكي على الويب وiOS وAndroid.',
+      'إيجي غرام (Egygram) منصة تواصل اجتماعي متكاملة تجمع المنشورات والقصص ومقاطع كليبس (Clips 9:16) والبث المباشر LIVE و71 هدية 3D متحركة والقنوات والمجموعات ومدير الإعلانات على الويب وiOS وAndroid.',
     breadcrumbLabel: 'الرئيسية',
     indexable: true,
     schemaType: 'WebPage',
@@ -48,7 +83,7 @@ export const ROUTE_SEO_META: Record<string, RouteSeoMeta> = {
     path: '/explore',
     title: 'استكشاف وبحث — إيجي غرام (Egygram)',
     description:
-      'اكتشف المبدعين والهاشتاجات الرائجة والقنوات والمجموعات والتحديات الأسبوعية ورادار القريبين على منصة إيجي غرام.',
+      'اكتشف المبدعين والهاشتاجات الرائجة ومقاطع كليبس والقنوات والمجموعات والتحديات الأسبوعية ورادار القريبين على منصة إيجي غرام.',
     breadcrumbLabel: 'استكشاف وبحث',
     indexable: true,
     schemaType: 'CollectionPage',
@@ -62,13 +97,22 @@ export const ROUTE_SEO_META: Record<string, RouteSeoMeta> = {
     indexable: true,
     schemaType: 'CollectionPage',
   },
-  '/reels': {
-    path: '/reels',
-    title: 'الريلز والفيديوهات القصيرة — إيجي غرام (Egygram)',
+  '/clips': {
+    path: '/clips',
+    title: 'كليبس (Egygram Clips) — مقاطع الفيديو القصيرة 9:16 على إيجي غرام',
     description:
-      'شاهد وانشر فيديوهات ريلز عمودية عالية الجودة مع ترجمة تلقائية وتفاعل لحظي ودعم المبدعين بالهدايا 3D على إيجي غرام.',
-    breadcrumbLabel: 'الريلز',
+      'شاهد وانشر مقاطع كليبس (Clips) العمودية عالية الجودة مع ترجمة تلقائية وتفاعل لحظي ودعم المبدعين بـ 71 هدية 3D متحركة على إيجي غرام.',
+    breadcrumbLabel: 'كليبس · Clips',
     indexable: true,
+    schemaType: 'CollectionPage',
+  },
+  '/reels': {
+    path: '/clips',
+    title: 'كليبس (Egygram Clips) — مقاطع الفيديو القصيرة 9:16 على إيجي غرام',
+    description:
+      'شاهد وانشر مقاطع كليبس (Clips) العمودية عالية الجودة مع ترجمة تلقائية وتفاعل لحظي ودعم المبدعين بالهدايا 3D على إيجي غرام.',
+    breadcrumbLabel: 'كليبس · Clips',
+    indexable: false,
     schemaType: 'CollectionPage',
   },
   '/live': {
@@ -95,17 +139,44 @@ export const ROUTE_SEO_META: Record<string, RouteSeoMeta> = {
     description:
       'إدارة رصيد النجوم وعوائد المبدعين وخزنة الـ 71 هدية ثلاثية الأبعاد المتحركة على منصة إيجي غرام.',
     breadcrumbLabel: 'النجوم والهدايا 3D',
-    indexable: true,
+    indexable: false,
     schemaType: 'CollectionPage',
   },
   '/ads': {
     path: '/ads',
-    title: 'مدير الإعلانات الذكي للأعمال — إيجي غرام (Egygram Ads)',
+    title: 'إعلانات إيجي غرام للأعمال (Egygram Ads) — منصة الإعلانات الموجهة والقياس الدقيق',
     description:
-      'أطلق حملات إعلانية احترافية بـ 6 أهداف تسويقية ونماذج جمع عملاء (Leads) واستهداف جغرافي وديموغرافي دقيق على إيجي غرام.',
-    breadcrumbLabel: 'مدير الإعلانات',
+      'منصة إعلانات إيجي غرام للأعمال: استهداف جغرافي وديموغرافي دقيق، حجز ميزانيات آمن (Escrow)، شحن عبر Kashier وPayPal، وتتبع التحويلات عبر Egygram Pixel.',
+    breadcrumbLabel: 'إعلانات إيجي غرام للأعمال',
     indexable: true,
     schemaType: 'WebPage',
+  },
+  '/ads/manager': {
+    path: '/ads/manager',
+    title: 'مدير إعلانات إيجي غرام (Egygram Ads Manager) — لوحة إدارة الحملات',
+    description:
+      'لوحة تحكم المعلنين لإدارة الحسابات الإعلانية والحملات والمجموعات الإعلانية وبكسل التحويلات والفوترة على إيجي غرام.',
+    breadcrumbLabel: 'مدير الإعلانات',
+    indexable: false,
+    schemaType: 'WebPage',
+  },
+  '/about': {
+    path: '/about',
+    title: 'عن إيجي غرام (About Egygram) — الهوية الرسمية والمؤسس والمعمارية',
+    description:
+      'تعرّف على منصة إيجي غرام (Egygram) التي أسسها د. أحمد الجارحي: منظومة تواصل اجتماعي عربية وعالمية تجمع الخلاصة، كليبس 9:16، البث المباشر LIVE، 71 هدية 3D، القنوات، ومدير الإعلانات.',
+    breadcrumbLabel: 'عن إيجي غرام',
+    indexable: true,
+    schemaType: 'AboutPage',
+  },
+  '/creators': {
+    path: '/creators',
+    title: 'بوابة المبدعين والربح على إيجي غرام (Egygram Creators & Monetization Hub)',
+    description:
+      'دليل المبدعين الرسمي على إيجي غرام: كيف تنشر مقاطع كليبس (Clips)، تفتح بثاً مباشراً LIVE، تستقبل 71 هدية 3D بالنجوم، وتبني قنوات وصفحات أعمال موثّقة.',
+    breadcrumbLabel: 'بوابة المبدعين',
+    indexable: true,
+    schemaType: 'FAQPage',
   },
   '/messages': {
     path: '/messages',
@@ -128,7 +199,7 @@ export const ROUTE_SEO_META: Record<string, RouteSeoMeta> = {
     title: 'الملف الشخصي والصفحات — إيجي غرام (Egygram)',
     description: 'إدارة ملفك الشخصي وصفحات الأعمال والمتاجر وخزنة المقتنيات 3D على إيجي غرام.',
     breadcrumbLabel: 'الملف والصفحات',
-    indexable: true,
+    indexable: false,
     schemaType: 'WebPage',
   },
   '/settings': {
@@ -187,21 +258,34 @@ export interface ParsedAppRoute {
   tab: AppTab;
   legalPage: LegalPageRoute | null;
   exploreSubView: 'search' | 'nearby';
+  adsSurface?: 'landing' | 'manager';
   channelHandle?: string;
   profileHandle?: string;
+  publicRoute?: PublicDiscoveryRoute;
   canonicalPath: string;
+}
+
+export function isAdsManagerDedicatedHost(hostname?: string): boolean {
+  const host = (
+    hostname ?? (typeof window !== 'undefined' ? window.location.hostname : '')
+  )
+    .trim()
+    .toLowerCase();
+  return host === 'adsmanager.egygram.com' || host.startsWith('adsmanager.');
 }
 
 export function parseAppLocation(
   pathname: string,
   hash: string,
-  search: string
+  search: string,
+  hostname?: string
 ): ParsedAppRoute {
+  const dedicatedAdsHost = isAdsManagerDedicatedHost(hostname);
   const params = new URLSearchParams(search);
   const cleanHash = (hash || '').replace(/^#\/?/, '').trim();
   const cleanPath = (pathname || '/').replace(/\/+$/, '') || '/';
 
-  // Normalize legacy hash URLs (#/privacy, #/admin, #/nearby, #/c/handle)
+  // Normalize legacy hash URLs (#/privacy, #/admin, #/nearby, #/c/handle, #/clip/id)
   const effectivePath =
     cleanHash && (cleanPath === '/' || cleanPath === '/index.html')
       ? `/${cleanHash}`
@@ -210,6 +294,36 @@ export function parseAppLocation(
         : cleanPath;
 
   const lower = effectivePath.toLowerCase();
+
+  if (dedicatedAdsHost && (lower === '/' || lower === '/ads' || lower === '/ads/manager')) {
+    return {
+      tab: 'ads',
+      legalPage: null,
+      exploreSubView: 'search',
+      adsSurface: 'manager',
+      canonicalPath: '/ads/manager',
+    };
+  }
+
+  if (lower === '/about') {
+    return {
+      tab: 'feed',
+      legalPage: null,
+      exploreSubView: 'search',
+      publicRoute: { kind: 'about' },
+      canonicalPath: '/about',
+    };
+  }
+
+  if (lower === '/creators' || lower === '/creator') {
+    return {
+      tab: 'feed',
+      legalPage: null,
+      exploreSubView: 'search',
+      publicRoute: { kind: 'creators' },
+      canonicalPath: '/creators',
+    };
+  }
 
   if (lower === '/privacy') {
     return { tab: 'feed', legalPage: 'privacy', exploreSubView: 'search', canonicalPath: '/privacy' };
@@ -227,38 +341,149 @@ export function parseAppLocation(
     return { tab: 'admin', legalPage: null, exploreSubView: 'search', canonicalPath: '/admin' };
   }
   if (lower === '/nearby') {
-    return { tab: 'explore', legalPage: null, exploreSubView: 'nearby', canonicalPath: '/nearby' };
+    return {
+      tab: 'explore',
+      legalPage: null,
+      exploreSubView: 'nearby',
+      publicRoute: { kind: 'nearby_hub' },
+      canonicalPath: '/nearby',
+    };
   }
   if (lower === '/explore' || lower === '/search') {
-    return { tab: 'explore', legalPage: null, exploreSubView: 'search', canonicalPath: '/explore' };
+    return {
+      tab: 'explore',
+      legalPage: null,
+      exploreSubView: 'search',
+      publicRoute: { kind: 'explore_hub' },
+      canonicalPath: '/explore',
+    };
   }
-  if (lower === '/reels') {
-    return { tab: 'reels', legalPage: null, exploreSubView: 'search', canonicalPath: '/reels' };
+  if (lower === '/clips' || lower === '/reels') {
+    return {
+      tab: 'reels',
+      legalPage: null,
+      exploreSubView: 'search',
+      publicRoute: { kind: 'clips_hub' },
+      canonicalPath: '/clips',
+    };
+  }
+  if (lower.startsWith('/clip/') || lower.startsWith('/reel/')) {
+    const rawSeg = lower.startsWith('/clip/')
+      ? effectivePath.slice(6)
+      : effectivePath.slice(6);
+    const clipId = decodeURIComponent(rawSeg).split('/')[0].trim();
+    if (clipId) {
+      return {
+        tab: 'reels',
+        legalPage: null,
+        exploreSubView: 'search',
+        publicRoute: { kind: 'clip', identifier: clipId },
+        canonicalPath: `/clip/${encodeURIComponent(clipId)}`,
+      };
+    }
+  }
+  if (lower.startsWith('/p/') || lower.startsWith('/post/')) {
+    const rawSeg = lower.startsWith('/p/')
+      ? effectivePath.slice(3)
+      : effectivePath.slice(6);
+    const postId = decodeURIComponent(rawSeg).split('/')[0].trim();
+    if (postId) {
+      return {
+        tab: 'feed',
+        legalPage: null,
+        exploreSubView: 'search',
+        publicRoute: { kind: 'post', identifier: postId },
+        canonicalPath: `/p/${encodeURIComponent(postId)}`,
+      };
+    }
+  }
+  if (lower.startsWith('/page/')) {
+    const pageHandle = decodeURIComponent(effectivePath.slice(6))
+      .replace(/^@/, '')
+      .split('/')[0]
+      .trim();
+    if (pageHandle) {
+      return {
+        tab: 'profile',
+        legalPage: null,
+        exploreSubView: 'search',
+        publicRoute: { kind: 'page', identifier: pageHandle },
+        canonicalPath: `/page/${encodeURIComponent(pageHandle)}`,
+      };
+    }
+  }
+  if (lower.startsWith('/tag/') || lower.startsWith('/hashtag/')) {
+    const rawSeg = lower.startsWith('/tag/')
+      ? effectivePath.slice(5)
+      : effectivePath.slice(9);
+    const tagSlug = decodeURIComponent(rawSeg).replace(/^#/, '').split('/')[0].trim();
+    if (tagSlug) {
+      return {
+        tab: 'explore',
+        legalPage: null,
+        exploreSubView: 'search',
+        publicRoute: { kind: 'hashtag', identifier: tagSlug },
+        canonicalPath: `/tag/${encodeURIComponent(tagSlug)}`,
+      };
+    }
   }
   if (lower === '/live') {
-    return { tab: 'live', legalPage: null, exploreSubView: 'search', canonicalPath: '/live' };
+    return {
+      tab: 'live',
+      legalPage: null,
+      exploreSubView: 'search',
+      publicRoute: { kind: 'live_hub' },
+      canonicalPath: '/live',
+    };
   }
   if (lower === '/messages' || lower === '/chat') {
     return { tab: 'messages', legalPage: null, exploreSubView: 'search', canonicalPath: '/messages' };
   }
   if (lower.startsWith('/c/')) {
-    const channelHandle = decodeURIComponent(effectivePath.slice(3)).replace(/^@/, '').trim();
-    return {
-      tab: 'messages',
-      legalPage: null,
-      exploreSubView: 'search',
-      channelHandle,
-      canonicalPath: `/c/${encodeURIComponent(channelHandle)}`,
-    };
+    const channelHandle = decodeURIComponent(effectivePath.slice(3))
+      .replace(/^@/, '')
+      .split('/')[0]
+      .trim();
+    if (channelHandle) {
+      return {
+        tab: 'messages',
+        legalPage: null,
+        exploreSubView: 'search',
+        channelHandle,
+        publicRoute: { kind: 'channel', identifier: channelHandle },
+        canonicalPath: `/c/${encodeURIComponent(channelHandle)}`,
+      };
+    }
   }
   if (lower === '/notifications') {
     return { tab: 'notifications', legalPage: null, exploreSubView: 'search', canonicalPath: '/notifications' };
   }
+  if (lower === '/ads/manager' || lower === '/adsmanager') {
+    return {
+      tab: 'ads',
+      legalPage: null,
+      exploreSubView: 'search',
+      adsSurface: 'manager',
+      canonicalPath: '/ads/manager',
+    };
+  }
   if (lower === '/ads') {
-    return { tab: 'ads', legalPage: null, exploreSubView: 'search', canonicalPath: '/ads' };
+    return {
+      tab: 'ads',
+      legalPage: null,
+      exploreSubView: 'search',
+      adsSurface: 'landing',
+      canonicalPath: '/ads',
+    };
   }
   if (lower === '/gifts' || lower === '/wallet' || lower === '/stars') {
-    return { tab: 'wallet', legalPage: null, exploreSubView: 'search', canonicalPath: '/gifts' };
+    return {
+      tab: 'wallet',
+      legalPage: null,
+      exploreSubView: 'search',
+      publicRoute: { kind: 'gifts_hub' },
+      canonicalPath: '/gifts',
+    };
   }
   if (lower === '/settings') {
     return { tab: 'settings', legalPage: null, exploreSubView: 'search', canonicalPath: '/settings' };
@@ -267,14 +492,17 @@ export function parseAppLocation(
     return { tab: 'profile', legalPage: null, exploreSubView: 'search', canonicalPath: '/profile' };
   }
   if (lower.startsWith('/@')) {
-    const profileHandle = decodeURIComponent(effectivePath.slice(2)).trim();
-    return {
-      tab: 'profile',
-      legalPage: null,
-      exploreSubView: 'search',
-      profileHandle,
-      canonicalPath: `/@${encodeURIComponent(profileHandle)}`,
-    };
+    const profileHandle = decodeURIComponent(effectivePath.slice(2)).split('/')[0].trim();
+    if (profileHandle) {
+      return {
+        tab: 'profile',
+        legalPage: null,
+        exploreSubView: 'search',
+        profileHandle,
+        publicRoute: { kind: 'profile', identifier: profileHandle },
+        canonicalPath: `/@${encodeURIComponent(profileHandle)}`,
+      };
+    }
   }
 
   return { tab: 'feed', legalPage: null, exploreSubView: 'search', canonicalPath: '/' };
@@ -300,20 +528,110 @@ function upsertLinkTag(rel: string, href: string) {
   el.setAttribute('href', href);
 }
 
+export interface DynamicSeoOverride {
+  canonicalPath: string;
+  title: string;
+  description: string;
+  image?: string;
+  ogType?: 'website' | 'profile' | 'article' | 'video.other';
+  indexable: boolean;
+  breadcrumbLabel: string;
+  jsonLdGraph?: Record<string, unknown>[];
+}
+
+export function applyDynamicEntitySeo(override: DynamicSeoOverride) {
+  if (typeof document === 'undefined') return;
+  const fullUrl = `${SITE_ORIGIN}${override.canonicalPath.startsWith('/') ? override.canonicalPath : `/${override.canonicalPath}`}`;
+  const ogImage = override.image && override.image.startsWith('http') ? override.image : DEFAULT_OG_IMAGE;
+
+  document.title = override.title;
+  upsertMetaTag('name', 'description', override.description);
+  upsertMetaTag(
+    'name',
+    'robots',
+    override.indexable
+      ? 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
+      : 'noindex, nofollow'
+  );
+  upsertLinkTag('canonical', fullUrl);
+
+  upsertMetaTag('property', 'og:type', override.ogType || 'website');
+  upsertMetaTag('property', 'og:site_name', 'Egygram — إيجي غرام');
+  upsertMetaTag('property', 'og:title', override.title);
+  upsertMetaTag('property', 'og:description', override.description);
+  upsertMetaTag('property', 'og:url', fullUrl);
+  upsertMetaTag('property', 'og:image', ogImage);
+  upsertMetaTag('property', 'og:locale', 'ar_EG');
+
+  upsertMetaTag('name', 'twitter:card', 'summary_large_image');
+  upsertMetaTag('name', 'twitter:title', override.title);
+  upsertMetaTag('name', 'twitter:description', override.description);
+  upsertMetaTag('name', 'twitter:image', ogImage);
+
+  const breadcrumbNode = {
+    '@type': 'BreadcrumbList',
+    '@id': `${fullUrl}#breadcrumb`,
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'الرئيسية', item: `${SITE_ORIGIN}/` },
+      { '@type': 'ListItem', position: 2, name: override.breadcrumbLabel, item: fullUrl },
+    ],
+  };
+
+  const graph = override.jsonLdGraph
+    ? [...override.jsonLdGraph, breadcrumbNode]
+    : [
+        {
+          '@type': 'WebPage',
+          '@id': `${fullUrl}#webpage`,
+          url: fullUrl,
+          name: override.title,
+          description: override.description,
+          inLanguage: 'ar',
+          isPartOf: { '@id': `${SITE_ORIGIN}/#website` },
+        },
+        breadcrumbNode,
+      ];
+
+  let ldScript = document.getElementById('egygram-route-ld');
+  if (!ldScript) {
+    ldScript = document.createElement('script');
+    ldScript.id = 'egygram-route-ld';
+    ldScript.setAttribute('type', 'application/ld+json');
+    document.head.appendChild(ldScript);
+  }
+  ldScript.textContent = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@graph': graph,
+  });
+}
+
 export function syncDocumentSeo(canonicalPath: string) {
   if (typeof document === 'undefined') return;
-  const normalized = canonicalPath.startsWith('/@')
-    ? '/profile'
-    : canonicalPath.startsWith('/c/')
-      ? '/messages'
-      : canonicalPath;
+  if (
+    canonicalPath.startsWith('/@') ||
+    canonicalPath.startsWith('/page/') ||
+    canonicalPath.startsWith('/c/') ||
+    canonicalPath.startsWith('/p/') ||
+    canonicalPath.startsWith('/clip/') ||
+    canonicalPath.startsWith('/tag/')
+  ) {
+    // Entity pages invoke applyDynamicEntitySeo once resolved; set safe canonical interim URL
+    upsertLinkTag('canonical', `${SITE_ORIGIN}${canonicalPath}`);
+    return;
+  }
 
-  const meta = ROUTE_SEO_META[normalized] || ROUTE_SEO_META['/'];
+  const meta = ROUTE_SEO_META[canonicalPath] || ROUTE_SEO_META['/'];
   const fullUrl = `${SITE_ORIGIN}${meta.path === '/' ? '/' : meta.path}`;
 
   document.title = meta.title;
   upsertMetaTag('name', 'description', meta.description);
-  upsertMetaTag('name', 'robots', meta.indexable ? 'index, follow, max-image-preview:large' : 'noindex, nofollow');
+  upsertMetaTag(
+    'name',
+    'robots',
+    meta.indexable
+      ? 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
+      : 'noindex, nofollow'
+  );
   upsertLinkTag('canonical', fullUrl);
 
   upsertMetaTag('property', 'og:type', 'website');
@@ -329,7 +647,6 @@ export function syncDocumentSeo(canonicalPath: string) {
   upsertMetaTag('name', 'twitter:description', meta.description);
   upsertMetaTag('name', 'twitter:image', DEFAULT_OG_IMAGE);
 
-  // Inject dynamic per-route BreadcrumbList & WebPage JSON-LD for Google Sitelinks, GEO & AEO
   const breadcrumbItems =
     meta.path === '/'
       ? [{ '@type': 'ListItem', position: 1, name: 'الرئيسية', item: `${SITE_ORIGIN}/` }]

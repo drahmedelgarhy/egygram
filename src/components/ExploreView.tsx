@@ -24,6 +24,7 @@ import {
   VerifiedBadge,
 } from './Icons';
 import { NearbyRadarView } from './NearbyRadarView';
+import { TargetedPlacementAdSlot } from './TargetedPlacementAdSlot';
 
 interface ExploreViewProps {
   query: string;
@@ -52,7 +53,7 @@ interface ExploreViewProps {
   onOpenReels: (reelIndex?: number) => void;
 }
 
-type ExploreFilter = 'الكل' | 'أشخاص' | 'صفحات' | 'مجموعات وقنوات' | 'منشورات وريلز' | 'هاشتاجات';
+type ExploreFilter = 'الكل' | 'أشخاص' | 'صفحات' | 'مجموعات وقنوات' | 'منشورات وكليبس' | 'هاشتاجات';
 
 const RECENT_SEARCHES = ['القاهرة', 'استوديو مدار', 'قهوة', 'إيجي غرام'];
 
@@ -176,7 +177,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
           <SearchIcon size={18} />
           <input
             type="text"
-            placeholder="ابحث عن أشخاص (@handle)، صفحات، قنوات ومجتمعات، ريلز، أو هاشتاج..."
+            placeholder="ابحث عن أشخاص (@handle)، صفحات، قنوات ومجتمعات، كليبس، أو هاشتاج..."
             value={query}
             onChange={(e) => onQueryChange(e.target.value)}
           />
@@ -193,7 +194,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
 
         {/* Filter Chips */}
         <div style={{ display: 'flex', gap: 8, overflowX: 'auto' }}>
-          {(['الكل', 'أشخاص', 'صفحات', 'مجموعات وقنوات', 'منشورات وريلز', 'هاشتاجات'] as ExploreFilter[]).map(
+          {(['الكل', 'أشخاص', 'صفحات', 'مجموعات وقنوات', 'منشورات وكليبس', 'هاشتاجات'] as ExploreFilter[]).map(
             (cat) => (
               <button
                 key={cat}
@@ -221,6 +222,9 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
           ))}
         </div>
       </div>
+
+      {/* Targeted Explore Placement Ad Slot */}
+      {filter === 'الكل' && <TargetedPlacementAdSlot placement="explore" compact />}
 
       {/* Weekly Community Challenges */}
       {challenges.length > 0 && filter === 'الكل' && (
@@ -281,7 +285,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
                 type="button"
                 onClick={() => {
                   onQueryChange(item.tag);
-                  setFilter('منشورات وريلز');
+                  setFilter('منشورات وكليبس');
                 }}
                 style={{
                   textAlign: 'start',
@@ -303,11 +307,11 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
         </div>
       )}
 
-      {/* Visual Media & Reels Discovery Grid */}
-      {showSection('منشورات وريلز') && (filteredReels.length > 0 || filteredPosts.length > 0) && (
+      {/* Visual Media & Clips Discovery Grid */}
+      {showSection('منشورات وكليبس') && (filteredReels.length > 0 || filteredPosts.length > 0) && (
         <div className="rail-card">
           <div className="rail-header">
-            <span className="rail-title">استكشاف الصور والريلز ({filteredReels.length + filteredPosts.filter((p) => p.image).length})</span>
+            <span className="rail-title">استكشاف الصور ومقاطع كليبس ({filteredReels.length + filteredPosts.filter((p) => p.image).length})</span>
           </div>
           <div className="ig-photo-grid" style={{ borderRadius: 10, overflow: 'hidden' }}>
             {filteredReels.map(({ reel, index }) => (

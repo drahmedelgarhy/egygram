@@ -29,7 +29,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'EditProfile'>;
 
 const CATEGORIES = [
   'صانع محتوى',
-  'مبدع ريلز',
+  'مبدع كليبس',
   'شخصية عامة',
   'رائد أعمال',
   'مدرب ومؤثر',

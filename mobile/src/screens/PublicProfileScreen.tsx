@@ -306,7 +306,7 @@ export const PublicProfileScreen: React.FC<{
         {(
           [
             { id: 'posts', label: 'المنشورات', icon: <GridIcon size={17} color={tab === 'posts' ? colors.textPrimary : colors.textMuted} /> },
-            { id: 'reels', label: 'الريلز', icon: <ReelsIcon size={17} color={tab === 'reels' ? colors.textPrimary : colors.textMuted} active={tab === 'reels'} /> },
+            { id: 'reels', label: 'كليبس', icon: <ReelsIcon size={17} color={tab === 'reels' ? colors.textPrimary : colors.textMuted} active={tab === 'reels'} /> },
             { id: 'gifts', label: `الهدايا (${profile.gifts.length})`, icon: <StarIcon size={15} color={tab === 'gifts' ? colors.accentGold : colors.textMuted} /> },
           ] as const
         ).map((t) => (
@@ -356,7 +356,7 @@ export const PublicProfileScreen: React.FC<{
       ) : tab === 'reels' ? (
         profile.reels.length === 0 ? (
           <View style={styles.emptyBox}>
-            <Text style={[styles.emptyTitle, { color: colors.textSecondary }]}>لا توجد ريلز بعد</Text>
+            <Text style={[styles.emptyTitle, { color: colors.textSecondary }]}>لا توجد مقاطع كليبس بعد</Text>
           </View>
         ) : (
           <View style={styles.grid}>

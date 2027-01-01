@@ -45,7 +45,14 @@ export async function fetchCloudFinanceData(
   const [{ data: giftRows }, { data: campRows }, ownedRes, payoutRes, orderRes] =
     await Promise.all([
       supabase.from('gift_catalog').select('*').order('stars_cost', { ascending: true }),
-      supabase.from('ad_campaigns').select('*').order('created_at', { ascending: false }).limit(25),
+      userId
+        ? supabase
+            .from('ad_campaigns')
+            .select('*')
+            .eq('advertiser_user_id', userId)
+            .order('created_at', { ascending: false })
+            .limit(25)
+        : Promise.resolve({ data: [] }),
       userId
         ? supabase
             .from('owned_gifts')
@@ -151,7 +158,7 @@ export async function fetchCloudFinanceData(
     clicksCount: c.clicks_count ?? 0,
     leadsCount: c.leads_count ?? 0,
     conversionsCount: c.conversions_count ?? 0,
-    reachCount: c.reach_count ?? Math.round((c.human_views_count || 0) * 0.78),
+    reachCount: c.reach_count ?? 0,
     budgetStrategy: (c.budget_strategy as 'cbo' | 'abo') || 'abo',
     abTestEnabled: Boolean(c.ab_test_enabled),
     attributionSetting: c.attribution_setting || 'النقر خلال 7 أيام أو العرض خلال يوم',
@@ -197,7 +204,7 @@ export async function fetchCloudFinanceData(
   return { giftCatalog, ownedGifts, campaigns, payoutRequests, paymentOrders };
 }
 
-export async function recordCloudAdView(params: {
+export async function recordCloudAdView(_params: {
   campaignId: string;
   proof: AttentionProof;
   hostCreatorId?: string;
@@ -208,50 +215,9 @@ export async function recordCloudAdView(params: {
   newViewerUsd?: number;
   error?: string;
 }> {
-  if (!supabase) return { verified: false, error: 'الربط السحابي غير مفعّل.' };
-
-  const { data, error } = await supabase.rpc('record_verified_ad_view', {
-    p_campaign_id: params.campaignId,
-    p_view_duration_ms: Math.round(params.proof.viewDurationMs),
-    p_attention_signals: {
-      viewport_visible: params.proof.viewportVisible,
-      human_interaction: params.proof.humanInteraction,
-      webdriver: params.proof.webdriver,
-    },
-    p_host_creator_id: params.hostCreatorId ?? undefined,
-  });
-
-  if (error) return { verified: false, error: error.message };
-
-  const res = data as {
-    verified?: boolean;
-    reason?: string;
-    reward_usd?: number;
-    new_viewer_usd?: number;
-    reward_cents?: number;
-    new_viewer_usd_cents?: number;
-  } | null;
-
-  const rewardUsd =
-    typeof res?.reward_usd === 'number'
-      ? res.reward_usd
-      : typeof res?.reward_cents === 'number'
-        ? res.reward_cents / 100
-        : undefined;
-
-  const newViewerUsd =
-    typeof res?.new_viewer_usd === 'number'
-      ? res.new_viewer_usd
-      : typeof res?.new_viewer_usd_cents === 'number'
-        ? res.new_viewer_usd_cents / 100
-        : undefined;
-
-  return {
-    verified: Boolean(res?.verified),
-    reason: res?.reason,
-    rewardUsd,
-    newViewerUsd,
-  };
+  // Direct client RPC record_verified_ad_view is retired for security;
+  // all billable ad events now settle via cryptographic delivery tokens in adDeliveryService.ts.
+  return { verified: false, reason: 'USE_AD_DELIVERY_TOKEN_ENGINE' };
 }
 
 export async function convertCloudViewerToStars(usdCents?: number): Promise<{
@@ -353,23 +319,26 @@ export async function createCloudCampaign(payload: {
 }): Promise<{ campaignId?: string; postId?: string; error?: string }> {
   if (!supabase) return { error: 'الربط السحابي غير مفعّل.' };
 
-  const { data, error } = await supabase.rpc('create_ad_campaign', {
-    p_advertiser_type: payload.advertiserType,
-    p_advertiser_id: payload.advertiserId,
-    p_advertiser_name: payload.advertiserName,
-    p_advertiser_handle: payload.advertiserHandle,
-    p_advertiser_avatar: payload.advertiserAvatar,
-    p_title: payload.title,
-    p_ad_text: payload.adText,
-    p_image_url: payload.imageUrl || '',
-    p_brand_domain: payload.brandDomain,
-    p_cta_label: payload.ctaLabel,
-    p_objective: payload.objective,
-    p_audience_location: payload.audienceLocation,
-    p_audience_interest: payload.audienceInterest,
-    p_placement: payload.placement,
-    p_budget_cents: Math.round(payload.budgetUsd * 100),
-    p_viewer_reward_cents: Math.round(payload.viewerRewardUsd * 100),
+  const { data, error } = await supabase.rpc('upsert_ad_campaign_hierarchy', {
+    p_payload: {
+      advertiserType: payload.advertiserType,
+      advertiserId: payload.advertiserId,
+      advertiserName: payload.advertiserName,
+      advertiserHandle: payload.advertiserHandle,
+      advertiserAvatar: payload.advertiserAvatar,
+      title: payload.title,
+      adText: payload.adText,
+      imageUrl: payload.imageUrl || '',
+      brandDomain: payload.brandDomain,
+      ctaLabel: payload.ctaLabel,
+      campaignGoal: payload.objective === 'channel' ? 'messages' : 'traffic',
+      budgetType: 'lifetime',
+      budgetCents: Math.max(1000, Math.round(payload.budgetUsd * 100)),
+      countries: ['EG'],
+      interests: payload.audienceInterest,
+      placements: [payload.placement],
+      submitForReview: true,
+    },
   });
 
   if (error) return { error: error.message };
@@ -383,10 +352,10 @@ export async function toggleCloudCampaignStatus(
   nextStatus: 'active' | 'paused'
 ): Promise<{ error?: string }> {
   if (!supabase) return {};
-  const { error } = await supabase
-    .from('ad_campaigns')
-    .update({ status: nextStatus })
-    .eq('id', campaignId);
+  const { error } = await supabase.rpc('toggle_ad_campaign_pause', {
+    p_campaign_id: campaignId,
+    p_paused: nextStatus === 'paused',
+  });
   return error ? { error: error.message } : {};
 }
 

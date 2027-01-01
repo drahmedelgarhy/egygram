@@ -123,7 +123,7 @@ const ReelItemCard: React.FC<ReelItemCardProps> = ({
 
   const onShare = async () => {
     await Share.share({
-      message: `${reel.title || reel.caption}\nشاهد الريلز على إيجي غرام: https://egygram.com/`,
+      message: `${reel.title || reel.caption}\nشاهد على كليبس إيجي غرام: https://egygram.com/clip/${reel.id}`,
     });
   };
 
@@ -365,16 +365,16 @@ export const ReelsScreen: React.FC = () => {
   const openReelSafetyMenu = (reel: MobileReel) => {
     if (!userId) return;
     if (reel.authorId === userId) {
-      Alert.alert('خيارات الريلز الخاص بك', 'إدارة المقطع', [
+      Alert.alert('خيارات مقطع كليبس الخاص بك', 'إدارة المقطع', [
         {
-          text: 'حذف الريلز نهائياً',
+          text: 'حذف المقطع نهائياً',
           style: 'destructive',
           onPress: async () => {
             const res = await deleteReelNative(reel.id);
             if (res.error) showToast(res.error);
             else {
               setReels((prev) => prev.filter((r) => r.id !== reel.id));
-              showToast('تم حذف الريلز');
+              showToast('تم حذف مقطع كليبس');
             }
           },
         },
@@ -385,7 +385,7 @@ export const ReelsScreen: React.FC = () => {
 
     Alert.alert('خيارات الأمان والمحتوى', 'أمان مجتمع إيجي غرام', [
       {
-        text: 'إبلاغ عن هذا الريلز',
+        text: 'إبلاغ عن هذا المقطع في كليبس',
         onPress: async () => {
           const res = await submitContentReportNative({
             reporterId: userId,
@@ -393,7 +393,7 @@ export const ReelsScreen: React.FC = () => {
             targetId: reel.id,
             targetLabel: reel.title || reel.authorName,
             reason: 'spam',
-            details: 'بلاغ مباشر من مشغل الريلز',
+            details: 'بلاغ مباشر من مشغل كليبس',
           });
           showToast(res.error || 'تم استلام البلاغ وسيُراجع من فريق الأمان.');
         },
@@ -513,7 +513,7 @@ export const ReelsScreen: React.FC = () => {
         <Pressable
           onPress={() => navigation.navigate('CameraStudio', { initialTarget: 'reel' })}
           style={styles.cameraGlassBtn}
-          accessibilityLabel="تصوير ريلز"
+          accessibilityLabel="تصوير كليبس"
         >
           <CameraIcon size={18} color="#FFFFFF" />
         </Pressable>
@@ -525,15 +525,15 @@ export const ReelsScreen: React.FC = () => {
         </View>
       ) : visibleReels.length === 0 ? (
         <View style={styles.centerBox}>
-          <Text style={styles.emptyTitle}>لا توجد مقاطع ريلز هنا بعد</Text>
+          <Text style={styles.emptyTitle}>لا توجد مقاطع كليبس هنا بعد</Text>
           <Text style={styles.emptySub}>
-            صوّر أول ريلز 9:16 باستخدام 112 فلتر مجاني مباشرة من استوديو كاميرا إيجي غرام.
+            صوّر أول مقطع كليبس 9:16 باستخدام 112 فلتر مجاني مباشرة من استوديو كاميرا إيجي غرام.
           </Text>
           <Pressable
             onPress={() => navigation.navigate('CameraStudio', { initialTarget: 'reel' })}
             style={styles.emptyBtn}
           >
-            <Text style={styles.emptyBtnText}>تصوير أول ريلز</Text>
+            <Text style={styles.emptyBtnText}>تصوير أول مقطع كليبس</Text>
           </Pressable>
         </View>
       ) : (

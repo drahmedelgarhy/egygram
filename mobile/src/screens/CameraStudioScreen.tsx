@@ -85,7 +85,7 @@ const CATEGORIES: { id: StudioCategory; label: string }[] = [
 const STUDIO_MODES: { id: StudioTargetMode; label: string }[] = [
   { id: 'post', label: 'منشور' },
   { id: 'story', label: 'قصة' },
-  { id: 'reel', label: 'ريلز' },
+  { id: 'reel', label: 'كليبس' },
   { id: 'onlyme', label: 'أنا فقط' },
 ];
 
@@ -512,14 +512,14 @@ export const CameraStudioScreen: React.FC<{
       if (target === 'reel') {
         const up = await uploadMediaNative('reels', userId, finalUri, mime);
         if (up.error || !up.url) {
-          showToast(up.error || 'تعذر رفع الريلز.');
+          showToast(up.error || 'تعذر رفع مقطع كليبس.');
           return;
         }
         const { error } = await supabase.from('reels').insert({
           author_type: authorType,
           author_id: activeIdentity.id,
           author_user_id: userId,
-          title: customText.trim() || `ريلز إيجي غرام (${selectedFilter.name})`,
+          title: customText.trim() || `كليبس إيجي غرام (${selectedFilter.name})`,
           caption: customText.trim(),
           poster_url: up.url,
           video_url: isVideo ? up.url : null,
@@ -531,7 +531,7 @@ export const CameraStudioScreen: React.FC<{
           return;
         }
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        showToast('تم نشر الريلز بنجاح!');
+        showToast('تم نشر مقطع كليبس بنجاح!');
         setCaptured(null);
       }
     } finally {
@@ -546,7 +546,7 @@ export const CameraStudioScreen: React.FC<{
         <CameraIcon size={44} color="#FFFFFF" />
         <Text style={styles.permTitle}>استوديو كاميرا إيجي غرام (112 فلتر مجاني)</Text>
         <Text style={styles.permSub}>
-          فلاتر تجميل وسينما حقيقية، عدسات مضحكة وأقنعة، تصوير ريلز، وحفظ مباشر في خزنة «أنا فقط».
+          فلاتر تجميل وسينما حقيقية، عدسات مضحكة وأقنعة، تصوير كليبس، وحفظ مباشر في خزنة «أنا فقط».
         </Text>
         <Pressable onPress={() => void requestCamPerm()} style={styles.permBtn}>
           <Text style={styles.permBtnText}>تفعيل الكاميرا والبدء</Text>
@@ -976,7 +976,7 @@ export const CameraStudioScreen: React.FC<{
                       : studioMode === 'post'
                         ? 'نشر بالخلاصة'
                         : studioMode === 'reel'
-                          ? 'نشر كريلز'
+                          ? 'نشر في كليبس'
                           : 'نشر كقصة 24س'}
                   </Text>
                 </Pressable>

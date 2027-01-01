@@ -1,4 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { MEDIA } from '../data/media';
+import {
+  buildAttributedDestinationUrl,
+  reportVerifiedAdEvent,
+  serveTargetedAds,
+  type ServedTargetedAd,
+} from '../services/adDeliveryService';
 import type { ReelItem } from '../types/social';
 import {
   ArrowDownIcon,
@@ -71,6 +78,48 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
   const [commentDraft, setCommentDraft] = useState('');
   const [captionExpanded, setCaptionExpanded] = useState(false);
   const [heartBurstKey, setHeartBurstKey] = useState(0);
+  const [servedReelAd, setServedReelAd] = useState<ServedTargetedAd | null>(null);
+  const trackedReelAdTokenRef = useRef<string>('');
+
+  useEffect(() => {
+    let cancelled = false;
+    void serveTargetedAds({ placement: 'reels', limit: 1 }).then((ads) => {
+      if (!cancelled) setServedReelAd(ads[0] || null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const effectiveReels = useMemo<ReelItem[]>(() => {
+    if (!servedReelAd) return reels;
+    const media = servedReelAd.mediaUrl || servedReelAd.mediaUrls[0] || MEDIA.reelCoast;
+    const isVid = servedReelAd.format === 'video' && /\.(mp4|webm|mov)(\?|$)/i.test(media);
+    const adReel: ReelItem = {
+      id: `reel-ad-${servedReelAd.deliveryTokenId}`,
+      authorName: servedReelAd.identityName,
+      authorHandle: servedReelAd.identityHandle,
+      authorAvatar: servedReelAd.identityAvatar || MEDIA.postDesk,
+      verified: true,
+      title: servedReelAd.headline || servedReelAd.identityName,
+      caption: servedReelAd.primaryText,
+      autoSubtitle: '',
+      image: media,
+      videoUrl: isVid ? media : undefined,
+      durationSec: 15,
+      likes: 0,
+      likedByMe: false,
+      commentsCount: 0,
+      sharesCount: 0,
+      viewsLabel: 'مُموّل',
+      creatorRpmPct: 0,
+      following: false,
+      starsEarned: 0,
+    };
+    if (reels.length === 0) return [adReel];
+    const insertAt = Math.min(1, reels.length);
+    return [...reels.slice(0, insertAt), adReel, ...reels.slice(insertAt)];
+  }, [reels, servedReelAd]);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -79,11 +128,35 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
   const lastTapAtRef = useRef<number>(0);
   const singleTapTimerRef = useRef<number | null>(null);
 
-  const safeIndex = Math.min(Math.max(0, activeIndex), Math.max(0, reels.length - 1));
-  const current = reels[safeIndex] || reels[0];
+  const safeIndex = Math.min(Math.max(0, activeIndex), Math.max(0, effectiveReels.length - 1));
+  const current = effectiveReels[safeIndex] || effectiveReels[0];
+  const isCurrentServedAd = Boolean(
+    servedReelAd && current?.id === `reel-ad-${servedReelAd.deliveryTokenId}`
+  );
+
+  useEffect(() => {
+    if (
+      !isCurrentServedAd ||
+      !servedReelAd ||
+      !playing ||
+      trackedReelAdTokenRef.current === servedReelAd.deliveryTokenId
+    ) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      if (trackedReelAdTokenRef.current === servedReelAd.deliveryTokenId) return;
+      trackedReelAdTokenRef.current = servedReelAd.deliveryTokenId;
+      void reportVerifiedAdEvent({
+        deliveryTokenId: servedReelAd.deliveryTokenId,
+        deliveryTokenSecret: servedReelAd.deliveryTokenSecret,
+        eventType: 'impression',
+      });
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [isCurrentServedAd, playing, servedReelAd]);
 
   const goToReel = (nextIdx: number) => {
-    const clamped = Math.min(Math.max(0, nextIdx), reels.length - 1);
+    const clamped = Math.min(Math.max(0, nextIdx), effectiveReels.length - 1);
     if (clamped === safeIndex) return;
     onChangeIndex(clamped);
     setProgress(0);
@@ -170,7 +243,7 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
-      if (e.key === 'ArrowDown' && safeIndex < reels.length - 1) {
+      if (e.key === 'ArrowDown' && safeIndex < effectiveReels.length - 1) {
         e.preventDefault();
         goToReel(safeIndex + 1);
       } else if (e.key === 'ArrowUp' && safeIndex > 0) {
@@ -204,16 +277,16 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
   if (!current) {
     return (
       <div className="metric-card eg-empty-state" style={{ maxWidth: 480, margin: '28px auto' }}>
-        <strong className="eg-empty-title">لا توجد مقاطع ريلز منشورة بعد</strong>
+        <strong className="eg-empty-title">لا توجد مقاطع كليبس منشورة بعد</strong>
         <p className="eg-empty-sub">
-          كن أول من يشارك مقطع فيديو عمودي قصير (9:16) مع مجتمع إيجي غرام.
+          كن أول من يشارك مقطع فيديو كليبس عمودي قصير (9:16) مع مجتمع إيجي غرام.
         </p>
         <span className="eg-empty-en" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-          No Reels published yet — upload the first 9:16 vertical reel.
+          No Clips published yet — upload the first 9:16 vertical clip.
         </span>
         {onOpenCreateReel && (
           <button type="button" className="btn-primary" style={{ marginTop: 8 }} onClick={onOpenCreateReel}>
-            نشر أول ريلز
+            نشر أول مقطع كليبس
           </button>
         )}
       </div>
@@ -251,7 +324,7 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
     if (commentsOpen) return;
     const now = Date.now();
     if (now - lastWheelAtRef.current < 460) return;
-    if (e.deltaY > 36 && safeIndex < reels.length - 1) {
+    if (e.deltaY > 36 && safeIndex < effectiveReels.length - 1) {
       lastWheelAtRef.current = now;
       goToReel(safeIndex + 1);
     } else if (e.deltaY < -36 && safeIndex > 0) {
@@ -270,7 +343,7 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
     const endY = e.changedTouches[0]?.clientY ?? touchStartYRef.current;
     const diff = touchStartYRef.current - endY;
     touchStartYRef.current = null;
-    if (diff > 48 && safeIndex < reels.length - 1) {
+    if (diff > 48 && safeIndex < effectiveReels.length - 1) {
       goToReel(safeIndex + 1);
     } else if (diff < -48 && safeIndex > 0) {
       goToReel(safeIndex - 1);
@@ -341,9 +414,9 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
           )}
 
           <div className="reel-scrim reel-ig-scrim">
-            {/* Minimal Instagram Top Overlay */}
+            {/* Minimal Top Overlay */}
             <div className="reel-ig-topbar" onClick={(e) => e.stopPropagation()}>
-              <div className="reel-ig-title">ريلز</div>
+              <div className="reel-ig-title">كليبس · Clips</div>
               <div className="reel-ig-top-actions">
                 <button
                   type="button"
@@ -385,7 +458,7 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
                   <div className="reel-ig-author-name-wrap">
                     <span className="reel-ig-author-name">{current.authorName}</span>
                     {current.verified && <VerifiedBadge size={14} />}
-                    {current.adRewardUsd && (
+                    {isCurrentServedAd && (
                       <span className="reel-ig-sponsored-tag">مُموّل</span>
                     )}
                   </div>
@@ -411,9 +484,33 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
                 <div className="reel-ig-audio-line">
                   <MusicNoteIcon size={13} />
                   <span className="reel-ig-audio-text">
-                    الصوت الأصلي · {current.authorName}
+                    {isCurrentServedAd && servedReelAd
+                      ? `إعلان موثق · ${servedReelAd.brandDomain}`
+                      : `الصوت الأصلي · ${current.authorName}`}
                   </span>
                 </div>
+
+                {isCurrentServedAd && servedReelAd && (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    style={{ marginTop: 8, width: '100%', justifyContent: 'center', borderRadius: 10, padding: '8px 14px' }}
+                    onClick={() => {
+                      void reportVerifiedAdEvent({
+                        deliveryTokenId: servedReelAd.deliveryTokenId,
+                        deliveryTokenSecret: servedReelAd.deliveryTokenSecret,
+                        eventType: 'click',
+                      });
+                      const dest = buildAttributedDestinationUrl(
+                        servedReelAd.destinationUrl,
+                        servedReelAd.deliveryTokenId
+                      );
+                      if (dest) window.open(dest, '_blank', 'noopener,noreferrer');
+                    }}
+                  >
+                    {servedReelAd.ctaLabel}
+                  </button>
+                )}
               </div>
 
               {/* Instagram Vertical Action Rail */}
@@ -546,7 +643,7 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
               <div className="reel-drawer-list">
                 {reelComments.length === 0 ? (
                   <div style={{ fontSize: 12, color: 'var(--text-secondary)', textAlign: 'center', padding: 16 }}>
-                    كن أول من يعلّق على هذا الريلز.
+                    كن أول من يعلّق على هذا المقطع في كليبس.
                   </div>
                 ) : (
                   reelComments.map((c) => (
@@ -584,7 +681,7 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
             style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-hairline)' }}
             disabled={safeIndex === 0}
             onClick={() => goToReel(safeIndex - 1)}
-            aria-label="الريلز السابق"
+            aria-label="المقطع السابق في كليبس"
           >
             <ArrowUpIcon size={18} />
           </button>
@@ -597,7 +694,7 @@ export const ReelsView: React.FC<ReelsViewProps> = ({
             style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-hairline)' }}
             disabled={safeIndex >= reels.length - 1}
             onClick={() => goToReel(safeIndex + 1)}
-            aria-label="الريلز التالي"
+            aria-label="المقطع التالي في كليبس"
           >
             <ArrowDownIcon size={18} />
           </button>

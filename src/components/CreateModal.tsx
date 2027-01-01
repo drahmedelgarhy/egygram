@@ -206,7 +206,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
     e.preventDefault();
     if (!reelTitle.trim() && !reelVideoUrl && !reelImage) return;
     onPublishReel({
-      title: reelTitle.trim() || 'ريلز جديد',
+      title: reelTitle.trim() || 'مقطع كليبس جديد',
       caption: reelCaption.trim(),
       image: reelImage || activeIdentity.avatar || MEDIA.reelCoast,
       videoUrl: reelVideoUrl,
@@ -295,7 +295,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
         ? 'إنشاء قناة بث جديدة'
         : 'إنشاء مجموعة جديدة'
       : contentMode === 'reel'
-        ? 'إنشاء ريلز جديد'
+        ? 'إنشاء مقطع كليبس جديد (Clips)'
         : contentMode === 'story'
           ? 'إضافة قصة (24 ساعة)'
           : 'إنشاء منشور جديد';
@@ -328,7 +328,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
                 {(
                   [
                     { id: 'post', label: 'منشور' },
-                    { id: 'reel', label: 'ريلز' },
+                    { id: 'reel', label: 'كليبس' },
                     { id: 'story', label: 'قصة (24 ساعة)' },
                   ] as const
                 ).map((t) => (
@@ -545,7 +545,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
                           ? 'جاري رفع الفيديو...'
                           : reelVideoUrl
                             ? 'تم إرفاق الفيديو بنجاح — اضغط للاستبدال'
-                            : 'اختر فيديو ريلز عمودي 9:16 من جهازك'}
+                            : 'اختر فيديو كليبس عمودي 9:16 من جهازك'}
                       </span>
                       <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
                         يدعم MP4 · WebM · MOV
@@ -560,13 +560,13 @@ export const CreateModal: React.FC<CreateModalProps> = ({
                     </label>
                     {reelVideoUrl && (
                       <div style={{ fontSize: 12, color: 'var(--accent-green)', fontWeight: 600, marginTop: 6 }}>
-                        ملف الفيديو جاهز للنشر في الريلز ✓
+                        ملف الفيديو جاهز للنشر في كليبس ✓
                       </div>
                     )}
                   </div>
 
                   <div className="form-field">
-                    <label>عنوان الريلز</label>
+                    <label>عنوان مقطع كليبس</label>
                     <input
                       type="text"
                       className="form-input"
@@ -594,7 +594,7 @@ export const CreateModal: React.FC<CreateModalProps> = ({
                     style={{ width: '100%' }}
                     disabled={isUploading || (!reelVideoUrl && !reelImage)}
                   >
-                    نشر الريلز
+                    نشر في كليبس
                   </button>
                 </form>
               )}

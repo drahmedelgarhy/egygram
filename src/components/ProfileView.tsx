@@ -385,7 +385,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           onClick={() => setTab('reels')}
         >
           <ReelsIcon size={16} />
-          <span>الريلز</span>
+          <span>كليبس</span>
         </button>
         <button
           type="button"
@@ -449,15 +449,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           ) : (
             <>
               <div className="ig-grid-tile">
-                <img src={MEDIA.reelCoast} alt="ريلز الساحل" />
+                <img src={MEDIA.reelCoast} alt="كليبس الساحل" />
                 <div className="ig-grid-overlay tabular-nums">412 ألف مشاهدة</div>
               </div>
               <div className="ig-grid-tile">
-                <img src={MEDIA.reelBarista} alt="ريلز القهوة" />
+                <img src={MEDIA.reelBarista} alt="كليبس القهوة" />
                 <div className="ig-grid-overlay tabular-nums">268 ألف مشاهدة</div>
               </div>
               <div className="ig-grid-tile">
-                <img src={MEDIA.postNile} alt="ريلز النيل" />
+                <img src={MEDIA.postNile} alt="كليبس النيل" />
                 <div className="ig-grid-overlay tabular-nums">95 ألف مشاهدة</div>
               </div>
             </>

@@ -82,6 +82,9 @@ export async function fetchCloudWorkspace(userId: string): Promise<CloudWorkspac
     adRewardsEnabled: profile.ad_rewards_enabled,
     onlineStatusVisible: profile.online_status_visible,
     autoSubtitles: profile.auto_subtitles,
+    personalizedAdsConsent: Boolean(profile.personalized_ads_consent),
+    adCountryCode: profile.country_code || 'EG',
+    adCity: profile.city || '',
   };
 
   const { data: myMemberships } = await supabase
@@ -364,11 +367,31 @@ export async function updateCloudSettings(
     ad_rewards_enabled?: boolean;
     online_status_visible?: boolean;
     auto_subtitles?: boolean;
+    personalized_ads_consent?: boolean;
+    personalized_ads_consented_at?: string | null;
+    country_code?: string;
+    city?: string;
   } = {};
 
   if (patch.privateAccount !== undefined) updateData.private_account = patch.privateAccount;
   if (patch.twoFactorAuth !== undefined) updateData.two_factor_enabled = patch.twoFactorAuth;
-  if (patch.adRewardsEnabled !== undefined) updateData.ad_rewards_enabled = patch.adRewardsEnabled;
+  if (patch.adRewardsEnabled !== undefined) {
+    updateData.ad_rewards_enabled = patch.adRewardsEnabled;
+    if (patch.personalizedAdsConsent === undefined) {
+      updateData.personalized_ads_consent = patch.adRewardsEnabled;
+      updateData.personalized_ads_consented_at = patch.adRewardsEnabled
+        ? new Date().toISOString()
+        : null;
+    }
+  }
+  if (patch.personalizedAdsConsent !== undefined) {
+    updateData.personalized_ads_consent = patch.personalizedAdsConsent;
+    updateData.personalized_ads_consented_at = patch.personalizedAdsConsent
+      ? new Date().toISOString()
+      : null;
+  }
+  if (patch.adCountryCode !== undefined) updateData.country_code = patch.adCountryCode;
+  if (patch.adCity !== undefined) updateData.city = patch.adCity;
   if (patch.onlineStatusVisible !== undefined) updateData.online_status_visible = patch.onlineStatusVisible;
   if (patch.autoSubtitles !== undefined) updateData.auto_subtitles = patch.autoSubtitles;
 
