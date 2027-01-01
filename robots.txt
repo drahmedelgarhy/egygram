@@ -1,42 +1,67 @@
-# Egygram (إيجي غرام) — Robots & AI Search Crawler Policy
-# Welcomes Googlebot, Bingbot, Applebot & Generative AI Search Engines (GEO/AEO)
+# Egygram (إيجي غرام) — Robots, Video & AI Search Crawler Policy
+# Welcomes Googlebot, Googlebot-Video, Bingbot, Applebot & Generative AI Search Engines (SEO / GEO / AEO / LLMO)
 
 User-agent: *
 Allow: /
 Allow: /explore
 Allow: /nearby
-Allow: /reels
+Allow: /clips
+Allow: /clip/
+Allow: /p/
+Allow: /@
+Allow: /page/
+Allow: /c/
+Allow: /tag/
 Allow: /live
 Allow: /gifts
-Allow: /ads
+Allow: /ads$
+Allow: /about
+Allow: /creators
 Allow: /privacy
 Allow: /terms
 Allow: /refund-policy
 Allow: /contact
 Allow: /llms.txt
+Allow: /llms-full.txt
 Disallow: /admin
+Disallow: /ads/manager
 Disallow: /settings
 Disallow: /messages
 Disallow: /notifications
+Disallow: /wallet
 
 User-agent: Googlebot
 Allow: /
 Disallow: /admin
+Disallow: /ads/manager
+Disallow: /settings
+Disallow: /messages
+Disallow: /notifications
 
 User-agent: OAI-SearchBot
 Allow: /
 Disallow: /admin
+Disallow: /ads/manager
 
 User-agent: GPTBot
 Allow: /
 Disallow: /admin
+Disallow: /ads/manager
 
 User-agent: PerplexityBot
 Allow: /
 Disallow: /admin
+Disallow: /ads/manager
 
 User-agent: ClaudeBot
 Allow: /
 Disallow: /admin
+Disallow: /ads/manager
 
+User-agent: Applebot
+Allow: /
+Disallow: /admin
+Disallow: /ads/manager
+
+Sitemap: https://egygram.com/sitemap-index.xml
 Sitemap: https://egygram.com/sitemap.xml

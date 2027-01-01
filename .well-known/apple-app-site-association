@@ -1,0 +1,71 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": [
+          "TEAM_ID_PLACEHOLDER.com.egygram.app"
+        ],
+        "components": [
+          {
+            "/": "/@*",
+            "comment": "Open Creator Profiles directly in Egygram iOS"
+          },
+          {
+            "/": "/page/*",
+            "comment": "Open Verified Business Pages directly in Egygram iOS"
+          },
+          {
+            "/": "/c/*",
+            "comment": "Open Public Broadcast Channels directly in Egygram iOS"
+          },
+          {
+            "/": "/p/*",
+            "comment": "Open Public Posts directly in Egygram iOS"
+          },
+          {
+            "/": "/clip/*",
+            "comment": "Open 9:16 Clips directly in Egygram iOS"
+          },
+          {
+            "/": "/clips",
+            "comment": "Open Clips stream in Egygram iOS"
+          },
+          {
+            "/": "/live",
+            "comment": "Open Egygram LIVE in Egygram iOS"
+          },
+          {
+            "/": "/explore",
+            "comment": "Open Explore in Egygram iOS"
+          },
+          {
+            "/": "/gifts",
+            "comment": "Open 3D Gifts Vault in Egygram iOS"
+          },
+          {
+            "/": "/ads*",
+            "exclude": true,
+            "comment": "Keep Ads Manager strictly on Web per Apple App Store compliance"
+          },
+          {
+            "/": "/admin*",
+            "exclude": true,
+            "comment": "Keep Admin Dashboard on Web"
+          },
+          {
+            "/": "/privacy",
+            "exclude": true
+          },
+          {
+            "/": "/terms",
+            "exclude": true
+          },
+          {
+            "/": "/refund-policy",
+            "exclude": true
+          }
+        ]
+      }
+    ]
+  }
+}
