@@ -1,3 +1,4 @@
+import { sanitizeTextInput } from '../lib/security';
 import { supabase } from '../lib/supabase';
 import type { AdObjective } from '../types/social';
 import type { CarouselCardItem } from './adDeliveryService';
@@ -1926,4 +1927,238 @@ export async function fetchAdsAnalyticsReportCloud(params: {
     opportunityScore: Number(raw.opportunity_score || 20),
     periodDays: Number(raw.period_days || 30),
   };
+}
+
+// ============================================================================
+// Enterprise Advertiser & Platform Support Tickets Service
+// ============================================================================
+
+export type SupportTicketCategory =
+  | 'ad_campaign'
+  | 'billing_payment'
+  | 'policy_account'
+  | 'pixel_technical'
+  | 'general';
+
+export type SupportTicketPriority = 'normal' | 'high' | 'urgent';
+
+export type SupportTicketStatus =
+  | 'open'
+  | 'in_progress'
+  | 'answered'
+  | 'resolved'
+  | 'closed';
+
+export interface SupportTicketMessageItem {
+  id: string;
+  senderUserId: string;
+  senderRole: 'user' | 'admin';
+  senderName: string;
+  senderHandle: string;
+  body: string;
+  attachmentUrl: string;
+  createdAt: string;
+}
+
+export interface SupportTicketRecord {
+  id: string;
+  ticketCode: string;
+  createdBy: string;
+  adAccountId: string | null;
+  adAccountCode: string;
+  adBusinessName: string;
+  relatedCampaignId: string | null;
+  relatedCampaignTitle: string;
+  relatedCampaignStatus: string;
+  relatedPaymentIntentId: string | null;
+  relatedPaymentAmountCents: number;
+  relatedPaymentCurrency: AdCurrency;
+  relatedPaymentProvider: string;
+  relatedPaymentStatus: string;
+  source: 'ads_manager' | 'social_app';
+  category: SupportTicketCategory;
+  priority: SupportTicketPriority;
+  status: SupportTicketStatus;
+  subject: string;
+  messagesCount: number;
+  unreadByUser: boolean;
+  lastReplyByRole: 'user' | 'admin';
+  lastMessagePreview: string;
+  lastMessageAt: string;
+  createdAt: string;
+  messages: SupportTicketMessageItem[];
+}
+
+function formatTimeAgo(isoDate: string): string {
+  const diffMs = Date.now() - new Date(isoDate).getTime();
+  const diffMin = Math.max(0, Math.floor(diffMs / 60_000));
+  if (diffMin < 1) return 'الآن';
+  if (diffMin < 60) return `منذ ${diffMin} دقيقة`;
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) return `منذ ${diffHours} ساعة`;
+  return `منذ ${Math.floor(diffHours / 24)} يوم`;
+}
+
+export async function fetchUserSupportTicketsCloud(
+  adAccountId?: string | null
+): Promise<SupportTicketRecord[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase.rpc('get_user_support_tickets_v1', {
+    p_ad_account_id: adAccountId || null,
+  });
+  if (error || !data) return [];
+
+  const raw = data as { tickets?: Record<string, unknown>[] };
+  const list = Array.isArray(raw.tickets) ? raw.tickets : [];
+
+  return list.map((t) => {
+    const msgsRaw = Array.isArray(t.messages)
+      ? (t.messages as Record<string, unknown>[])
+      : [];
+    const payCurr: AdCurrency =
+      String(t.related_payment_currency || 'EGP').toUpperCase() === 'USD'
+        ? 'USD'
+        : 'EGP';
+    return {
+      id: String(t.id || ''),
+      ticketCode: String(t.ticket_code || ''),
+      createdBy: String(t.created_by || ''),
+      adAccountId: t.ad_account_id ? String(t.ad_account_id) : null,
+      adAccountCode: String(t.ad_account_code || ''),
+      adBusinessName: String(t.ad_business_name || ''),
+      relatedCampaignId: t.related_campaign_id ? String(t.related_campaign_id) : null,
+      relatedCampaignTitle: String(t.related_campaign_title || ''),
+      relatedCampaignStatus: String(t.related_campaign_status || ''),
+      relatedPaymentIntentId: t.related_payment_intent_id
+        ? String(t.related_payment_intent_id)
+        : null,
+      relatedPaymentAmountCents: Number(t.related_payment_amount_cents || 0),
+      relatedPaymentCurrency: payCurr,
+      relatedPaymentProvider: String(t.related_payment_provider || ''),
+      relatedPaymentStatus: String(t.related_payment_status || ''),
+      source: t.source === 'social_app' ? 'social_app' : 'ads_manager',
+      category: (
+        [
+          'ad_campaign',
+          'billing_payment',
+          'policy_account',
+          'pixel_technical',
+          'general',
+        ].includes(String(t.category || ''))
+          ? String(t.category)
+          : 'general'
+      ) as SupportTicketCategory,
+      priority: (
+        ['normal', 'high', 'urgent'].includes(String(t.priority || ''))
+          ? String(t.priority)
+          : 'normal'
+      ) as SupportTicketPriority,
+      status: (
+        ['open', 'in_progress', 'answered', 'resolved', 'closed'].includes(
+          String(t.status || '')
+        )
+          ? String(t.status)
+          : 'open'
+      ) as SupportTicketStatus,
+      subject: String(t.subject || ''),
+      messagesCount: Number(t.messages_count || 1),
+      unreadByUser: Boolean(t.unread_by_user),
+      lastReplyByRole: t.last_reply_by_role === 'admin' ? 'admin' : 'user',
+      lastMessagePreview: String(t.last_message_preview || ''),
+      lastMessageAt: formatTimeAgo(String(t.last_message_at || t.created_at || new Date().toISOString())),
+      createdAt: formatTimeAgo(String(t.created_at || new Date().toISOString())),
+      messages: msgsRaw.map((m) => ({
+        id: String(m.id || ''),
+        senderUserId: String(m.sender_user_id || ''),
+        senderRole: m.sender_role === 'admin' ? 'admin' : 'user',
+        senderName: String(m.sender_name || ''),
+        senderHandle: String(m.sender_handle || ''),
+        body: String(m.body || ''),
+        attachmentUrl: String(m.attachment_url || ''),
+        createdAt: formatTimeAgo(String(m.created_at || new Date().toISOString())),
+      })),
+    };
+  });
+}
+
+export async function createSupportTicketCloud(params: {
+  subject: string;
+  body: string;
+  category: SupportTicketCategory;
+  priority: SupportTicketPriority;
+  source?: 'ads_manager' | 'social_app';
+  adAccountId?: string | null;
+  relatedCampaignId?: string | null;
+  relatedPaymentIntentId?: string | null;
+  attachmentUrl?: string;
+}): Promise<{ ok: boolean; ticketId?: string; ticketCode?: string; error?: string }> {
+  if (!supabase) return { ok: false, error: 'الاتصال السحابي غير مفعّل.' };
+  const cleanSubject = sanitizeTextInput(params.subject, 180);
+  const cleanBody = sanitizeTextInput(params.body, 3800);
+  if (cleanSubject.length < 4) {
+    return { ok: false, error: 'يرجى كتابة عنوان واضح للتذكرة (4 أحرف على الأقل).' };
+  }
+  if (cleanBody.length < 6) {
+    return { ok: false, error: 'يرجى كتابة تفاصيل الاستفسار بوضوح (6 أحرف على الأقل).' };
+  }
+
+  const { data, error } = await supabase.rpc('create_support_ticket_v1', {
+    p_subject: cleanSubject,
+    p_body: cleanBody,
+    p_category: params.category,
+    p_priority: params.priority,
+    p_source: params.source || 'ads_manager',
+    p_ad_account_id: params.adAccountId || null,
+    p_related_campaign_id: params.relatedCampaignId || null,
+    p_related_payment_intent_id: params.relatedPaymentIntentId || null,
+    p_attachment_url: (params.attachmentUrl || '').trim(),
+  });
+  if (error) return { ok: false, error: error.message };
+
+  const res = (data && typeof data === 'object' ? data : {}) as {
+    ticket_id?: string;
+    ticket_code?: string;
+  };
+  return {
+    ok: true,
+    ticketId: res.ticket_id ? String(res.ticket_id) : undefined,
+    ticketCode: res.ticket_code ? String(res.ticket_code) : undefined,
+  };
+}
+
+export async function markSupportTicketReadCloud(ticketId: string): Promise<void> {
+  if (!supabase || !ticketId) return;
+  await supabase.rpc('mark_support_ticket_read_v1', { p_ticket_id: ticketId });
+}
+
+export async function replySupportTicketUserCloud(params: {
+  ticketId: string;
+  body: string;
+  attachmentUrl?: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: false, error: 'الاتصال السحابي غير مفعّل.' };
+  const cleanBody = sanitizeTextInput(params.body, 3800);
+  if (cleanBody.length < 2) {
+    return { ok: false, error: 'يرجى كتابة نص الرد أولاً.' };
+  }
+  const { error } = await supabase.rpc('reply_support_ticket_user_v1', {
+    p_ticket_id: params.ticketId,
+    p_body: cleanBody,
+    p_attachment_url: (params.attachmentUrl || '').trim(),
+  });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
+export async function updateSupportTicketStatusUserCloud(params: {
+  ticketId: string;
+  action: 'resolve' | 'reopen';
+}): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: false, error: 'الاتصال السحابي غير مفعّل.' };
+  const { error } = await supabase.rpc('update_support_ticket_status_user_v1', {
+    p_ticket_id: params.ticketId,
+    p_action: params.action,
+  });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
 }

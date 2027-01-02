@@ -4933,6 +4933,62 @@ export type Database = {
         Args: { p_limit?: number; p_section?: string }
         Returns: Json
       }
+      create_support_ticket_v1: {
+        Args: {
+          p_subject: string
+          p_body: string
+          p_category?: string
+          p_priority?: string
+          p_source?: string
+          p_ad_account_id?: string | null
+          p_related_campaign_id?: string | null
+          p_related_payment_intent_id?: string | null
+          p_attachment_url?: string
+        }
+        Returns: Json
+      }
+      get_user_support_tickets_v1: {
+        Args: { p_ad_account_id?: string | null }
+        Returns: Json
+      }
+      mark_support_ticket_read_v1: {
+        Args: { p_ticket_id: string }
+        Returns: Json
+      }
+      reply_support_ticket_user_v1: {
+        Args: {
+          p_ticket_id: string
+          p_body: string
+          p_attachment_url?: string
+        }
+        Returns: Json
+      }
+      update_support_ticket_status_user_v1: {
+        Args: {
+          p_ticket_id: string
+          p_action: string
+        }
+        Returns: Json
+      }
+      admin_get_support_tickets_v1: {
+        Args: {
+          p_status?: string
+          p_category?: string
+          p_source?: string
+        }
+        Returns: Json
+      }
+      admin_reply_and_manage_support_ticket_v1: {
+        Args: {
+          p_ticket_id: string
+          p_body?: string
+          p_new_status?: string | null
+          p_new_priority?: string | null
+          p_is_internal_note?: boolean
+          p_attachment_url?: string
+        }
+        Returns: Json
+      }
       get_ranked_feed: {
         Args: {
           p_cursor_id?: string

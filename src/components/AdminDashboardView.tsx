@@ -5,9 +5,11 @@ import {
   bootstrapSuperAdmin,
   fetchAdminAdsModerationQueue,
   fetchAdminSnapshot,
+  fetchAdminSupportTicketsCloud,
   manageUserAdmin,
   moderateAdCampaignAdmin,
   moderatePostAdmin,
+  replyAndManageSupportTicketAdmin,
   resolveAdAppealAdmin,
   reviewCampaignAdmin,
   reviewPayoutAdmin,
@@ -19,7 +21,11 @@ import {
   updatePricingAndFlagsAdmin,
   upsertGiftAdmin,
 } from '../services/adminService';
-import type { AdminAdsModerationQueueBundle } from '../services/adminService';
+import type {
+  AdminAdsModerationQueueBundle,
+  AdminSupportInboxBundle,
+  AdminSupportTicketRow,
+} from '../services/adminService';
 import type {
   AdCampaign,
   AdminPricingConfig,
@@ -45,6 +51,7 @@ import {
   HomeIcon,
   LockIcon,
   MegaphoneIcon,
+  MessagesIcon,
   PageFlagIcon,
   SearchIcon,
   SettingsIcon,
@@ -83,6 +90,7 @@ type AdminSectionTab =
   | 'pricing'
   | 'users'
   | 'campaigns'
+  | 'support'
   | 'pages'
   | 'moderation'
   | 'finance'
@@ -243,19 +251,49 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [appealNoteById, setAppealNoteById] = useState<Record<string, string>>({});
   const [restrictReasonByAcc, setRestrictReasonByAcc] = useState<Record<string, string>>({});
 
+  // Enterprise Helpdesk & Advertiser Support Tickets Inbox
+  const [supportInbox, setSupportInbox] = useState<AdminSupportInboxBundle | null>(null);
+  const [supStatusFilter, setSupStatusFilter] = useState<string>('all');
+  const [supCategoryFilter, setSupCategoryFilter] = useState<string>('all');
+  const [supSearchQuery, setSupSearchQuery] = useState<string>('');
+  const [selectedSupportId, setSelectedSupportId] = useState<string>('');
+  const [adminReplyBody, setAdminReplyBody] = useState<string>('');
+  const [adminReplyInternal, setAdminReplyInternal] = useState<boolean>(false);
+
   const isAdmin = personalRole === 'super_admin' || personalRole === 'moderator';
+
+  const reloadSupportInbox = useCallback(
+    async (nextStatus?: string, nextCategory?: string) => {
+      if (!isCloudSession || !isAdmin) return;
+      const sRes = await fetchAdminSupportTicketsCloud({
+        status: nextStatus ?? supStatusFilter,
+        category: nextCategory ?? supCategoryFilter,
+      });
+      if (sRes.inbox) {
+        setSupportInbox(sRes.inbox);
+      }
+    },
+    [isAdmin, isCloudSession, supCategoryFilter, supStatusFilter]
+  );
 
   const loadSnapshot = useCallback(async () => {
     if (!isCloudSession || !isAdmin) return;
     setLoadingCloud(true);
     setCloudError('');
-    const [res, qRes] = await Promise.all([
+    const [res, qRes, sRes] = await Promise.all([
       fetchAdminSnapshot(),
       fetchAdminAdsModerationQueue(),
+      fetchAdminSupportTicketsCloud({
+        status: supStatusFilter,
+        category: supCategoryFilter,
+      }),
     ]);
     setLoadingCloud(false);
     if (qRes.queue) {
       setAdsQueue(qRes.queue);
+    }
+    if (sRes.inbox) {
+      setSupportInbox(sRes.inbox);
     }
     if (res.error) {
       setCloudError(res.error);
@@ -269,15 +307,22 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       }
       onUpdatePlatformSettingsLocal(res.snapshot.platformSettings);
     }
-  }, [isCloudSession, isAdmin, onUpdatePlatformSettingsLocal]);
+  }, [isCloudSession, isAdmin, onUpdatePlatformSettingsLocal, supCategoryFilter, supStatusFilter]);
 
   useEffect(() => {
     if (!isCloudSession || !isAdmin) return;
     let active = true;
-    void Promise.all([fetchAdminSnapshot(), fetchAdminAdsModerationQueue()]).then(([res, qRes]) => {
+    void Promise.all([
+      fetchAdminSnapshot(),
+      fetchAdminAdsModerationQueue(),
+      fetchAdminSupportTicketsCloud(),
+    ]).then(([res, qRes, sRes]) => {
       if (!active) return;
       if (qRes.queue) {
         setAdsQueue(qRes.queue);
+      }
+      if (sRes.inbox) {
+        setSupportInbox(sRes.inbox);
       }
       if (res.snapshot) {
         setCloudSnapshot(res.snapshot);
@@ -766,6 +811,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       label: 'مراجعة الإعلانات والعملاء',
       badge: snapshot.campaigns.length,
       icon: <MegaphoneIcon size={18} />,
+    },
+    {
+      id: 'support',
+      label: 'تذاكر الدعم الفني والإعلانات',
+      badge: supportInbox
+        ? supportInbox.counts.open + supportInbox.counts.inProgress
+        : undefined,
+      icon: <MessagesIcon size={18} active={section === 'support'} />,
     },
     {
       id: 'pages',
@@ -2337,6 +2390,622 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 </table>
               </div>
             )}
+          </div>
+        )}
+
+        {/* 11. ENTERPRISE SUPPORT TICKETS & ADVERTISER HELPDESK */}
+        {section === 'support' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {/* Helpdesk KPI Summary Cards */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+                gap: 10,
+              }}
+            >
+              {[
+                {
+                  label: 'بانتظار رد الإدارة (Open)',
+                  val: supportInbox?.counts.open ?? 0,
+                  accent: 'var(--accent-blue)',
+                },
+                {
+                  label: 'تذاكر عاجلة (Urgent)',
+                  val: supportInbox?.counts.urgentOpen ?? 0,
+                  accent: 'var(--accent-red)',
+                },
+                {
+                  label: 'قيد المعالجة',
+                  val: supportInbox?.counts.inProgress ?? 0,
+                  accent: 'var(--text-primary)',
+                },
+                {
+                  label: 'تم الرد عليها',
+                  val: supportInbox?.counts.answered ?? 0,
+                  accent: 'var(--accent-green)',
+                },
+                {
+                  label: 'محلولة ومغلقة',
+                  val: supportInbox?.counts.resolved ?? 0,
+                  accent: 'var(--text-secondary)',
+                },
+              ].map((k) => (
+                <div key={k.label} className="admin-panel" style={{ padding: '12px 14px' }}>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>{k.label}</div>
+                  <strong
+                    className="tabular-nums"
+                    style={{ fontSize: 22, color: k.accent, display: 'block', marginTop: 4 }}
+                  >
+                    {k.val}
+                  </strong>
+                </div>
+              ))}
+            </div>
+
+            {/* Helpdesk Filters & Search Bar */}
+            <div
+              className="admin-panel"
+              style={{
+                display: 'flex',
+                gap: 10,
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', flex: 1 }}>
+                <div style={{ position: 'relative', flex: '1 1 220px' }}>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="ابحث برقم التذكرة EGY-SUP، أو @handle، أو كود الحساب EGY-AD، أو العنوان..."
+                    value={supSearchQuery}
+                    onChange={(e) => setSupSearchQuery(e.target.value)}
+                  />
+                </div>
+                <select
+                  className="form-input"
+                  style={{ width: 'auto' }}
+                  value={supStatusFilter}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setSupStatusFilter(next);
+                    void reloadSupportInbox(next, supCategoryFilter);
+                  }}
+                >
+                  <option value="all">كل الحالات ({supportInbox?.counts.total ?? 0})</option>
+                  <option value="awaiting">بانتظار رد الإدارة</option>
+                  <option value="open">مفتوحة جديدة</option>
+                  <option value="in_progress">قيد المعالجة</option>
+                  <option value="answered">تم الرد من الإدارة</option>
+                  <option value="resolved">محلولة ومغلقة</option>
+                </select>
+                <select
+                  className="form-input"
+                  style={{ width: 'auto' }}
+                  value={supCategoryFilter}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setSupCategoryFilter(next);
+                    void reloadSupportInbox(supStatusFilter, next);
+                  }}
+                >
+                  <option value="all">كل التصنيفات</option>
+                  <option value="billing_payment">دفع وشحن رصيد وفواتير</option>
+                  <option value="ad_campaign">حملات وإعلانات ممولة</option>
+                  <option value="policy_account">سياسات وحسابات إعلانية</option>
+                  <option value="pixel_technical">Pixel ومشاكل تقنية</option>
+                  <option value="general">استفسارات عامة وشراكات</option>
+                </select>
+              </div>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => void reloadSupportInbox()}
+              >
+                تحديث التذاكر
+              </button>
+            </div>
+
+            {/* Split Master-Detail Helpdesk Workspace */}
+            {(() => {
+              const allTickets = supportInbox?.tickets || [];
+              const q = supSearchQuery.trim().toLowerCase();
+              const filteredTickets = allTickets.filter((t) => {
+                if (!q) return true;
+                return `${t.ticketCode} ${t.subject} ${t.userName} ${t.userHandle} ${t.adAccountCode} ${t.adBusinessName}`
+                  .toLowerCase()
+                  .includes(q);
+              });
+              const activeTicket: AdminSupportTicketRow | undefined =
+                filteredTickets.find((t) => t.id === selectedSupportId) ||
+                filteredTickets[0];
+
+              const categoryArMap: Record<AdminSupportTicketRow['category'], string> = {
+                ad_campaign: 'حملات وإعلانات',
+                billing_payment: 'دفع وشحن رصيد',
+                policy_account: 'سياسات وحسابات',
+                pixel_technical: 'Pixel وتقني',
+                general: 'استفسار عام',
+              };
+
+              const statusArMap: Record<AdminSupportTicketRow['status'], string> = {
+                open: 'مفتوحة — بانتظار الرد',
+                in_progress: 'قيد المعالجة',
+                answered: 'تم الرد على المعلن',
+                resolved: 'تم الحل',
+                closed: 'مغلقة',
+              };
+
+              const quickMacros = [
+                {
+                  label: 'استلام وجارٍ الفحص',
+                  text: 'مرحباً بك في دعم إعلانات إيجي غرام. تم استلام استفسارك وجارٍ فحص تفاصيل الحساب من الفريق المختص وسنوافيك بالنتيجة فوراً.',
+                },
+                {
+                  label: 'توضيح دفعة Kashier / البنك',
+                  text: 'قمنا بمراجعة سجل المدفوعات لحسابك الإعلاني؛ العمليات التي تظهر بحالة (pending) تعني أن خطوة رمز التحقق البنكي (3D Secure / المحفظة) لم تكتمل من جهة البنك ولم يتم خصمها، وبمجرد إتمام عملية معتمدة يُشحن الرصيد وتصدر الفاتورة تلقائياً.',
+                },
+                {
+                  label: 'تمت مراجعة وتفعيل الحملة',
+                  text: 'تمت مراجعة حملتك الإعلانية والتأكد من مطابقتها لسياسات النشر على إيجي غرام، وهي الآن نشطة في نظام التوزيع.',
+                },
+                {
+                  label: 'طلب إيصال أو رقم مرجع',
+                  text: 'لمساعدتك بشكل أسرع، يرجى إرفاق صورة إيصال العملية أو رقم المرجع البنكي هنا داخل التذكرة لنقوم بالمطابقة الفورية.',
+                },
+              ];
+
+              if (filteredTickets.length === 0) {
+                return (
+                  <div
+                    className="admin-panel"
+                    style={{ textAlign: 'center', padding: 36, color: 'var(--text-secondary)' }}
+                  >
+                    لا توجد تذاكر دعم فني مطابقة للفلتر الحالي. أي تذكرة يرسلها معلن من Ads Manager تظهر هنا فوراً.
+                  </div>
+                );
+              }
+
+              return (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'minmax(280px, 360px) minmax(0, 1fr)',
+                    gap: 14,
+                    alignItems: 'start',
+                  }}
+                >
+                  {/* Left Inbox List */}
+                  <div
+                    className="admin-panel"
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8,
+                      maxHeight: 680,
+                      overflowY: 'auto',
+                    }}
+                  >
+                    <strong style={{ fontSize: 14 }}>
+                      صندوق التذاكر ({filteredTickets.length})
+                    </strong>
+                    {filteredTickets.map((t) => {
+                      const isSel = activeTicket?.id === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => setSelectedSupportId(t.id)}
+                          style={{
+                            textAlign: 'start',
+                            padding: '10px 12px',
+                            borderRadius: 12,
+                            cursor: 'pointer',
+                            border: isSel
+                              ? '1.5px solid var(--accent-blue)'
+                              : '1px solid var(--border-hairline)',
+                            background: isSel ? 'var(--bg-elevated)' : 'var(--bg-surface)',
+                            color: 'var(--text-primary)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 4,
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                            <strong dir="ltr" style={{ fontSize: 11.5, color: 'var(--accent-blue)' }}>
+                              {t.ticketCode}
+                            </strong>
+                            <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                              {t.lastMessageAt}
+                            </span>
+                          </div>
+                          <div style={{ fontWeight: 700, fontSize: 13 }}>{t.subject}</div>
+                          <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                            {t.userName}{' '}
+                            {t.userHandle && (
+                              <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                                (@{t.userHandle})
+                              </span>
+                            )}
+                          </div>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
+                            <span className="pill-badge" style={{ fontSize: 10.5 }}>
+                              {categoryArMap[t.category]}
+                            </span>
+                            <span
+                              className="pill-badge"
+                              style={{
+                                fontSize: 10.5,
+                                color:
+                                  t.priority === 'urgent'
+                                    ? 'var(--accent-red)'
+                                    : t.status === 'answered'
+                                      ? 'var(--accent-green)'
+                                      : undefined,
+                              }}
+                            >
+                              {t.priority === 'urgent' ? 'عاجلة ● ' : ''}
+                              {statusArMap[t.status]}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Right Active Ticket Conversation & Smart Context Panel */}
+                  {activeTicket && (
+                    <div
+                      className="admin-panel"
+                      style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'flex-start',
+                          gap: 10,
+                          flexWrap: 'wrap',
+                          borderBottom: '1px solid var(--border-hairline)',
+                          paddingBottom: 12,
+                        }}
+                      >
+                        <div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            <strong dir="ltr" style={{ color: 'var(--accent-blue)', fontSize: 13 }}>
+                              {activeTicket.ticketCode}
+                            </strong>
+                            <span className="pill-badge">{categoryArMap[activeTicket.category]}</span>
+                            <span className="pill-badge">{statusArMap[activeTicket.status]}</span>
+                          </div>
+                          <h3 style={{ fontSize: 16, fontWeight: 800, margin: '6px 0 4px' }}>
+                            {activeTicket.subject}
+                          </h3>
+                          <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                            المُرسِل: <strong>{activeTicket.userName}</strong>{' '}
+                            {activeTicket.userHandle && (
+                              <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                                @{activeTicket.userHandle}
+                              </span>
+                            )}{' '}
+                            · أُنشئت {activeTicket.createdAt}
+                          </div>
+                        </div>
+
+                        {/* Quick Status & Priority Controls */}
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          <select
+                            className="form-input"
+                            style={{ width: 'auto', fontSize: 12 }}
+                            value={activeTicket.priority}
+                            onChange={async (e) => {
+                              const nextPrio = e.target.value as 'normal' | 'high' | 'urgent';
+                              const r = await replyAndManageSupportTicketAdmin({
+                                ticketId: activeTicket.id,
+                                newPriority: nextPrio,
+                              });
+                              if (r.error) onNotify(r.error);
+                              else {
+                                onNotify('تم تحديث أولوية التذكرة.');
+                                await reloadSupportInbox();
+                              }
+                            }}
+                          >
+                            <option value="normal">أولوية عادية</option>
+                            <option value="high">أولوية مرتفعة</option>
+                            <option value="urgent">أولوية عاجلة</option>
+                          </select>
+
+                          <select
+                            className="form-input"
+                            style={{ width: 'auto', fontSize: 12 }}
+                            value={activeTicket.status}
+                            onChange={async (e) => {
+                              const nextSt = e.target.value as AdminSupportTicketRow['status'];
+                              const r = await replyAndManageSupportTicketAdmin({
+                                ticketId: activeTicket.id,
+                                newStatus: nextSt,
+                              });
+                              if (r.error) onNotify(r.error);
+                              else {
+                                onNotify('تم تحديث حالة التذكرة.');
+                                await reloadSupportInbox();
+                              }
+                            }}
+                          >
+                            <option value="open">مفتوحة</option>
+                            <option value="in_progress">قيد المعالجة</option>
+                            <option value="answered">تم الرد</option>
+                            <option value="resolved">تم الحل</option>
+                            <option value="closed">مغلقة</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      {/* Smart Advertiser, Campaign & Billing Context Strip */}
+                      {(activeTicket.adAccountCode ||
+                        activeTicket.relatedCampaignTitle ||
+                        activeTicket.relatedPaymentAmountCents > 0) && (
+                        <div
+                          style={{
+                            padding: '10px 12px',
+                            borderRadius: 10,
+                            background: 'var(--bg-elevated)',
+                            border: '1px solid var(--border-hairline)',
+                            fontSize: 12,
+                            display: 'flex',
+                            flexWrap: 'wrap',
+                            gap: 14,
+                          }}
+                        >
+                          {activeTicket.adAccountCode && (
+                            <div>
+                              <span style={{ color: 'var(--text-secondary)' }}>الحساب الإعلاني: </span>
+                              <strong>{activeTicket.adBusinessName}</strong>{' '}
+                              <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                                ({activeTicket.adAccountCode} · الرصيد:{' '}
+                                {(activeTicket.adBalanceCents / 100).toFixed(2)}{' '}
+                                {activeTicket.adCurrency})
+                              </span>
+                            </div>
+                          )}
+                          {activeTicket.relatedCampaignTitle && (
+                            <div>
+                              <span style={{ color: 'var(--text-secondary)' }}>الحملة المرتبطة: </span>
+                              <strong>{activeTicket.relatedCampaignTitle}</strong>{' '}
+                              <span>({activeTicket.relatedCampaignStatus})</span>
+                            </div>
+                          )}
+                          {activeTicket.relatedPaymentAmountCents > 0 && (
+                            <div>
+                              <span style={{ color: 'var(--text-secondary)' }}>عملية الدفع المرتبطة: </span>
+                              <strong dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                                {(activeTicket.relatedPaymentAmountCents / 100).toFixed(2)}{' '}
+                                {activeTicket.relatedPaymentCurrency} ({activeTicket.relatedPaymentProvider} ·{' '}
+                                {activeTicket.relatedPaymentStatus})
+                              </strong>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Messages & Internal Notes Thread */}
+                      <div
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 10,
+                          maxHeight: 360,
+                          overflowY: 'auto',
+                          padding: 12,
+                          borderRadius: 12,
+                          background: 'var(--bg-page)',
+                          border: '1px solid var(--border-hairline)',
+                        }}
+                      >
+                        {activeTicket.messages.map((m) => {
+                          const isAdminMsg = m.senderRole === 'admin';
+                          return (
+                            <div
+                              key={m.id}
+                              style={{
+                                padding: '10px 12px',
+                                borderRadius: 10,
+                                background: m.isInternalNote
+                                  ? 'rgba(245, 158, 11, 0.12)'
+                                  : isAdminMsg
+                                    ? 'rgba(37, 99, 235, 0.1)'
+                                    : 'var(--bg-surface)',
+                                border: m.isInternalNote
+                                  ? '1px dashed #F59E0B'
+                                  : isAdminMsg
+                                    ? '1px solid rgba(37, 99, 235, 0.35)'
+                                    : '1px solid var(--border-hairline)',
+                              }}
+                            >
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  alignItems: 'center',
+                                  gap: 8,
+                                  marginBottom: 4,
+                                }}
+                              >
+                                <div style={{ fontSize: 12.5, fontWeight: 700 }}>
+                                  {m.isInternalNote
+                                    ? `🔒 ملاحظة داخلية للإدارة (${m.senderName})`
+                                    : isAdminMsg
+                                      ? `دعم إيجي غرام (${m.senderName})`
+                                      : m.senderName}{' '}
+                                  {m.senderHandle && (
+                                    <span
+                                      dir="ltr"
+                                      style={{
+                                        unicodeBidi: 'isolate',
+                                        fontWeight: 500,
+                                        color: 'var(--text-secondary)',
+                                      }}
+                                    >
+                                      @{m.senderHandle}
+                                    </span>
+                                  )}
+                                </div>
+                                <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                                  {m.createdAt}
+                                </span>
+                              </div>
+                              <div
+                                style={{
+                                  fontSize: 13.5,
+                                  lineHeight: 1.6,
+                                  whiteSpace: 'pre-wrap',
+                                }}
+                              >
+                                {m.body}
+                              </div>
+                              {m.attachmentUrl && (
+                                <a
+                                  href={m.attachmentUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  style={{
+                                    display: 'inline-block',
+                                    marginTop: 6,
+                                    fontSize: 12,
+                                    color: 'var(--accent-blue)',
+                                  }}
+                                >
+                                  فتح الصورة / الإيصال المرفق ↗
+                                </a>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Quick Canned Macros */}
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {quickMacros.map((mc) => (
+                          <button
+                            key={mc.label}
+                            type="button"
+                            className="btn-secondary"
+                            style={{ fontSize: 11.5, padding: '4px 10px' }}
+                            onClick={() => setAdminReplyBody(mc.text)}
+                          >
+                            + {mc.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* Admin Official Reply / Private Note Composer */}
+                      <form
+                        style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          if (!adminReplyBody.trim()) return;
+                          setBusyActionId(activeTicket.id);
+                          const res = await replyAndManageSupportTicketAdmin({
+                            ticketId: activeTicket.id,
+                            body: adminReplyBody,
+                            isInternalNote: adminReplyInternal,
+                            newStatus: adminReplyInternal ? undefined : 'answered',
+                          });
+                          setBusyActionId('');
+                          if (res.error) {
+                            onNotify(res.error);
+                            return;
+                          }
+                          setAdminReplyBody('');
+                          onNotify(
+                            adminReplyInternal
+                              ? 'تم حفظ الملاحظة الإدارية الداخلية (مخفية عن المعلن).'
+                              : 'تم إرسال الرد الرسمي وإشعار المعلن فوراً.'
+                          );
+                          await reloadSupportInbox();
+                        }}
+                      >
+                        <textarea
+                          className="form-input"
+                          rows={3}
+                          value={adminReplyBody}
+                          onChange={(e) => setAdminReplyBody(e.target.value)}
+                          placeholder={
+                            adminReplyInternal
+                              ? 'اكتب ملاحظة داخلية لفريق الإدارة فقط (لن يراها المعلن ولن يُرسل له إشعار)...'
+                              : 'اكتب رد الإدارة الرسمي على استفسار المعلن (سيصله الرد داخل التذكرة مع إشعار فوري)...'
+                          }
+                        />
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 10,
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
+                            <input
+                              type="checkbox"
+                              checked={adminReplyInternal}
+                              onChange={(e) => setAdminReplyInternal(e.target.checked)}
+                            />
+                            <span>حفظ كملاحظة داخلية للإدارة فقط (لا تظهر للمعلن)</span>
+                          </label>
+
+                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                            {!adminReplyInternal && (
+                              <button
+                                type="button"
+                                className="btn-secondary"
+                                disabled={
+                                  busyActionId === activeTicket.id || !adminReplyBody.trim()
+                                }
+                                onClick={async () => {
+                                  if (!adminReplyBody.trim()) return;
+                                  setBusyActionId(activeTicket.id);
+                                  const res = await replyAndManageSupportTicketAdmin({
+                                    ticketId: activeTicket.id,
+                                    body: adminReplyBody,
+                                    isInternalNote: false,
+                                    newStatus: 'resolved',
+                                  });
+                                  setBusyActionId('');
+                                  if (res.error) {
+                                    onNotify(res.error);
+                                    return;
+                                  }
+                                  setAdminReplyBody('');
+                                  onNotify('تم إرسال الرد وإغلاق التذكرة كمحلولة.');
+                                  await reloadSupportInbox();
+                                }}
+                              >
+                                إرسال الرد وإغلاقها كمحلولة
+                              </button>
+                            )}
+                            <button
+                              type="submit"
+                              className="btn-primary"
+                              disabled={
+                                busyActionId === activeTicket.id || !adminReplyBody.trim()
+                              }
+                            >
+                              {adminReplyInternal
+                                ? 'حفظ الملاحظة الداخلية'
+                                : 'إرسال الرد الرسمي للمعلن'}
+                            </button>
+                          </div>
+                        </div>
+                      </form>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         )}
       </section>

@@ -972,3 +972,234 @@ export async function setAdAccountRestrictionAdmin(params: {
   if (error) return { error: error.message };
   return { ok: true };
 }
+
+// ============================================================================
+// Enterprise Admin Helpdesk & Support Tickets Management
+// ============================================================================
+
+export interface AdminSupportTicketCounts {
+  total: number;
+  open: number;
+  inProgress: number;
+  answered: number;
+  resolved: number;
+  unreadAdmin: number;
+  urgentOpen: number;
+}
+
+export interface AdminSupportTicketMessage {
+  id: string;
+  senderUserId: string;
+  senderRole: 'user' | 'admin';
+  isInternalNote: boolean;
+  senderName: string;
+  senderHandle: string;
+  body: string;
+  attachmentUrl: string;
+  createdAt: string;
+}
+
+export interface AdminSupportTicketRow {
+  id: string;
+  ticketCode: string;
+  createdBy: string;
+  userName: string;
+  userHandle: string;
+  userAvatar: string;
+  userVerified: boolean;
+  adAccountId: string | null;
+  adAccountCode: string;
+  adBusinessName: string;
+  adBalanceCents: number;
+  adEscrowCents: number;
+  adCurrency: 'EGP' | 'USD';
+  adAccountStatus: string;
+  relatedCampaignId: string | null;
+  relatedCampaignTitle: string;
+  relatedCampaignStatus: string;
+  relatedCampaignBudgetCents: number;
+  relatedCampaignSpentCents: number;
+  relatedPaymentIntentId: string | null;
+  relatedPaymentAmountCents: number;
+  relatedPaymentCurrency: 'EGP' | 'USD';
+  relatedPaymentProvider: string;
+  relatedPaymentStatus: string;
+  source: 'ads_manager' | 'social_app';
+  category:
+    | 'ad_campaign'
+    | 'billing_payment'
+    | 'policy_account'
+    | 'pixel_technical'
+    | 'general';
+  priority: 'normal' | 'high' | 'urgent';
+  status: 'open' | 'in_progress' | 'answered' | 'resolved' | 'closed';
+  subject: string;
+  messagesCount: number;
+  unreadByUser: boolean;
+  unreadByAdmin: boolean;
+  assignedAdminName: string;
+  lastReplyByRole: 'user' | 'admin';
+  lastMessagePreview: string;
+  lastMessageAt: string;
+  createdAt: string;
+  messages: AdminSupportTicketMessage[];
+}
+
+export interface AdminSupportInboxBundle {
+  counts: AdminSupportTicketCounts;
+  tickets: AdminSupportTicketRow[];
+}
+
+export async function fetchAdminSupportTicketsCloud(params?: {
+  status?: string;
+  category?: string;
+  source?: string;
+}): Promise<{ inbox?: AdminSupportInboxBundle; error?: string }> {
+  if (!supabase) return { error: 'الاتصال السحابي غير مفعّل.' };
+  const { data, error } = await supabase.rpc('admin_get_support_tickets_v1', {
+    p_status: params?.status || 'all',
+    p_category: params?.category || 'all',
+    p_source: params?.source || 'all',
+  });
+  if (error || !data) {
+    return { error: error?.message || 'تعذر تحميل تذاكر الدعم الفني.' };
+  }
+
+  const raw = data as {
+    counts?: Record<string, unknown>;
+    tickets?: Record<string, unknown>[];
+  };
+  const c = raw.counts || {};
+  const list = Array.isArray(raw.tickets) ? raw.tickets : [];
+
+  return {
+    inbox: {
+      counts: {
+        total: Number(c.total || 0),
+        open: Number(c.open || 0),
+        inProgress: Number(c.in_progress || 0),
+        answered: Number(c.answered || 0),
+        resolved: Number(c.resolved || 0),
+        unreadAdmin: Number(c.unread_admin || 0),
+        urgentOpen: Number(c.urgent_open || 0),
+      },
+      tickets: list.map((t) => {
+        const msgsRaw = Array.isArray(t.messages)
+          ? (t.messages as Record<string, unknown>[])
+          : [];
+        return {
+          id: String(t.id || ''),
+          ticketCode: String(t.ticket_code || ''),
+          createdBy: String(t.created_by || ''),
+          userName: String(t.user_name || 'عضو إيجي غرام'),
+          userHandle: String(t.user_handle || ''),
+          userAvatar: String(t.user_avatar || ''),
+          userVerified: Boolean(t.user_verified),
+          adAccountId: t.ad_account_id ? String(t.ad_account_id) : null,
+          adAccountCode: String(t.ad_account_code || ''),
+          adBusinessName: String(t.ad_business_name || ''),
+          adBalanceCents: Number(t.ad_balance_cents || 0),
+          adEscrowCents: Number(t.ad_escrow_cents || 0),
+          adCurrency:
+            String(t.ad_currency || 'EGP').toUpperCase() === 'USD' ? 'USD' : 'EGP',
+          adAccountStatus: String(t.ad_account_status || ''),
+          relatedCampaignId: t.related_campaign_id
+            ? String(t.related_campaign_id)
+            : null,
+          relatedCampaignTitle: String(t.related_campaign_title || ''),
+          relatedCampaignStatus: String(t.related_campaign_status || ''),
+          relatedCampaignBudgetCents: Number(t.related_campaign_budget_cents || 0),
+          relatedCampaignSpentCents: Number(t.related_campaign_spent_cents || 0),
+          relatedPaymentIntentId: t.related_payment_intent_id
+            ? String(t.related_payment_intent_id)
+            : null,
+          relatedPaymentAmountCents: Number(t.related_payment_amount_cents || 0),
+          relatedPaymentCurrency:
+            String(t.related_payment_currency || 'EGP').toUpperCase() === 'USD'
+              ? 'USD'
+              : 'EGP',
+          relatedPaymentProvider: String(t.related_payment_provider || ''),
+          relatedPaymentStatus: String(t.related_payment_status || ''),
+          source: t.source === 'social_app' ? 'social_app' : 'ads_manager',
+          category: (
+            [
+              'ad_campaign',
+              'billing_payment',
+              'policy_account',
+              'pixel_technical',
+              'general',
+            ].includes(String(t.category || ''))
+              ? String(t.category)
+              : 'general'
+          ) as AdminSupportTicketRow['category'],
+          priority: (
+            ['normal', 'high', 'urgent'].includes(String(t.priority || ''))
+              ? String(t.priority)
+              : 'normal'
+          ) as AdminSupportTicketRow['priority'],
+          status: (
+            ['open', 'in_progress', 'answered', 'resolved', 'closed'].includes(
+              String(t.status || '')
+            )
+              ? String(t.status)
+              : 'open'
+          ) as AdminSupportTicketRow['status'],
+          subject: String(t.subject || ''),
+          messagesCount: Number(t.messages_count || 1),
+          unreadByUser: Boolean(t.unread_by_user),
+          unreadByAdmin: Boolean(t.unread_by_admin),
+          assignedAdminName: String(t.assigned_admin_name || ''),
+          lastReplyByRole: t.last_reply_by_role === 'admin' ? 'admin' : 'user',
+          lastMessagePreview: String(t.last_message_preview || ''),
+          lastMessageAt: formatTimeAgo(
+            String(t.last_message_at || t.created_at || new Date().toISOString())
+          ),
+          createdAt: formatTimeAgo(
+            String(t.created_at || new Date().toISOString())
+          ),
+          messages: msgsRaw.map((m) => ({
+            id: String(m.id || ''),
+            senderUserId: String(m.sender_user_id || ''),
+            senderRole: m.sender_role === 'admin' ? 'admin' : 'user',
+            isInternalNote: Boolean(m.is_internal_note),
+            senderName: String(m.sender_name || ''),
+            senderHandle: String(m.sender_handle || ''),
+            body: String(m.body || ''),
+            attachmentUrl: String(m.attachment_url || ''),
+            createdAt: formatTimeAgo(
+              String(m.created_at || new Date().toISOString())
+            ),
+          })),
+        };
+      }),
+    },
+  };
+}
+
+export async function replyAndManageSupportTicketAdmin(params: {
+  ticketId: string;
+  body?: string;
+  newStatus?: 'open' | 'in_progress' | 'answered' | 'resolved' | 'closed' | null;
+  newPriority?: 'normal' | 'high' | 'urgent' | null;
+  isInternalNote?: boolean;
+  attachmentUrl?: string;
+}): Promise<{ ok?: boolean; status?: string; error?: string }> {
+  if (!supabase) return { error: 'الاتصال السحابي غير مفعّل.' };
+  const cleanBody = params.body ? sanitizeTextInput(params.body, 3800) : '';
+  const { data, error } = await supabase.rpc(
+    'admin_reply_and_manage_support_ticket_v1',
+    {
+      p_ticket_id: params.ticketId,
+      p_body: cleanBody,
+      p_new_status: params.newStatus || null,
+      p_new_priority: params.newPriority || null,
+      p_is_internal_note: Boolean(params.isInternalNote),
+      p_attachment_url: (params.attachmentUrl || '').trim(),
+    }
+  );
+  if (error) return { error: error.message };
+  const res = (data && typeof data === 'object' ? data : {}) as {
+    status?: string;
+  };
+  return { ok: true, status: res.status };
+}

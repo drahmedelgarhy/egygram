@@ -15,15 +15,19 @@ import {
   createAudienceCloud,
   createNewAdAccountCloud,
   createPixelCloud,
+  createSupportTicketCloud,
   deleteAudienceCloud,
   estimateTargetAudienceCloud,
   fetchAdsAnalyticsReportCloud,
   fetchAdsManagerBundle,
   fetchBillingGatewayConfigCloud,
+  fetchUserSupportTicketsCloud,
   inviteAdAccountMemberCloud,
+  markSupportTicketReadCloud,
   publishCampaignDraftsCloud,
   removeAdAccountMemberCloud,
   removeAdPaymentMethodCloud,
+  replySupportTicketUserCloud,
   sendLivePixelDiagnosticEvent,
   settleSandboxPaymentIntentCloud,
   stopAndRefundCampaignCloud,
@@ -33,6 +37,7 @@ import {
   toggleCampaignPauseCloud,
   updateAdAccountBusinessProfileCloud,
   updatePixelConsentModeCloud,
+  updateSupportTicketStatusUserCloud,
   upsertCampaignHierarchyCloud,
   verifyKashierAdIntentCloud,
 } from '../services/adsManagerService';
@@ -47,6 +52,9 @@ import type {
   AdsManagerBundle,
   AdSetRecord,
   AudienceEstimateResult,
+  SupportTicketCategory,
+  SupportTicketPriority,
+  SupportTicketRecord,
 } from '../services/adsManagerService';
 import type { AdCampaign, AdLeadItem, AdObjective, Identity, PostItem } from '../types/social';
 import { EgygramLockup } from './BrandLogo';
@@ -61,6 +69,7 @@ import {
   GlobeIcon,
   LockIcon,
   MegaphoneIcon,
+  MessagesIcon,
   MoonIcon,
   PlusSquareIcon,
   RefreshIcon,
@@ -126,7 +135,8 @@ type BusinessSection =
   | 'audiences'
   | 'events'
   | 'billing'
-  | 'settings';
+  | 'settings'
+  | 'support';
 
 type HierarchyTab = 'campaigns' | 'adsets' | 'ads';
 type ColumnsPreset = 'performance' | 'engagement' | 'conversions';
@@ -400,6 +410,19 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
   const [inviteRole, setInviteRole] = useState<'admin' | 'advertiser' | 'analyst'>('advertiser');
   const [acceptTokenDraft, setAcceptTokenDraft] = useState<string>('');
 
+  // Enterprise Advertiser Support Tickets State
+  const [supportTickets, setSupportTickets] = useState<SupportTicketRecord[]>([]);
+  const [selectedTicketId, setSelectedTicketId] = useState<string>('');
+  const [supCategory, setSupCategory] = useState<SupportTicketCategory>('ad_campaign');
+  const [supPriority, setSupPriority] = useState<SupportTicketPriority>('normal');
+  const [supCampaignId, setSupCampaignId] = useState<string>('');
+  const [supPaymentIntentId, setSupPaymentIntentId] = useState<string>('');
+  const [supSubject, setSupSubject] = useState<string>('');
+  const [supBody, setSupBody] = useState<string>('');
+  const [supAttachmentUrl, setSupAttachmentUrl] = useState<string>('');
+  const [supReplyBody, setSupReplyBody] = useState<string>('');
+  const [supReplyAttachmentUrl, setSupReplyAttachmentUrl] = useState<string>('');
+
   const notify = useCallback(
     (msg: string) => {
       onNotify?.(msg);
@@ -455,13 +478,17 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
           bRes.account.spendCapCents > 0 ? String(bRes.account.spendCapMajor) : '0'
         );
 
-        const rep = await fetchAdsAnalyticsReportCloud({
-          adAccountId: bRes.account.id,
-          startDate: dateRangeStrings.startDate,
-          endDate: dateRangeStrings.endDate,
-          breakdown: breakdownDim,
-        });
+        const [rep, tcks] = await Promise.all([
+          fetchAdsAnalyticsReportCloud({
+            adAccountId: bRes.account.id,
+            startDate: dateRangeStrings.startDate,
+            endDate: dateRangeStrings.endDate,
+            breakdown: breakdownDim,
+          }),
+          fetchUserSupportTicketsCloud(bRes.account.id),
+        ]);
         setAnalytics(rep);
+        setSupportTickets(tcks);
       }
       setLoadingBundle(false);
     },
@@ -488,7 +515,7 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
         if (!cancelled) setLoadingBundle(false);
         return;
       }
-      const [gwRes, rep] = await Promise.all([
+      const [gwRes, rep, tcks] = await Promise.all([
         fetchBillingGatewayConfigCloud(),
         fetchAdsAnalyticsReportCloud({
           adAccountId: bRes.account.id,
@@ -496,6 +523,7 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
           endDate: dateRangeStrings.endDate,
           breakdown: breakdownDim,
         }),
+        fetchUserSupportTicketsCloud(bRes.account.id),
       ]);
       if (cancelled) return;
       setKashierConfigured(gwRes.kashierConfigured);
@@ -515,6 +543,7 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
         bRes.account.spendCapCents > 0 ? String(bRes.account.spendCapMajor) : '0'
       );
       setAnalytics(rep);
+      setSupportTickets(tcks);
       setLoadingBundle(false);
     });
     return () => {
@@ -1244,6 +1273,12 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
                 ['events', isAr ? 'مدير الأحداث (Pixel)' : 'Events & Pixel', <TargetIcon key="ev" size={16} />, pixels.length],
                 ['billing', isAr ? 'المحفظة والفوترة' : 'Wallet & Billing', <WalletIcon key="bl" size={16} />, invoices.length],
                 ['settings', isAr ? 'إعدادات الحساب والفريق' : 'Account & Team RBAC', <SettingsIcon key="st" size={16} />, members.length],
+                [
+                  'support',
+                  isAr ? 'دعم الإعلانات والتذاكر' : 'Ads Support & Tickets',
+                  <MessagesIcon key="sp" size={16} />,
+                  supportTickets.filter((t) => t.unreadByUser || (t.status !== 'resolved' && t.status !== 'closed')).length || undefined,
+                ],
               ] as const
             ).map(([id, label, icon, badge]) => (
               <button
@@ -3654,7 +3689,7 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
                           {pi.createdAt} {pi.failureReason ? `· ${pi.failureReason}` : ''}
                         </div>
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                         <span
                           className={`eg-ads-status-pill ${
                             pi.status === 'succeeded'
@@ -3666,6 +3701,57 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
                         >
                           {pi.status}
                         </span>
+                        {pi.provider.startsWith('kashier') &&
+                          pi.status.startsWith('pending') &&
+                          canManageBillingAndTeam && (
+                            <button
+                              type="button"
+                              className="eg-ads-btn"
+                              style={{ padding: '3px 8px', fontSize: 11 }}
+                              disabled={busyKey === `ver-${pi.id}`}
+                              onClick={async () => {
+                                setBusyKey(`ver-${pi.id}`);
+                                const ver = await verifyKashierAdIntentCloud({ intentId: pi.id });
+                                setBusyKey('');
+                                if (ver.ok && ver.paid) {
+                                  notify(
+                                    isAr
+                                      ? `تم تأكيد عملية الدفع وشحن الرصيد (${ver.invoiceNumber || ''})!`
+                                      : `Payment verified and credited (${ver.invoiceNumber || ''})!`
+                                  );
+                                } else {
+                                  notify(
+                                    ver.error ||
+                                      (isAr
+                                        ? 'العملية لم تكتمل بعد لدى البنك/كاشير.'
+                                        : 'Payment is still pending upstream.')
+                                  );
+                                }
+                                await reloadPlatformData(account.id);
+                              }}
+                            >
+                              {isAr ? 'تحقق' : 'Verify'}
+                            </button>
+                          )}
+                        <button
+                          type="button"
+                          className="eg-ads-btn"
+                          style={{ padding: '3px 8px', fontSize: 11 }}
+                          onClick={() => {
+                            setSupCategory('billing_payment');
+                            setSupPriority('high');
+                            setSupPaymentIntentId(pi.id);
+                            setSupCampaignId('');
+                            setSupSubject(
+                              isAr
+                                ? `استفسار عن عملية شحن ${formatMoneyMinor(pi.amountCents, pi.currency)} (${pi.provider})`
+                                : `Billing inquiry: ${formatMoneyMinor(pi.amountCents, pi.currency)} (${pi.provider})`
+                            );
+                            setSection('support');
+                          }}
+                        >
+                          {isAr ? 'تذكرة دعم' : 'Support'}
+                        </button>
                         {pi.provider === 'sandbox' &&
                           pi.status === 'succeeded' &&
                           canManageBillingAndTeam && (
@@ -4146,6 +4232,717 @@ export const AdsManagerView: React.FC<AdsManagerViewProps> = ({
                       ))}
                     </tbody>
                   </table>
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* ================================================================
+              8. ENTERPRISE ADS SUPPORT & TICKETS HELPDESK
+             ================================================================ */}
+          {section === 'support' && account && (
+            <>
+              <div className="eg-ads-kpi-grid">
+                <div className="eg-ads-kpi-card">
+                  <span className="eg-ads-kpi-label">
+                    {isAr ? 'إجمالي تذاكر الحساب الإعلاني' : 'Total Support Tickets'}
+                  </span>
+                  <strong className="eg-ads-kpi-value tabular-nums">
+                    {supportTickets.length}
+                  </strong>
+                </div>
+                <div className="eg-ads-kpi-card">
+                  <span className="eg-ads-kpi-label">
+                    {isAr ? 'تذاكر مفتوحة / قيد المعالجة' : 'Open / In Progress'}
+                  </span>
+                  <strong className="eg-ads-kpi-value tabular-nums">
+                    {supportTickets.filter((t) => t.status === 'open' || t.status === 'in_progress').length}
+                  </strong>
+                </div>
+                <div className="eg-ads-kpi-card">
+                  <span className="eg-ads-kpi-label">
+                    {isAr ? 'ردود فريق دعم إيجي غرام' : 'Replies from Support'}
+                  </span>
+                  <strong
+                    className="eg-ads-kpi-value tabular-nums"
+                    style={{
+                      color: supportTickets.some((t) => t.unreadByUser)
+                        ? '#22C55E'
+                        : undefined,
+                    }}
+                  >
+                    {supportTickets.filter((t) => t.status === 'answered' || t.unreadByUser).length}
+                  </strong>
+                </div>
+                <div className="eg-ads-kpi-card">
+                  <span className="eg-ads-kpi-label">
+                    {isAr ? 'تذاكر محلولة ومكتملة' : 'Resolved Tickets'}
+                  </span>
+                  <strong className="eg-ads-kpi-value tabular-nums">
+                    {supportTickets.filter((t) => t.status === 'resolved' || t.status === 'closed').length}
+                  </strong>
+                </div>
+              </div>
+
+              <div className="eg-ads-two-col">
+                {/* Create New Advertiser Support Ticket */}
+                <form
+                  className="eg-ads-panel"
+                  style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!supSubject.trim() || !supBody.trim()) return;
+                    setBusyKey('create-ticket');
+                    const res = await createSupportTicketCloud({
+                      subject: supSubject,
+                      body: supBody,
+                      category: supCategory,
+                      priority: supPriority,
+                      source: 'ads_manager',
+                      adAccountId: account.id,
+                      relatedCampaignId: supCampaignId || null,
+                      relatedPaymentIntentId: supPaymentIntentId || null,
+                      attachmentUrl: supAttachmentUrl,
+                    });
+                    setBusyKey('');
+                    if (!res.ok) {
+                      notify(res.error || 'تعذر إرسال تذكرة الدعم');
+                      return;
+                    }
+                    setSupSubject('');
+                    setSupBody('');
+                    setSupAttachmentUrl('');
+                    setSupCampaignId('');
+                    setSupPaymentIntentId('');
+                    notify(
+                      isAr
+                        ? `تم فتح تذكرة الدعم (${res.ticketCode || ''}) وإرسالها لفريق الإدارة بنجاح.`
+                        : `Support ticket (${res.ticketCode || ''}) submitted to Admin Support.`
+                    );
+                    const refreshed = await fetchUserSupportTicketsCloud(account.id);
+                    setSupportTickets(refreshed);
+                    if (res.ticketId) setSelectedTicketId(res.ticketId);
+                  }}
+                >
+                  <div>
+                    <strong style={{ fontSize: 16, display: 'block' }}>
+                      {isAr ? 'فتح تذكرة دعم إعلاني جديدة' : 'Submit New Ads Support Ticket'}
+                    </strong>
+                    <span style={{ fontSize: 12, color: 'var(--ads-text-sub)' }}>
+                      {isAr
+                        ? 'أرسل استفسارك بخصوص حملة إعلانية، عملية دفع أو شحن رصيد، مراجعة سياسات، أو Pixel ليصلك الرد الرسمي هنا مباشرة مع إشعار فوري.'
+                        : 'Get direct help on ad campaigns, payments/top-ups, policy reviews, or Pixel tracking directly from Egygram Support.'}
+                    </span>
+                  </div>
+
+                  <div className="form-grid-2">
+                    <div className="form-field">
+                      <label>{isAr ? 'تصنيف الاستفسار' : 'Inquiry Category'}</label>
+                      <select
+                        className="form-input"
+                        value={supCategory}
+                        onChange={(e) => setSupCategory(e.target.value as SupportTicketCategory)}
+                      >
+                        <option value="ad_campaign">
+                          {isAr ? 'استفسار بخصوص حملة أو إعلان' : 'Campaign or Ad Delivery'}
+                        </option>
+                        <option value="billing_payment">
+                          {isAr ? 'استفسار دفع أو شحن رصيد أو فاتورة' : 'Billing, Payment & Invoices'}
+                        </option>
+                        <option value="policy_account">
+                          {isAr ? 'مراجعة سياسات أو حالة الحساب الإعلاني' : 'Ad Policy Review & Account Status'}
+                        </option>
+                        <option value="pixel_technical">
+                          {isAr ? 'بكسل التتبع (Pixel) أو مشكلة تقنية' : 'Egygram Pixel & Technical Issue'}
+                        </option>
+                        <option value="general">
+                          {isAr ? 'استفسار عام أو طلب شراكة / وكالة' : 'General Inquiry / Agency Partnership'}
+                        </option>
+                      </select>
+                    </div>
+
+                    <div className="form-field">
+                      <label>{isAr ? 'مستوى الأولوية' : 'Priority Level'}</label>
+                      <select
+                        className="form-input"
+                        value={supPriority}
+                        onChange={(e) => setSupPriority(e.target.value as SupportTicketPriority)}
+                      >
+                        <option value="normal">{isAr ? 'عادية — استفسار عام' : 'Normal'}</option>
+                        <option value="high">{isAr ? 'مرتفعة — تؤثر على حملة' : 'High'}</option>
+                        <option value="urgent">
+                          {isAr ? 'عاجلة — مشكلة دفع أو توقف حساب' : 'Urgent — Billing / Account Blocker'}
+                        </option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="form-grid-2">
+                    <div className="form-field">
+                      <label>{isAr ? 'ربط بحملة إعلانية (اختياري)' : 'Related Campaign (Optional)'}</label>
+                      <select
+                        className="form-input"
+                        value={supCampaignId}
+                        onChange={(e) => setSupCampaignId(e.target.value)}
+                      >
+                        <option value="">{isAr ? '— بدون تحديد حملة —' : '— None —'}</option>
+                        {campaigns.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.title} ({statusLabel(c.status, isAr)})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="form-field">
+                      <label>{isAr ? 'ربط بعملية دفع / شحن (اختياري)' : 'Related Payment (Optional)'}</label>
+                      <select
+                        className="form-input"
+                        value={supPaymentIntentId}
+                        onChange={(e) => setSupPaymentIntentId(e.target.value)}
+                      >
+                        <option value="">{isAr ? '— بدون تحديد دفعة —' : '— None —'}</option>
+                        {paymentIntents.map((pi) => (
+                          <option key={pi.id} value={pi.id}>
+                            {formatMoneyMinor(pi.amountCents, pi.currency)} · {pi.provider} ({pi.status})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="form-field">
+                    <label>{isAr ? 'عنوان التذكرة' : 'Subject'}</label>
+                    <input
+                      className="form-input"
+                      required
+                      minLength={4}
+                      maxLength={180}
+                      value={supSubject}
+                      onChange={(e) => setSupSubject(e.target.value)}
+                      placeholder={
+                        isAr
+                          ? 'مثال: استفسار عن مراجعة حملة أو تأكيد دفعة محفظة إلكترونية'
+                          : 'e.g. Question about campaign approval or wallet top-up'
+                      }
+                    />
+                  </div>
+
+                  <div className="form-field">
+                    <label>{isAr ? 'تفاصيل الاستفسار أو المشكلة' : 'Detailed Description'}</label>
+                    <textarea
+                      className="form-input"
+                      rows={4}
+                      required
+                      minLength={6}
+                      maxLength={3800}
+                      value={supBody}
+                      onChange={(e) => setSupBody(e.target.value)}
+                      placeholder={
+                        isAr
+                          ? 'اكتب كل التفاصيل أو رقم المرجع حتى يتمكن فريق دعم إيجي غرام من مساعدتك بأسرع وقت...'
+                          : 'Describe your inquiry or issue in detail so our support team can resolve it quickly...'
+                      }
+                    />
+                  </div>
+
+                  {onUploadCreative && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                      <label className="eg-ads-btn" style={{ cursor: 'pointer' }}>
+                        <UploadIcon size={14} />
+                        <span>
+                          {busyKey === 'sup-upload'
+                            ? isAr
+                              ? 'جاري رفع المرفق...'
+                              : 'Uploading...'
+                            : isAr
+                              ? 'إرفاق لقطة شاشة أو إيصال (اختياري)'
+                              : 'Attach Screenshot / Receipt'}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          style={{ display: 'none' }}
+                          onChange={async (e) => {
+                            const f = e.target.files?.[0];
+                            if (!f) return;
+                            setBusyKey('sup-upload');
+                            const url = await onUploadCreative(f);
+                            setBusyKey('');
+                            if (url) {
+                              setSupAttachmentUrl(url);
+                              notify(isAr ? 'تم إرفاق الصورة بالتذكرة.' : 'Screenshot attached.');
+                            }
+                          }}
+                        />
+                      </label>
+                      {supAttachmentUrl && (
+                        <span style={{ fontSize: 12, color: '#22C55E' }}>
+                          {isAr ? '✓ تم إرفاق صورة' : '✓ Image attached'}{' '}
+                          <button
+                            type="button"
+                            className="eg-ads-btn"
+                            style={{ padding: '2px 6px', fontSize: 11 }}
+                            onClick={() => setSupAttachmentUrl('')}
+                          >
+                            {isAr ? 'إزالة' : 'Remove'}
+                          </button>
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    className="eg-ads-btn is-publish"
+                    disabled={busyKey === 'create-ticket'}
+                  >
+                    <MessagesIcon size={15} />
+                    <span>
+                      {busyKey === 'create-ticket'
+                        ? isAr
+                          ? 'جاري إرسال التذكرة...'
+                          : 'Submitting Ticket...'
+                        : isAr
+                          ? 'إرسال تذكرة الدعم لفريق الإدارة'
+                          : 'Submit Support Ticket'}
+                    </span>
+                  </button>
+                </form>
+
+                {/* Ticket List & Interactive Conversation Thread */}
+                <div className="eg-ads-panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <strong style={{ fontSize: 16 }}>
+                      {isAr
+                        ? `تذاكر الدعم والردود (${supportTickets.length})`
+                        : `Your Support Tickets (${supportTickets.length})`}
+                    </strong>
+                    <button
+                      type="button"
+                      className="eg-ads-btn"
+                      onClick={async () => {
+                        const refreshed = await fetchUserSupportTicketsCloud(account.id);
+                        setSupportTickets(refreshed);
+                      }}
+                    >
+                      <RefreshIcon size={13} />
+                      <span>{isAr ? 'تحديث' : 'Refresh'}</span>
+                    </button>
+                  </div>
+
+                  {supportTickets.length === 0 ? (
+                    <div
+                      style={{
+                        padding: 24,
+                        textAlign: 'center',
+                        color: 'var(--ads-text-sub)',
+                        fontSize: 13,
+                        border: '1px dashed var(--ads-border)',
+                        borderRadius: 10,
+                      }}
+                    >
+                      {isAr
+                        ? 'لا توجد تذاكر دعم مفتوحة لهذا الحساب الإعلاني حالياً. يمكنك إرسال أي استفسار من النموذج المجاور وسنرد عليك هنا مباشرة.'
+                        : 'No support tickets yet for this Ad Account. Submit any inquiry using the form and track replies right here.'}
+                    </div>
+                  ) : (
+                    <>
+                      <div
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 8,
+                          maxHeight: 240,
+                          overflowY: 'auto',
+                        }}
+                      >
+                        {supportTickets.map((tck) => {
+                          const isSelected =
+                            (selectedTicketId || supportTickets[0]?.id) === tck.id;
+                          const statusBadgeClass =
+                            tck.status === 'answered'
+                              ? 'st-active'
+                              : tck.status === 'open' || tck.status === 'in_progress'
+                                ? 'st-pending_review'
+                                : 'st-draft';
+                          const statusAr =
+                            tck.status === 'open'
+                              ? 'مفتوحة — بانتظار الدعم'
+                              : tck.status === 'in_progress'
+                                ? 'قيد المراجعة'
+                                : tck.status === 'answered'
+                                  ? 'تم الرد من الإدارة'
+                                  : 'تم الحل';
+                          return (
+                            <button
+                              key={tck.id}
+                              type="button"
+                              className="eg-ads-card-tile"
+                              style={{
+                                textAlign: 'start',
+                                cursor: 'pointer',
+                                borderColor: isSelected
+                                  ? '#3B82F6'
+                                  : tck.unreadByUser
+                                    ? '#22C55E'
+                                    : undefined,
+                                background: isSelected
+                                  ? 'rgba(59, 130, 246, 0.12)'
+                                  : undefined,
+                              }}
+                              onClick={() => {
+                                setSelectedTicketId(tck.id);
+                                if (tck.unreadByUser) {
+                                  void markSupportTicketReadCloud(tck.id);
+                                  setSupportTickets((prev) =>
+                                    prev.map((x) =>
+                                      x.id === tck.id ? { ...x, unreadByUser: false } : x
+                                    )
+                                  );
+                                }
+                              }}
+                            >
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                  <strong dir="ltr" style={{ fontSize: 12, color: '#60A5FA' }}>
+                                    {tck.ticketCode}
+                                  </strong>
+                                  {tck.unreadByUser && (
+                                    <span
+                                      className="eg-ads-status-pill st-active"
+                                      style={{ fontSize: 10.5 }}
+                                    >
+                                      {isAr ? 'رد جديد ●' : 'New Reply ●'}
+                                    </span>
+                                  )}
+                                  {tck.priority === 'urgent' && (
+                                    <span
+                                      className="eg-ads-status-pill st-rejected"
+                                      style={{ fontSize: 10.5 }}
+                                    >
+                                      {isAr ? 'عاجلة' : 'Urgent'}
+                                    </span>
+                                  )}
+                                </div>
+                                <div
+                                  style={{
+                                    fontWeight: 700,
+                                    fontSize: 13.5,
+                                    marginTop: 3,
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                    whiteSpace: 'nowrap',
+                                  }}
+                                >
+                                  {tck.subject}
+                                </div>
+                                <div style={{ fontSize: 11.5, color: 'var(--ads-text-sub)', marginTop: 2 }}>
+                                  {tck.lastMessageAt} · {tck.messagesCount}{' '}
+                                  {isAr ? 'رسائل' : 'msgs'}
+                                </div>
+                              </div>
+                              <span className={`eg-ads-status-pill ${statusBadgeClass}`}>
+                                {isAr ? statusAr : tck.status}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Active Ticket Thread View */}
+                      {(() => {
+                        const activeTicket =
+                          supportTickets.find((t) => t.id === selectedTicketId) ||
+                          supportTickets[0];
+                        if (!activeTicket) return null;
+
+                        const catLabelMap: Record<SupportTicketCategory, { ar: string; en: string }> = {
+                          ad_campaign: { ar: 'حملات وإعلانات', en: 'Ad Campaign' },
+                          billing_payment: { ar: 'دفع وفوترة', en: 'Billing & Payment' },
+                          policy_account: { ar: 'سياسات وحساب إعلاني', en: 'Policy & Account' },
+                          pixel_technical: { ar: 'Pixel وتقني', en: 'Pixel & Technical' },
+                          general: { ar: 'استفسار عام', en: 'General Inquiry' },
+                        };
+
+                        return (
+                          <div
+                            style={{
+                              borderTop: '1px solid var(--ads-border)',
+                              paddingTop: 12,
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 10,
+                            }}
+                          >
+                            <div
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'flex-start',
+                                gap: 8,
+                                flexWrap: 'wrap',
+                              }}
+                            >
+                              <div>
+                                <div style={{ fontSize: 12, color: 'var(--ads-text-sub)' }}>
+                                  <strong dir="ltr" style={{ color: '#60A5FA' }}>
+                                    {activeTicket.ticketCode}
+                                  </strong>{' '}
+                                  ·{' '}
+                                  {isAr
+                                    ? catLabelMap[activeTicket.category].ar
+                                    : catLabelMap[activeTicket.category].en}
+                                </div>
+                                <strong style={{ fontSize: 14.5 }}>{activeTicket.subject}</strong>
+                                {(activeTicket.relatedCampaignTitle ||
+                                  activeTicket.relatedPaymentAmountCents > 0) && (
+                                  <div
+                                    style={{
+                                      fontSize: 11.5,
+                                      color: 'var(--ads-text-sub)',
+                                      marginTop: 3,
+                                    }}
+                                  >
+                                    {activeTicket.relatedCampaignTitle && (
+                                      <span>
+                                        {isAr ? 'الحملة المرتبطة: ' : 'Campaign: '}
+                                        <strong>{activeTicket.relatedCampaignTitle}</strong>{' '}
+                                      </span>
+                                    )}
+                                    {activeTicket.relatedPaymentAmountCents > 0 && (
+                                      <span>
+                                        {isAr ? 'الدفعة المرتبطة: ' : 'Payment: '}
+                                        <strong dir="ltr">
+                                          {formatMoneyMinor(
+                                            activeTicket.relatedPaymentAmountCents,
+                                            activeTicket.relatedPaymentCurrency
+                                          )}{' '}
+                                          ({activeTicket.relatedPaymentProvider} ·{' '}
+                                          {activeTicket.relatedPaymentStatus})
+                                        </strong>
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+
+                              <button
+                                type="button"
+                                className="eg-ads-btn"
+                                style={{ fontSize: 11.5 }}
+                                disabled={busyKey === `st-${activeTicket.id}`}
+                                onClick={async () => {
+                                  const isResolved =
+                                    activeTicket.status === 'resolved' ||
+                                    activeTicket.status === 'closed';
+                                  setBusyKey(`st-${activeTicket.id}`);
+                                  const r = await updateSupportTicketStatusUserCloud({
+                                    ticketId: activeTicket.id,
+                                    action: isResolved ? 'reopen' : 'resolve',
+                                  });
+                                  setBusyKey('');
+                                  if (!r.ok) {
+                                    notify(r.error || 'Error');
+                                    return;
+                                  }
+                                  notify(
+                                    isResolved
+                                      ? isAr
+                                        ? 'تمت إعادة فتح التذكرة.'
+                                        : 'Ticket reopened.'
+                                      : isAr
+                                        ? 'تم إغلاق التذكرة كمحلولة. شكراً لتواصلك معنا!'
+                                        : 'Ticket marked as resolved.'
+                                  );
+                                  const refreshed = await fetchUserSupportTicketsCloud(account.id);
+                                  setSupportTickets(refreshed);
+                                }}
+                              >
+                                {activeTicket.status === 'resolved' ||
+                                activeTicket.status === 'closed'
+                                  ? isAr
+                                    ? 'إعادة فتح التذكرة'
+                                    : 'Reopen Ticket'
+                                  : isAr
+                                    ? 'تم الحل — إغلاق التذكرة'
+                                    : 'Mark Resolved'}
+                              </button>
+                            </div>
+
+                            {/* Thread Messages */}
+                            <div
+                              style={{
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: 8,
+                                maxHeight: 300,
+                                overflowY: 'auto',
+                                padding: 10,
+                                borderRadius: 10,
+                                background: 'rgba(15, 23, 42, 0.55)',
+                                border: '1px solid var(--ads-border)',
+                              }}
+                            >
+                              {activeTicket.messages.map((m) => {
+                                const isAdminMsg = m.senderRole === 'admin';
+                                return (
+                                  <div
+                                    key={m.id}
+                                    style={{
+                                      padding: '10px 12px',
+                                      borderRadius: 10,
+                                      background: isAdminMsg
+                                        ? 'rgba(37, 99, 235, 0.16)'
+                                        : 'rgba(255, 255, 255, 0.04)',
+                                      border: isAdminMsg
+                                        ? '1px solid rgba(59, 130, 246, 0.45)'
+                                        : '1px solid var(--ads-border)',
+                                    }}
+                                  >
+                                    <div
+                                      style={{
+                                        display: 'flex',
+                                        justifyContent: 'space-between',
+                                        alignItems: 'center',
+                                        gap: 8,
+                                        marginBottom: 4,
+                                      }}
+                                    >
+                                      <strong
+                                        style={{
+                                          fontSize: 12.5,
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          gap: 5,
+                                          color: isAdminMsg ? '#93C5FD' : undefined,
+                                        }}
+                                      >
+                                        <span>
+                                          {isAdminMsg
+                                            ? isAr
+                                              ? 'فريق دعم إيجي غرام الرسمي'
+                                              : 'Egygram Official Support'
+                                            : m.senderName}
+                                        </span>
+                                        {isAdminMsg && <VerifiedBadge size={13} />}
+                                      </strong>
+                                      <span style={{ fontSize: 11, color: 'var(--ads-text-sub)' }}>
+                                        {m.createdAt}
+                                      </span>
+                                    </div>
+                                    <div
+                                      style={{
+                                        fontSize: 13,
+                                        lineHeight: 1.6,
+                                        whiteSpace: 'pre-wrap',
+                                      }}
+                                    >
+                                      {m.body}
+                                    </div>
+                                    {m.attachmentUrl && (
+                                      <a
+                                        href={m.attachmentUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        style={{
+                                          display: 'inline-block',
+                                          marginTop: 6,
+                                          fontSize: 12,
+                                          color: '#60A5FA',
+                                        }}
+                                      >
+                                        {isAr ? 'فتح المرفق / الصورة ↗' : 'View Attachment ↗'}
+                                      </a>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+
+                            {/* Follow-up Reply Box */}
+                            <form
+                              style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+                              onSubmit={async (e) => {
+                                e.preventDefault();
+                                if (!supReplyBody.trim()) return;
+                                setBusyKey(`reply-${activeTicket.id}`);
+                                const r = await replySupportTicketUserCloud({
+                                  ticketId: activeTicket.id,
+                                  body: supReplyBody,
+                                  attachmentUrl: supReplyAttachmentUrl,
+                                });
+                                setBusyKey('');
+                                if (!r.ok) {
+                                  notify(r.error || 'تعذر إرسال الرد');
+                                  return;
+                                }
+                                setSupReplyBody('');
+                                setSupReplyAttachmentUrl('');
+                                notify(
+                                  isAr
+                                    ? 'تم إرسال ردك إلى فريق دعم إيجي غرام.'
+                                    : 'Reply sent to Egygram Support.'
+                                );
+                                const refreshed = await fetchUserSupportTicketsCloud(account.id);
+                                setSupportTickets(refreshed);
+                              }}
+                            >
+                              <textarea
+                                className="form-input"
+                                rows={2}
+                                value={supReplyBody}
+                                onChange={(e) => setSupReplyBody(e.target.value)}
+                                placeholder={
+                                  isAr
+                                    ? 'اكتب رداً أو توضيحاً إضافياً على هذه التذكرة...'
+                                    : 'Write a follow-up reply on this ticket...'
+                                }
+                              />
+                              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                                {onUploadCreative ? (
+                                  <label className="eg-ads-btn" style={{ cursor: 'pointer', fontSize: 12 }}>
+                                    <UploadIcon size={13} />
+                                    <span>
+                                      {supReplyAttachmentUrl
+                                        ? isAr
+                                          ? '✓ مرفق جاهز'
+                                          : '✓ Attached'
+                                        : isAr
+                                          ? 'إرفاق صورة'
+                                          : 'Attach Image'}
+                                    </span>
+                                    <input
+                                      type="file"
+                                      accept="image/jpeg,image/png,image/webp"
+                                      style={{ display: 'none' }}
+                                      onChange={async (e) => {
+                                        const f = e.target.files?.[0];
+                                        if (!f) return;
+                                        const url = await onUploadCreative(f);
+                                        if (url) setSupReplyAttachmentUrl(url);
+                                      }}
+                                    />
+                                  </label>
+                                ) : (
+                                  <span />
+                                )}
+                                <button
+                                  type="submit"
+                                  className="eg-ads-btn is-publish"
+                                  disabled={
+                                    busyKey === `reply-${activeTicket.id}` || !supReplyBody.trim()
+                                  }
+                                >
+                                  <span>{isAr ? 'إرسال الرد' : 'Send Reply'}</span>
+                                </button>
+                              </div>
+                            </form>
+                          </div>
+                        );
+                      })()}
+                    </>
+                  )}
                 </div>
               </div>
             </>
